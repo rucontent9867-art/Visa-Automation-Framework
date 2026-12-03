@@ -55,10 +55,6 @@ function describeTargetSkip({ testScript, browser, device, resolved, requestedSe
   return `No ${resolved.effectiveEnabled.join(', ') || 'selected'} test block in this spec — nothing to run`;
 }
 
-function includesApplicationFlow(sections) {
-  return sections.some((section) => sectionPolicy.toLower(section) === 'application flow');
-}
-
 // ── GET /api/health-check ── lightweight system health check
 router.get('/health-check', (req, res) => {
   try {
@@ -324,7 +320,6 @@ router.post('/run', (req, res) => {
       : [];
 
     const allowedTargets = [];
-    let applicationFlowTargetCount = 0;
     for (const target of requestedTargets) {
       const resolved = sectionPolicy.resolveSections({
         specFile: target.testScript,
@@ -335,10 +330,6 @@ router.post('/run', (req, res) => {
       });
       const specSections = sectionPolicy.getSectionsForSpec(target.testScript);
       const enabledLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
-      const runsApplicationFlow = includesApplicationFlow(resolved.effectiveEnabled);
-      if (runsApplicationFlow) {
-        applicationFlowTargetCount += 1;
-      }
       const runnable = resolved.effectiveEnabled.length > 0
         && specSections.some((section) => enabledLower.has(sectionPolicy.toLower(section)));
 
