@@ -29,3 +29,7 @@ extensions/
 # Side-loaded solver extension (80 MB unpacked + 56 MB .crx) - third-party code, kept locally.
 # Restore a lost copy with: npm run captcha:extension
 extensions/
+
+# Reports and backups (generated artifacts)
+reports/
+backups/
