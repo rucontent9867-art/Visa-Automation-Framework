@@ -339,12 +339,6 @@ router.post('/run', (req, res) => {
       const runsApplicationFlow = includesApplicationFlow(resolved.effectiveEnabled);
       if (runsApplicationFlow) {
         applicationFlowTargetCount += 1;
-        if (applicationFlowTargetCount > 1) {
-          return res.status(409).json({
-            success: false,
-            error: 'Run only one Application Flow target per session.',
-          });
-        }
       }
       const runnable = resolved.effectiveEnabled.length > 0
         && specSections.some((section) => enabledLower.has(sectionPolicy.toLower(section)));
@@ -523,12 +517,6 @@ router.post('/run-failed', (req, res) => {
         enabledSections: finalEnabledSections,
         disabledSections: finalDisabledSections,
       });
-      if (includesApplicationFlow(resolved.effectiveEnabled)) {
-        return res.status(409).json({
-          success: false,
-          error: 'Application Flow reruns are disabled because they can create a second live application. Resume the existing Order ID instead.',
-        });
-      }
       const specSections = sectionPolicy.getSectionsForSpec(t.testScript);
       const allowedLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
       const runnable = resolved.effectiveEnabled.length > 0
@@ -617,12 +605,6 @@ router.post('/executions/:id/retry', (req, res) => {
     });
     const retrySections = sectionPolicy.getSectionsForSpec(exec.testScript);
     const retryAllowedLower = new Set(retryResolved.effectiveEnabled.map(sectionPolicy.toLower));
-    if (includesApplicationFlow(retryResolved.effectiveEnabled)) {
-      return res.status(409).json({
-        success: false,
-        error: 'Application Flow retries are disabled because they can create a second live application. Resume the existing Order ID instead.',
-      });
-    }
     const retryRunnable = retryResolved.effectiveEnabled.length > 0
       && retrySections.some((section) => retryAllowedLower.has(sectionPolicy.toLower(section)));
     if (!retryRunnable) {

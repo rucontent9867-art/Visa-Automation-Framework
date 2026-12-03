@@ -18,7 +18,7 @@ This master knowledge base defines the architectural standards, code patterns, l
 - **Read-Only Verification Tabs**: Secondary tabs opened for `/visa-status/` and `/complete-partially/` must only query the created application and capture screenshot evidence—they must never submit blank forms or register new application drafts.
 - **Zero-Pollution Synthesis**: the Script Generator synthesizes scripts statically through AST and knowledge heuristics without executing live browser runs, preventing unwanted draft applications from accumulating in production databases. Live verification is disabled unless `ALLOW_LIVE_PORTAL_TESTS=true` is explicitly set, and an authorized verification run is never automatically retried.
 
-> **Dashboard note (2026-12):** the hard `MAX_APPLICATION_ATTEMPTS` cap has been removed. The runner now serializes executions, disables automatic retries, rejects multi-target application-flow sessions, and does not replay interrupted work after a server restart. Failed Application Flow executions cannot be retried through the dashboard because the current specs do not resume by Order ID; resume the existing application instead. Starting a new `/api/run` still creates a new run and must only be done when an additional live application is explicitly intended.
+> **Dashboard note (2026-12):** all application-flow caps have been removed. The runner serializes executions and does not replay interrupted work after a server restart. Starting a new `/api/run` creates a new run; resume the existing Order ID instead of re-running when an application is already in progress.
 
 ---
 
