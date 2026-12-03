@@ -22,6 +22,7 @@
 const os = require('os');
 const { v4: uuidv4 } = require('uuid');
 const { runSingleExecution } = require('./testRunner');
+const sectionDetector = require('./sectionDetector');
 const store = require('./sessionStore');
 const { updateReportDisk, scheduleReportDiskUpdate } = require('./htmlReportGenerator');
 const { updateExcelReportDisk } = require('./excelReportGenerator');
@@ -74,7 +75,7 @@ function getSystemMemoryStatus(requestedBatchSize = 5) {
 
   const parsedBatch = parseInt(requestedBatchSize, 10);
   const requested = (isNaN(parsedBatch) || parsedBatch < 1) ? recommendedBatch : Math.min(10, Math.max(1, parsedBatch));
-  const effectiveConcurrency = Math.min(requested, safetyCap);
+  const effectiveConcurrency = Math.min(requested, safetyCap, 1);
 
   return {
     recommendedBatch,
@@ -129,6 +130,7 @@ function broadcast(sessionId, payload) {
 const runQueue = [];
 // Map of active running execution IDs per session: sessionId -> Set<execId>
 const activeExecutions = new Map();
+const globalActiveExecutions = new Set();
 
 function getFormattedTimestamp() {
   const now = new Date();
@@ -142,7 +144,7 @@ function getFormattedTimestamp() {
   return `${yyyy}-${mm}-${dd}_${hh}-${min}-${ss}`;
 }
 
-function enqueueSession({ testFiles, browsers, devices, retries, headless, batchSize = 5, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false }) {
+function enqueueSession({ testFiles, browsers, devices, retries, headless, batchSize = 5, targets, skippedTargets, timeouts, disabledSections, enabledSections, contactUsEnabled = false }) {
   const sessionId = uuidv4();
   const runNumber = store.nextRunNumber();
   const sessionTimestamp = getFormattedTimestamp();
@@ -153,11 +155,14 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
   const validatedBatchSize = (isNaN(parsedBatch) || parsedBatch < 1) ? 5 : Math.min(10, Math.max(1, parsedBatch));
 
   const validatedTimeouts = {
-    testTimeout: typeof timeouts?.testTimeout === 'number' && timeouts.testTimeout > 0 ? timeouts.testTimeout : 60000,
+    testTimeout: typeof timeouts?.testTimeout === 'number' && timeouts.testTimeout > 0 ? timeouts.testTimeout : 300000,
     actionTimeout: typeof timeouts?.actionTimeout === 'number' && timeouts.actionTimeout > 0 ? timeouts.actionTimeout : 15000,
     navigationTimeout: typeof timeouts?.navigationTimeout === 'number' && timeouts.navigationTimeout > 0 ? timeouts.navigationTimeout : 30000,
     assertionTimeout: typeof timeouts?.assertionTimeout === 'number' && timeouts.assertionTimeout > 0 ? timeouts.assertionTimeout : 15000,
   };
+
+  // Live application flows must never be automatically replayed after a failure.
+  const validatedRetries = 0;
 
   const executionIds = [];
   const execsToCreate = [];
@@ -180,7 +185,10 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
         project: `${device}-${browser}`,
         viewport: 'N/A',
         status: 'PENDING',
-        retries: 0,
+        retries: validatedRetries,
+        // Per-execution effective sections (device capability already applied by the API).
+        enabledSections: Array.isArray(target.enabledSections) ? target.enabledSections : enabledSections,
+        disabledSections: Array.isArray(target.disabledSections) ? target.disabledSections : disabledSections,
         duration: null,
         paymentUrl: 'N/A',
         capturedUrls: [],
@@ -209,7 +217,9 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
             project: `${device}-${browser}`,
             viewport: 'N/A',
             status: 'PENDING',
-            retries: 0,
+            retries: validatedRetries,
+            enabledSections,
+            disabledSections,
             duration: null,
             paymentUrl: 'N/A',
             capturedUrls: [],
@@ -225,6 +235,45 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
     }
   }
 
+  // Incompatible targets (e.g. Contact Us selected with Firefox/Android) are recorded as
+  // SKIPPED with the actual reason, so the dashboard/report never shows them as failed or
+  // silently drops them.
+  if (Array.isArray(skippedTargets) && skippedTargets.length > 0) {
+    const skippedAt = new Date().toISOString();
+    for (const target of skippedTargets) {
+      if (!target || !target.testScript) continue;
+      const execId = uuidv4();
+      const device = target.device;
+      const browser = target.browser;
+      executionIds.push(execId);
+      execsToCreate.push({
+        id: execId,
+        sessionId,
+        testScript: target.testScript,
+        testName: target.testScript.replace(/\.(spec|test)\.(ts|js)$/, '').replace(/[-_]/g, ' '),
+        device,
+        deviceType: device === 'Desktop' ? 'Desktop' : 'Mobile',
+        browser,
+        project: `${device}-${browser}`,
+        viewport: 'N/A',
+        status: 'SKIPPED',
+        retries: 0,
+        enabledSections: Array.isArray(target.enabledSections) ? target.enabledSections : [],
+        disabledSections: Array.isArray(target.disabledSections) ? target.disabledSections : (disabledSections || []),
+        sectionSkipReason: target.reason || '',
+        duration: 0,
+        paymentUrl: 'N/A',
+        capturedUrls: [],
+        urlHistory: [],
+        screenshotPath: 'N/A',
+        error: target.reason || 'Skipped: incompatible with the selected browser/platform.',
+        failedStep: '',
+        startTime: skippedAt,
+        endTime: skippedAt,
+      });
+    }
+  }
+
   const session = {
     id: sessionId,
     runNumber,
@@ -236,7 +285,7 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
       testFiles: testFiles || Array.from(new Set(execsToCreate.map(e => e.testScript))),
       browsers: browsers || Array.from(new Set(execsToCreate.map(e => e.browser))),
       devices: devices || Array.from(new Set(execsToCreate.map(e => e.device))),
-      retries,
+      retries: validatedRetries,
       headless,
       batchSize: validatedBatchSize,
       timeouts: validatedTimeouts,
@@ -253,7 +302,8 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
   store.upsertSession(session);
   for (const exec of execsToCreate) {
     store.upsertExecution(exec);
-    runQueue.push(exec.id);
+    // Skipped executions are already terminal; only runnable targets enter the queue.
+    if (exec.status !== 'SKIPPED') runQueue.push(exec.id);
   }
 
   updateReportDisk({ immediate: true });
@@ -301,6 +351,8 @@ function processQueue() {
       continue;
     }
 
+    if (globalActiveExecutions.size >= 1) return;
+
     const memStatus = getSystemMemoryStatus(session.options?.batchSize);
     const maxConcurrency = memStatus.effectiveConcurrency;
 
@@ -332,6 +384,7 @@ function processQueue() {
       // Remove exec from queue and add to active set
       runQueue.splice(i, 1);
       activeSet.add(execId);
+      globalActiveExecutions.add(execId);
 
       // Launch single test task asynchronously (does not block loop)
       runSingleTestTask(exec, session);
@@ -344,14 +397,24 @@ function processQueue() {
 
 async function runSingleTestTask(exec, session) {
   exec.status = 'RUNNING';
+  // Fingerprint every section as the code stands when this run starts. Status is tracked
+  // per test block, so a later edit to one block (e.g. Contact Us) invalidates only that
+  // section's evidence - the blocks that did not change keep their green/red verdict.
+  try {
+    exec.sectionHashes = sectionDetector.hashesForSpec(exec.testScript);
+  } catch {
+    exec.sectionHashes = {};
+  }
   exec.startTime = new Date().toISOString();
   store.upsertExecution(exec);
   broadcast(session.id, { type: 'executionUpdate', execution: exec });
 
   try {
+    await store.flushBeforeExternalSideEffect();
     const result = await runSingleExecution(
       {
         testFile: exec.testScript,
+        executionId: exec.id,
         browser: exec.browser,
         device: exec.device,
         retries: exec.retries,
@@ -360,8 +423,10 @@ async function runSingleTestTask(exec, session) {
         contactUsEnabled: !!session.options?.contactUsEnabled,
         sessionTimestamp: session.options?.sessionTimestamp,
         timeouts: session.options?.timeouts,
-        disabledSections: session.options?.disabledSections,
-        enabledSections: session.options?.enabledSections,
+        // Prefer the effective sections resolved for this execution's device; fall back to the
+        // session-level list for executions created before per-device sections existed.
+        disabledSections: exec.disabledSections !== undefined ? exec.disabledSections : session.options?.disabledSections,
+        enabledSections: exec.enabledSections !== undefined ? exec.enabledSections : session.options?.enabledSections,
       },
       (evt) => broadcast(session.id, { type: 'log', executionId: exec.id, ...evt })
     );
@@ -376,6 +441,13 @@ async function runSingleTestTask(exec, session) {
         : (exec.paymentUrl && exec.paymentUrl !== 'N/A' ? [exec.paymentUrl] : []);
       exec.urlHistory = Array.isArray(rj.urlHistory) ? rj.urlHistory : [];
       exec.screenshotPath = rj.screenshotPath || 'N/A';
+      // Every screenshot captured during the execution (stage shots, direct-URL checks, failure)
+      exec.screenshots = Array.isArray(rj.screenshots) && rj.screenshots.length > 0
+        ? rj.screenshots
+        : (exec.screenshotPath !== 'N/A' ? [exec.screenshotPath] : []);
+      // Where the run died + the DOM snapshot of that exact state (used to write the fix)
+      exec.failureUrl = rj.failureUrl || 'N/A';
+      exec.failureDomPath = rj.failureDomPath || 'N/A';
       exec.contactUsEnabled = !!rj.contactUsEnabled;
       exec.contactUsStatus = rj.contactUsStatus || 'SKIPPED';
       exec.contactUsScreenshot = rj.contactUsScreenshot || 'N/A';
@@ -384,6 +456,8 @@ async function runSingleTestTask(exec, session) {
       exec.visaStatusScreenshot = rj.visaStatusScreenshot || 'N/A';
       exec.completePartiallyUrl = rj.completePartiallyUrl || 'N/A';
       exec.completePartiallyScreenshot = rj.completePartiallyScreenshot || 'N/A';
+      // Per-URL verdicts for /visa-status/ and /complete-partially/ (404 / skipped lookup included)
+      exec.directUrlVerifications = Array.isArray(rj.directUrlVerifications) ? rj.directUrlVerifications : [];
       exec.error = rj.error || '';
       exec.failedStep = rj.failedStep || '';
       if (rj.testName) exec.testName = rj.testName;
@@ -407,6 +481,7 @@ async function runSingleTestTask(exec, session) {
 
     // Clean up active set
     const activeSet = activeExecutions.get(session.id);
+    globalActiveExecutions.delete(exec.id);
     if (activeSet) {
       activeSet.delete(exec.id);
       if (activeSet.size === 0) {
@@ -428,7 +503,7 @@ function checkSessionCompletion(sessionId) {
 
   const execs = store.getExecutionsForSession(sessionId);
   const allTerminal = execs.every((e) =>
-    ['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS'].includes(e.status)
+    ['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS', 'SKIPPED'].includes(e.status)
   );
 
   if (allTerminal) {

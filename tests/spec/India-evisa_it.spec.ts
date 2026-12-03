@@ -5,7 +5,7 @@
  * Preview -> Document Upload -> Payment -> Visa Status Check -> Complete Partially Filled.
  */
 
-import { test, expect, capturescreenshot, getUploadFile, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, getUploadFile, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
@@ -14,13 +14,28 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-test('India Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://india-evisa.it.com';
+// Both lookup pages are live (HTTP 200) and are the ones this portal links itself:
+//   /visa-application-status/            -> #application_id + #passport_no + #chk (Check Status)
+//   /complete-partially-filled-application/ -> #application_id + #passport_no + expiry + #chk
+// They POST to their own URL and render the result inline, so this portal has ONE checkpoint:
+// the order ID only exists on the payment page ("Your Temporary Application ID"), and there is
+// no earlier ID to look up. Verified with the live pages, not assumed.
+const LOOKUP_URLS = [
+    `${PORTAL}/visa-application-status/`,
+    `${PORTAL}/complete-partially-filled-application/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('india-evisa.it.com — India Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
     const captchaPromise = waitForCaptcha(page);
 
     // ── Open application page directly ──
-    await page.goto('https://india-evisa.it.com/apply-visa/');
+    const response = await page.goto(`${PORTAL}/apply-visa/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -50,7 +65,7 @@ test('India Visa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('textbox', { name: 'Captcha' }).fill(captchaText);
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.waitForTimeout(1500);
     await page.getByRole('button', { name: 'Continue' }).click();
     try {
@@ -63,7 +78,7 @@ test('India Visa Application', async ({ page, waitForCaptcha }) => {
     await page.locator('input[name="givernname"]').click();
     await page.locator('input[name="givernname"]').fill('Rupesh');
     await page.locator('input[name="passport_no"]').click();
-    await page.locator('input[name="passport_no"]').fill('111');
+    await page.locator('input[name="passport_no"]').fill(PASSPORT);
     await page.locator('select[name="religion"]').selectOption('HINDU');
     await page.locator('select[name="edu_qualification"]').selectOption('GRADUATE');
 
@@ -125,11 +140,13 @@ test('India Visa Application', async ({ page, waitForCaptcha }) => {
     const previewButton = page.getByRole('button', { name: 'Preview & Submit Application' });
     await expect(previewButton).toBeVisible();
     await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
     await previewButton.click();
 
     const submitButton = page.getByRole('button', { name: 'Submit' });
     await expect(submitButton).toBeVisible();
     await page.waitForTimeout(1000);
+    await capturescreenshot(page, '03-preview-page');
     await submitButton.click();
 
     // ── Wait for dynamic upload page to load ──
@@ -148,6 +165,8 @@ test('India Visa Application', async ({ page, waitForCaptcha }) => {
     // India eVisa uses a full-page form submit (not AJAX)
     await page.locator('input[name="photo"]').setInputFiles(uploadFilePath);
     await page.locator('input[name="passport"]').setInputFiles(uploadFilePath);
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '06-document-uploaded');
     console.log('Both files selected. Submitting form...');
 
     const [uploadResponse] = await Promise.all([
@@ -173,73 +192,48 @@ test('India Visa Application', async ({ page, waitForCaptcha }) => {
 
     process.env.PAYMENT_PAGE_URL = page.url();
     const paymentPageUrl = page.url();
+    console.log(
+        `\n================ PAYMENT PAGE URL ================\n${paymentPageUrl}\n====================================================\n`
+    );
 
-    try {
-        await page.waitForTimeout(1000);
-        await capturescreenshot(page, 'payment-page');
-        await expect(page.getByText('dm443790@gmail.com')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '09-payment-page');
+    await expect(page.getByText('dm443790@gmail.com')).toBeVisible();
 
-        console.log(
-            `\n================ PAYMENT PAGE URL ================\n${paymentPageUrl}\n====================================================\n`
-        );
-
-        const orderId = await page
+    // Captured ONCE, on the payment page: this portal shows no order ID before it, so the
+    // payment stage is the only checkpoint this flow can honestly verify.
+    const headingOrderId =
+        (await page
             .getByRole('heading', { name: /Your Temporary Application ID:/ })
             .locator('strong')
-            .textContent();
-        const trimmedOrderId = orderId?.trim() || '';
-        console.log(`\n================ TEMPORARY ORDER ID ================\n${trimmedOrderId}\n====================================================\n`);
-        expect(trimmedOrderId).toBeTruthy();
+            .textContent()
+            .catch(() => '')) || '';
+    const orderId =
+        headingOrderId.trim() ||
+        (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) ||
+        '';
+    console.log(`\n================ TEMPORARY ORDER ID ================\n${orderId}\n====================================================\n`);
+    expect(orderId, 'Payment page did not show a Temporary Application ID — stopping before any lookup').not.toBe('');
 
-        await verifyDirectUrls(page, {
-            orderId: trimmedOrderId,
-            stageName: 'payment',
-            urls: [
-                'https://india-evisa.it.com/visa-application-status/',
-                'https://india-evisa.it.com/complete-partially-filled-application/',
-            ],
-            waitForCaptcha,
-        });
-
-        // ── Visa Status Check ──
-        await page.waitForTimeout(1500);
-        const statusCaptchaPromise = waitForCaptcha(page);
-        await page.goto('https://india-evisa.it.com/visa-application-status/');
-        try {
-            await page.waitForLoadState('networkidle', { timeout: 5000 });
-        } catch {}
-
-        await page.getByRole('textbox', { name: 'Application ID *' }).fill(trimmedOrderId);
-        await page.getByRole('textbox', { name: 'Passport No. *' }).fill('111');
-        const statusCaptcha = await statusCaptchaPromise;
-        await page.getByRole('textbox', { name: 'Enter captcha' }).fill(statusCaptcha);
-        await page.getByRole('button', { name: 'Check Status' }).click();
-        await expect(page.getByText('You have not filled complete')).toBeVisible();
-
-        process.env.VISA_STATUS_PAGE_URL = page.url();
-        process.env.VISA_STATUS_SCREENSHOT = await capturescreenshot(page, 'visa-status') || '';
-
-        // ── Complete Partially Filled ──
-        await page.waitForTimeout(1500);
-        const partialCaptchaPromise = waitForCaptcha(page);
-        await page.goto('https://india-evisa.it.com/complete-partially-filled-application/');
-        try {
-            await page.waitForLoadState('networkidle', { timeout: 5000 });
-        } catch {}
-
-        await page.getByRole('textbox', { name: 'Application ID *' }).fill(trimmedOrderId);
-        const partialCaptcha = await partialCaptchaPromise;
-        await page.getByRole('textbox', { name: 'Enter captcha' }).fill(partialCaptcha);
-        await page.getByRole('button', { name: 'Complete Application' }).click();
-        await page.waitForURL(/(visa-payment|apply\/\?a=edit)/, { timeout: 30000 });
-
-        process.env.COMPLETE_PARTIALLY_URL = page.url();
-        process.env.COMPLETE_PARTIALLY_SCREENSHOT = await capturescreenshot(page, 'complete-partially') || '';
-    } catch (postPaymentError: any) {
-        console.warn(
-            'Application reached the payment page, but a post-payment check failed:',
-            postPaymentError?.message || postPaymentError
-        );
+    // =========================================================================
+    // DIRECT URL VERIFICATION - PAYMENT STAGE (the only real checkpoint here)
+    // Both lookup forms are submitted and their results ASSERTED: the old version ran the
+    // same two pages by hand inside a try/catch that swallowed every failure, so a broken
+    // lookup could never fail the test.
+    // =========================================================================
+    const { results } = await verifyDirectUrls(page, {
+        orderId,
+        passportNumber: PASSPORT,
+        stageName: 'payment',
+        urls: LOOKUP_URLS,
+        waitForCaptcha,
+        networkIdleTimeoutMs: 5000,
+    });
+    for (const r of results) {
+        expect(
+            r.success,
+            `payment | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+        ).toBe(true);
     }
 });
 

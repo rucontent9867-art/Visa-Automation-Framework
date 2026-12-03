@@ -1,15 +1,22 @@
-/**
- * Benin Visa Application - E2E Test
- *
- * Refactored to use shared baseTest and captcha helper.
- * Standardized with 3-stage dual URL verification (Preview -> Document Upload -> Payment).
- */
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
+import {
+    getArrivalDate,
+    getPassportExpiryDate,
+} from '../../utils/date';
 
-import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
-import path from 'path';
-import { getArrivalDate, getPassportExpiryDate } from '../../utils/date';
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://benin-e-visa.com';
+// The old /visa-status/ + /complete-partially/ paths are 404s on this portal.
+// These two are the live pages, checked without a browser (HTTP 200, lookup forms present):
+//   /application-status/    -> application_id_status + passport_no_status + captcha (Check Status)
+//   /complete-application/  -> temporary_application_id + captcha (Continue Application)
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-application/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
 
-test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
+test('benin-e-visa.com — Benin e-Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -22,7 +29,8 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
     // NAVIGATE
     // =====================================
 
-    await page.goto('https://benin-e-visa.com/application/');
+    const response = await page.goto(`${PORTAL}/application/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -35,7 +43,7 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+        .fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'email' })
         .fill('dm443790@gmail.com');
@@ -63,20 +71,15 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
 
 
     // =====================================
-    // CAPTCHA
+    // CAPTCHA & REGISTER
     // =====================================
 
     const captcha = await captchaPromise;
     await page.getByRole('textbox', { name: 'Captcha' })
         .fill(captcha);
 
-
-    // =====================================
-    // REGISTER
-    // =====================================
-
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -92,13 +95,13 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
 
 
     // =====================================
-    // PASSPORT
+    // PASSPORT / APPLICANT DETAILS
     // =====================================
 
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'Surname as per Passport' })
         .fill('testing');
@@ -110,7 +113,7 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
         .selectOption(expiry.month);
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#occupation_0')
         .selectOption('JOURNALIST');
@@ -120,85 +123,75 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
 
     await page.locator('#appli_country_0')
         .selectOption('44');
+
     await page.locator('#depart_country_0')
         .selectOption('45');
+
     await page.locator('#purpose_of_visit_0')
         .selectOption('SUMMER CAMP');
 
     await page.locator('#return_ticket_0')
         .fill('testing');
+
     await page.locator('#accomodation_address_0')
         .fill('testing');
+
     await page.locator('#maintenance_means_0')
         .fill('testing');
+
     await page.locator('#destination_0')
         .fill('testing');
 
 
     // =====================================
-    // PREVIEW STAGE & CHECKPOINT
-    // =====================================
-
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
-    }
-
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
-
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 1: PREVIEW STAGE
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'preview',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
-
-
-    // =====================================
-    // UPLOAD FILE & CHECKPOINT
+    // UPLOAD FILE
+    // The Passport Bio Page is REQUIRED before "Submit & Preview": without it the form
+    // stays on the application page with "Please select passport" and no Order ID exists.
+    // The upload lives ON the applicant-detail page, so it is not a separate stage:
+    // this script therefore has two checkpoints (preview, payment), not three.
     // =====================================
 
     const uploadFile = getUploadFile();
-    const fileName = path.basename(uploadFile);
+    await page.locator('#passport_0')
+        .setInputFiles(uploadFile);
 
-    const fileInput = page.locator('input[type="file"]');
-    if (await fileInput.count() > 0) {
-        await fileInput.first().setInputFiles(uploadFile);
-    } else {
-        await page.getByRole('button', { name: 'Choose File' })
-            .setInputFiles(uploadFile);
-    }
+    // The page reads the file, fills the hidden base64 input and shows the thumbnail.
+    await expect(page.locator('#passport_doc_input_0'))
+        .not.toHaveValue('', { timeout: 15000 });
+    await expect(page.locator('.img_pre_passport_0'))
+        .toBeVisible({ timeout: 15000 });
 
-    await expect(fileInput.first()).toHaveValue(new RegExp(fileName.replace('.', '\\.')));
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 2: DOCUMENT UPLOAD STAGE
+    // STAGE-AWARE LOOKUP HELPER
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'document-upload',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
 
 
     // =====================================
-    // PREVIEW & CONFIRM
+    // PREVIEW
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -207,8 +200,25 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
         console.log('Network never went idle, continuing anyway');
     }
 
+    await expect(page.locator('#order_id_p'))
+        .toBeVisible({ timeout: 30000 });
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
+
+    // =====================================
+    // CONFIRM & SUBMIT -> PAYMENT
+    // =====================================
+
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -216,10 +226,6 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
     } catch {
         console.log('Network never went idle, continuing anyway');
     }
-
-    // =====================================
-    // PAYMENT STAGE & CHECKPOINT
-    // =====================================
 
     await expect(
         page.getByRole('heading', {
@@ -228,28 +234,16 @@ test('Benin Visa Application', async ({ page, waitForCaptcha }) => {
     ).toBeVisible({ timeout: 30000 });
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT STAGE
+    // DIRECT URL VERIFICATION: PAYMENT STAGE
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')
     ).toBeVisible();
-
-    console.log(
-        `\n================ PAYMENT PAGE URL ================\n` +
-        `${page.url()}\n` +
-        `====================================================\n`
-    );
 
 });
 

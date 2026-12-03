@@ -1,10 +1,19 @@
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
 } from '../../utils/date';
+import { selectOptionByLabel } from '../../utils/formHelpers';
 
-test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://online.djibouti-evisa.com';
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-ongoing-application/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // 1. CAPTCHA LISTENER
@@ -17,7 +26,8 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // 2. NAVIGATION
     // =====================================
 
-    await page.goto('https://online.djibouti-evisa.com/apply-evisa/');
+    const response = await page.goto(`${PORTAL}/apply-evisa/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -30,7 +40,7 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // =====================================
 
     await page.locator('#name')
-        .fill('Abhijeet');
+        .fill('Rupesh');
 
     await page.locator('#email_id')
         .fill('dm443790@gmail.com');
@@ -58,8 +68,8 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     await page.getByLabel('Arrival day')
         .selectOption(arrival.day);
 
-    await page.locator('#nationality_gen')
-        .selectOption('42');
+    // Select by label: portal option values are DB-driven and drift (India moved 42 -> 30).
+    await selectOptionByLabel(page, '#nationality_gen', 'India');
 
 
     // =====================================
@@ -77,7 +87,7 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -99,13 +109,13 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('Abhi');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'Surname as per Passport' })
         .fill('na');
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     const passExp = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
@@ -125,12 +135,38 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
         .fill('na');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // Both forms are submitted with Order ID + passport + captcha, and the page
+    // they land on must match the stage the application is actually on.
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // =====================================
     // 8. SUBMIT & PREVIEW
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -139,7 +175,19 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
         console.log('Network never went idle, continuing anyway');
     }
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // The Order ID is captured once here and reused for every checkpoint: later pages
+    // (documents, payment) do not reliably print it, and re-reading it there can pick up
+    // unrelated prose instead of the ID.
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
     try {
@@ -188,7 +236,13 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
+    await capturescreenshot(page, '06-document-uploaded');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
+    // =========================================================================
+    await checkStage('document-upload');
+
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -207,23 +261,16 @@ test('Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     ).toBeVisible({ timeout: 30000 });
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByRole('heading', { name: 'Application Detail' })
     ).toBeVisible();
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // DIRECT URL VERIFICATION: PAYMENT STAGE
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')

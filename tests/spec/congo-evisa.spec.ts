@@ -1,10 +1,22 @@
-import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate
 } from '../../utils/date';
 
-test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://congo-evisa.com';
+// /visa-status/ and /complete-partially/ are 404s on this portal. The two live lookup
+// pages, both linked from /apply-evisa/ and checked without a browser (HTTP 200):
+//   /application-status/           -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-ongoing-application/ -> temporary_application_id + #chk (complete_partially_filled)
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-ongoing-application/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('congo-evisa.com — Congo Visa Application', async ({ page, waitForCaptcha }) => {
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -17,7 +29,8 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     // NAVIGATE
     // =====================================
 
-    await page.goto('https://congo-evisa.com/apply-evisa/');
+    const response = await page.goto(`${PORTAL}/apply-evisa/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -30,7 +43,7 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.locator('#name')
-        .fill('testing');
+        .fill('Rupesh');
 
     await page.locator('#email_id')
         .fill('dm443790@gmail.com');
@@ -74,7 +87,7 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -96,7 +109,7 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     const expiry = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
@@ -108,7 +121,7 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
         .fill('testing');
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#address_0')
         .fill('testing');
@@ -145,12 +158,36 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
         .selectOption('Visa Resident');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // =====================================
     // PREVIEW
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -160,20 +197,21 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     }
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_p, #order_id_spn, #order_id')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(1000);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
 
     // =========================================================================
     // DIRECT URL VERIFICATION: PREVIEW STAGE
-    // Verify application status & partial resume on Preview screen
     // =========================================================================
-    let orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || '';
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'preview',
-        urls: ["/visa-status/","/complete-partially/"],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('preview');
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
     try {
@@ -210,20 +248,12 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
+    await capturescreenshot(page, '06-document-uploaded');
 
     // =========================================================================
     // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
-    // Verify application status & partial resume on Document Upload screen
     // =========================================================================
-    orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || orderId;
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'document-upload',
-        urls: ["/visa-status/","/complete-partially/"],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('document-upload');
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -237,20 +267,12 @@ test('Congo Visa Application', async ({ page, waitForCaptcha }) => {
     ).toBeVisible();
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT STAGE
     // =========================================================================
-    orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || orderId;
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'payment',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')
@@ -274,3 +296,21 @@ test.describe('Congo Evisa contact form', () => {
         expect(result.status, result.reason || 'Congo Evisa Contact Us submission failed').toBe('PASS');
     });
 });
+// 
+// // =====================================
+// // SECTION: Watch Page
+// // =====================================
+// // Opens the portal's video "watch page" and posts one comment through the page's
+// // own widget (name + email + the shared common message), then asserts the portal
+// // accepted it. Same shape as the Contact Us block above; email is always
+// // dm443790@gmail.com and the message is the shared WATCH_PAGE_MESSAGE.
+// // Run alone with: npx playwright test congo-evisa --grep "Watch Page"
+// test.describe('Watch Page', () => {
+//   test.describe.configure({ retries: 0 });
+// 
+//   test('posts one comment on the video watch page', async ({ page }) => {
+//     const { submitWatchPageComment } = await import('../../utils/watchPage');
+//     const result = await submitWatchPageComment(page, 'congo-evisa');
+//     expect(result.status, result.reason || 'Congo E-Visa watch page comment failed').toBe('PASS');
+//   });
+// });

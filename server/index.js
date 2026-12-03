@@ -8,6 +8,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 // Ensure Playwright browser cache location is resolved
 if (!process.env.PLAYWRIGHT_BROWSERS_PATH) {
@@ -72,19 +73,114 @@ const apiRoutes = require('./routes/api');
 const { updateReportDisk } = require('./services/htmlReportGenerator');
 
 const app = express();
-const PORT = 3000;
+const _rawPort = parseInt(process.env.PORT, 10);
+const PORT = Number.isFinite(_rawPort) && _rawPort > 0 && _rawPort < 65536 ? _rawPort : 3000;
+const HOST = process.env.HOST || '127.0.0.1';
+const API_KEY = process.env.API_KEY || '';
+const localHosts = new Set(['127.0.0.1', '::1', 'localhost']);
+const normalizedHost = HOST.replace(/^\[|\]$/g, '').toLowerCase();
+
+if (!localHosts.has(normalizedHost) && (!API_KEY || Buffer.byteLength(API_KEY, 'utf8') < 32)) {
+  throw new Error('A random API_KEY of at least 32 bytes must be configured when HOST is not a loopback address.');
+}
+
+// Apply security headers and access control before serving any static or dynamic content.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-XSS-Protection', '0');
+  next();
+});
+
+function matchesApiKey(candidate) {
+  if (!API_KEY || typeof candidate !== 'string') return false;
+  const provided = Buffer.from(candidate, 'utf8');
+  const expected = Buffer.from(API_KEY, 'utf8');
+  return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+}
+
+app.use((req, res, next) => {
+  if (!API_KEY) return next();
+
+  const headerKey = req.get('x-api-key');
+  const authorization = req.get('authorization') || '';
+  let basicAuthenticated = false;
+
+  if (/^Basic\s+/i.test(authorization)) {
+    try {
+      const encoded = authorization.replace(/^Basic\s+/i, '');
+      const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+      const separator = decoded.indexOf(':');
+      basicAuthenticated = separator > 0
+        && decoded.slice(0, separator) === 'dashboard'
+        && matchesApiKey(decoded.slice(separator + 1));
+    } catch {
+      basicAuthenticated = false;
+    }
+  }
+
+  if (!matchesApiKey(headerKey) && !basicAuthenticated) {
+    res.setHeader('WWW-Authenticate', 'Basic realm="Visa Automation Dashboard", charset="UTF-8"');
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  if (basicAuthenticated && !matchesApiKey(headerKey) && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const origin = req.get('origin') || req.get('referer');
+    let sameOrigin = false;
+    if (origin && req.get('host')) {
+      try {
+        sameOrigin = new URL(origin).host === req.get('host');
+      } catch {
+        sameOrigin = false;
+      }
+    }
+    if (!sameOrigin) return res.status(403).json({ error: 'Cross-origin request rejected' });
+  }
+
+  next();
+});
 
 app.use(express.json({ limit: '10mb' }));
 
-// Serve web frontend static files
-app.use(express.static(path.join(process.cwd(), 'web')));
+// Lightweight in-process rate limiter for API routes (no extra dependency)
+const _rateBuckets = new Map();
+app.use('/api', (req, res, next) => {
+  const ip = req.ip || req.connection.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 60 * 1000;
+  const limit = 300;
+  let bucket = _rateBuckets.get(ip);
+  if (!bucket || now - bucket.start > windowMs) {
+    bucket = { start: now, count: 0 };
+    _rateBuckets.set(ip, bucket);
+  }
+  bucket.count += 1;
+  if (bucket.count > limit) {
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+  next();
+});
 
-// Serve generated reports, screenshots, and backups
+// Serve the dashboard and generated artifacts only after access control and headers.
+app.use(express.static(path.join(process.cwd(), 'web')));
 app.use('/reports', express.static(path.join(process.cwd(), 'reports')));
 app.use('/screenshots', express.static(path.join(process.cwd(), 'screenshots')));
-app.use('/backups', express.static(path.join(process.cwd(), 'backups')));
 
 // API routes
+// Rich per-session report page (opened in its own tab from the dashboard)
+const reportViewer = require('./services/reportViewerService');
+app.get('/reports/session/:id', (req, res) => {
+  try {
+    const html = reportViewer.renderSessionHtml(req.params.id);
+    if (!html) return res.status(404).type('html').send('<!doctype html><meta charset="utf-8"><p style="font:15px system-ui;padding:40px">Unknown session.</p>');
+    res.type('html').send(html);
+  } catch (err) {
+    res.status(500).type('html').send('<!doctype html><p style="font:15px system-ui;padding:40px">Report failed: ' + String(err.message).replace(/</g, '&lt;') + '</p>');
+  }
+});
+
 app.use('/api', apiRoutes);
 
 // Fallback to web/index.html for SPA routing
@@ -102,6 +198,24 @@ try {
   console.error('[server] Initial report sync failed:', err.message);
 }
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, HOST, () => {
   console.log(`[server] Express server running on port ${PORT}`);
 });
+
+// Graceful shutdown + child process cleanup
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[server] ${signal} received, shutting down gracefully...`);
+  try { require('./services/testRunner').killAllChildren(); } catch (e) {}
+  server.close(() => {
+    console.log('[server] HTTP server closed.');
+    process.exit(0);
+  });
+  setTimeout(() => { console.error('[server] Forced exit after timeout'); process.exit(1); }, 10000).unref();
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('uncaughtException', (err) => { console.error('[server] uncaughtException:', err); });
+process.on('unhandledRejection', (reason) => { console.error('[server] unhandledRejection:', reason); });

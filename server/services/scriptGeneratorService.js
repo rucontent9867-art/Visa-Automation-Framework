@@ -5,7 +5,7 @@
  * - Uses real AI (Google Gemini / OpenAI-compatible endpoints) with no offline mock fallback.
  * - Automatically loads recent Playwright failure logs & DOM error-context.md snapshots when healing scripts.
  * - Validates generated scripts with structural checks + TypeScript compiler (`tsc --noEmit`).
- * - Supports optional bounded live Playwright verification & locator healing (max 2 live attempts).
+ * - Supports optional explicitly authorized live Playwright verification (one attempt).
  */
 
 const fs = require('fs');
@@ -38,6 +38,7 @@ let activeJob = {
   endTime: null,
   error: null
 };
+let generationPipelineInFlight = false;
 
 // SSE connected clients
 const sseClients = new Set();
@@ -76,9 +77,20 @@ function getGuide(fileName = 'SCRIPT_GENERATOR_GUIDE.md') {
   return '# Script Generator Guide\nStandard Playwright automated script guidelines.';
 }
 
+// Guides may only be Markdown files written into the project root. `path.basename` alone
+// still allowed any root-level file (e.g. package.json, server/index.js) to be overwritten.
+const GUIDE_FILE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._\- ]*\.md$/;
+
 function updateGuide(content, fileName = 'SCRIPT_GENERATOR_GUIDE.md') {
-  const safeName = path.basename(fileName);
+  const safeName = path.basename(String(fileName || ''));
+  if (!GUIDE_FILE_PATTERN.test(safeName)) {
+    throw new Error('Invalid guide file name: only Markdown (.md) files in the project root can be updated.');
+  }
   const targetPath = path.join(process.cwd(), safeName);
+  // Final guard: never write outside the project root.
+  if (path.dirname(path.resolve(targetPath)) !== path.resolve(process.cwd())) {
+    throw new Error('Invalid guide path.');
+  }
   fs.writeFileSync(targetPath, content, 'utf8');
   return { success: true, message: `${safeName} updated successfully.` };
 }
@@ -308,9 +320,9 @@ async function runGenerationPipeline(jobId) {
     }
     addLog(`✅ TypeScript check passed.`, 'success');
 
-    // Optional bounded Playwright live verification & AI locator self-healing (max 2 live runs)
+    // Optional explicitly authorized live verification; never retry a live application.
     if (activeJob.options?.verifyWithPlaywright) {
-      const maxLiveAttempts = 2;
+      const maxLiveAttempts = 1;
       for (let liveAttempt = 1; liveAttempt <= maxLiveAttempts; liveAttempt++) {
         if (activeJob.status === 'stopped') return;
         addLog(`🧪 Live Playwright Verification Run ${liveAttempt}/${maxLiveAttempts}: ${saveRes.fileName}...`, 'info');
@@ -364,6 +376,13 @@ async function runGenerationPipeline(jobId) {
 }
 
 async function startJob({ mode = 'create', scriptName, targetUrl, scenario = '', options = {}, providerId, wait = false }) {
+  if (generationPipelineInFlight) {
+    throw new Error('A script-generation job is already running or stopping.');
+  }
+  if (options?.verifyWithPlaywright && process.env.ALLOW_LIVE_PORTAL_TESTS !== 'true') {
+    throw new Error('Live Playwright verification is disabled. Set ALLOW_LIVE_PORTAL_TESTS=true only for an authorized portal run.');
+  }
+
   let finalScriptName = scriptName ? scriptName.trim() : 'custom-visa-application.spec.ts';
   if (!finalScriptName.endsWith('.spec.ts') && !finalScriptName.endsWith('.spec.js')) {
     finalScriptName += '.spec.ts';
@@ -399,7 +418,10 @@ async function startJob({ mode = 'create', scriptName, targetUrl, scenario = '',
   addLog(`Initiating AI ${mode === 'update' ? 'Fix / Heal & Update' : 'Script Generation'}...`, 'info');
   broadcastEvent('started', { id: jobId, scriptName: finalScriptName, targetUrl: finalUrl });
 
-  const pipelinePromise = runGenerationPipeline(jobId);
+  generationPipelineInFlight = true;
+  const pipelinePromise = runGenerationPipeline(jobId).finally(() => {
+    generationPipelineInFlight = false;
+  });
 
   if (wait) {
     await pipelinePromise;

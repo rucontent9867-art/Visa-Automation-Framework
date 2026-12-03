@@ -1,14 +1,26 @@
 /**
  * Azerbaijan Visa Application - E2E Test
  *
+ * Uploads live on the applicant-detail page, so this script has two checkpoints
+ * (preview, payment), not three. Read statically from the live /apply/ page: the portal
+ * itself skips the family's document stage - its JavaScript sends Confirm & Submit straight
+ * to /visa-payment/<b64> and the `/document-upload/<b64>/` redirect is commented out.
  * Refactored to use shared baseTest and captcha helper.
  */
 
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import { getArrivalDate, getPassportExpiryDate } from '../../utils/date';
 import path from 'path';
 
-test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://azerbaijan-visa.info';
+const LOOKUP_URLS = [
+    `${PORTAL}/visa-status/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('azerbaijan-visa.info — Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -21,7 +33,8 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     // NAVIGATE (triggers captcha API call)
     // =====================================
 
-    await page.goto('https://azerbaijan-visa.info/apply/');
+    const response = await page.goto(`${PORTAL}/apply/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -35,7 +48,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     // =====================================
 
     await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+        .fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'email' })
         .fill('dm443790@gmail.com');
@@ -81,7 +94,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -104,7 +117,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', {
         name: 'Surname as per Passport'
@@ -119,7 +132,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
         .selectOption(expiry.month);
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#travel_document_0')
         .selectOption('Diplomatic passport');
@@ -133,6 +146,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
 
     // =====================================
     // UPLOAD FILE
+    // The upload happens on this same detail page, so it is not a separate stage.
     // =====================================
 
     const uploadFile = getUploadFile();
@@ -150,27 +164,46 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     const fileName = path.basename(uploadFile);
     await expect(fileInput.first()).toHaveValue(new RegExp(fileName.replace('.', '\\.')));
 
+
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 1: DOCUMENT UPLOAD
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before submit
+    // STAGE-AWARE LOOKUP HELPER
     // =========================================================================
-    let orderId = (await page.locator('#order_id_spn, #order_id, input[name="order_id"]').textContent().catch(() => ''))?.trim() || '';
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'document-upload',
-        urls: [
-            'https://azerbaijan-visa.info/visa-status/',
-            'https://azerbaijan-visa.info/complete-partially/'
-        ],
-        waitForCaptcha
-    });
+    let orderId = '';
+
+    // Both lookup pages are the shared .info family forms (read statically from the live HTML):
+    //   /visa-status/         -> #application_id_status + #passport_no_status + #chk, button[name="check_status"]
+    //   /complete-partially/  -> #temporary_application_id + #chk (no passport field)
+    const checkStage = async (stage: 'preview' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+            customSelectors: {
+                orderInput: '#application_id_status, #temporary_application_id',
+                passportInput: '#passport_no_status',
+                captchaInput: '#chk',
+                submitBtn: 'button[name="check_status"], button[name="complete_partially_filled"]',
+            },
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
 
     // =====================================
     // PREVIEW
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', {
         name: 'Submit & Preview'
     }).click();
@@ -184,29 +217,21 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
         page.locator('#order_id_spn')
     ).toBeVisible();
 
-    // Copy extracted Order ID from Preview page
-    orderId = (await page.locator('#order_id_spn').textContent().catch(() => ''))?.trim() || orderId;
+    // Copy the Order ID once, from the preview page, and reuse it everywhere.
+    orderId = (await extractOrderId(page, '#order_id_spn')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 2: PREVIEW PAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before submit
+    // DIRECT URL VERIFICATION - STAGE: PREVIEW
     // =========================================================================
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'preview',
-        urls: [
-            'https://azerbaijan-visa.info/visa-status/',
-            'https://azerbaijan-visa.info/complete-partially/'
-        ],
-        waitForCaptcha
-    });
+        await checkStage('preview');
 
     // =====================================
     // PAYMENT
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
     await page.getByRole('button', {
         name: 'Confirm & Submit'
     }).click();
@@ -223,7 +248,7 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     ).toBeVisible();
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')
@@ -236,18 +261,9 @@ test('Azerbaijan Visa Application', async ({ page, waitForCaptcha, getUploadFile
     ).toBeVisible();
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT PAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs at payment stage
+    // DIRECT URL VERIFICATION - STAGE: PAYMENT
     // =========================================================================
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'payment',
-        urls: [
-            'https://azerbaijan-visa.info/visa-status/',
-            'https://azerbaijan-visa.info/complete-partially/'
-        ],
-        waitForCaptcha
-    });
+    await checkStage('payment');
 
 
     // =====================================
@@ -269,8 +285,29 @@ test.describe('Azerbaijan visa contact form', () => {
     test.describe.configure({ retries: 0 });
 
     test('sends one inquiry and displays confirmation', async ({ page }) => {
+        // Solving a live reCAPTCHA grid with the local vision model can take well over the
+        // suite's default 120s budget, so give this submission its own allowance.
+        test.setTimeout(240_000);
         const { submitContactUsForm } = await import('../../utils/contactUs');
         const result = await submitContactUsForm(page, 'azerbaijan-visa');
         expect(result.status, result.reason || 'Azerbaijan Contact Us submission failed').toBe('PASS');
     });
 });
+// 
+// // =====================================
+// // SECTION: Watch Page
+// // =====================================
+// // Opens the portal's video "watch page" and posts one comment through the page's
+// // own widget (name + email + the shared common message), then asserts the portal
+// // accepted it. Same shape as the Contact Us block above; email is always
+// // dm443790@gmail.com and the message is the shared WATCH_PAGE_MESSAGE.
+// // Run alone with: npx playwright test azerbaijan-visa --grep "Watch Page"
+// test.describe('Watch Page', () => {
+//   test.describe.configure({ retries: 0 });
+// 
+//   test('posts one comment on the video watch page', async ({ page }) => {
+//     const { submitWatchPageComment } = await import('../../utils/watchPage');
+//     const result = await submitWatchPageComment(page, 'azerbaijan-visa');
+//     expect(result.status, result.reason || 'Azerbaijan E-Visa watch page comment failed').toBe('PASS');
+//   });
+// });

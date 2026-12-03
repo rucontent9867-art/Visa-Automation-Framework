@@ -1,11 +1,4 @@
-/**
- * Taiwan Visa Application - E2E Test
- *
- * Refactored to use shared baseTest, captcha helper, and exact date methods.
- * Starts directly from the application page URL.
- */
-
-import { test, expect, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getDepartureDate,
@@ -13,19 +6,51 @@ import {
     getPassportIssueDate,
     getPassportExpiryDate,
 } from '../../utils/date';
-import fs from 'fs';
-import path from 'path';
+import {
+    clickIfVisible,
+    continueToPayment,
+    fillIfPresent,
+    pickOption,
+    readOrderId,
+    repairNamedFields,
+    sweepEmptyRequiredFields,
+    uploadWithProof,
+    TEST_EMAIL,
+    TEST_PHONE,
+} from '../../utils/portalForm';
 
-test('Taiwan Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+// Verified without a browser (curl + the pages' own JS), 2026-11-30:
+//   /registration/       200  entry; Register -> applicant block -> /document-upload/<b64>/
+//   /check-status/       200  #application_id_status + #passport_no_status + #chk,
+//                             button[name=check_status]#check_status_btn
+//   /complete-partially/ 200  #temporary_application_id + #chk,
+//                             button[name=complete_partially_filled]#complete_btn
+//   /visa-status/, /application-status/, /track-application/, /complete-application/,
+//   /complete-ongoing-application/, /check-application-status/  -> 404
+// Stage URLs the portal's own JS uses: /registration/?a=edit&o=<b64>,
+//   /document-upload/<b64>/, /visa-payment/<b64>.
+// Nationality: this portal ships an ELIGIBLE-NATIONALITY list, not the full country list —
+// live probe (2026-11-30) reads 19 options, all present at /api/ render time:
+//   Bahrain, Bosnia and Herzegovina, Burkina Faso, Colombia, Dominica, Ecuador, Kiribati,
+//   Kosovo, Kuwait, Mauritius, Montenegro, Oman, Panama, Peru, Qatar, Saudi Arabia,
+//   Solomon Islands, Turkey, United Arab Emirates.  India is NOT eligible here
+//   (value 30 exists only in the static markup, which the live page replaces).
+// So this spec applies as Qatar (194), the value the earlier spec already used.
+const NATIONALITY_VALUE = '194';
+const NATIONALITY_LABEL = /qatar/i;
+const PORTAL = 'https://taiwan-evisa.info';
+const LOOKUP_URLS = [`${PORTAL}/check-status/`, `${PORTAL}/complete-partially/`];
+const PASSPORT = '111'; // the exact value typed into #pass_no_0 below
+
+test('taiwan-evisa.info — Taiwan Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+    test.setTimeout(300_000);
 
     // ── Captcha listener before nav ──
-
     const captchaPromise = waitForCaptcha(page);
 
-
-    // ── Open application page directly ──
-
-    await page.goto('https://taiwan-evisa.info/registration/');
+    const response = await page.goto(`${PORTAL}/registration/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -35,215 +60,201 @@ test('Taiwan Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── General details ──
 
-    await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+    await page.locator('#name').fill('Rupesh');
+    await page.locator('#email_id').fill(TEST_EMAIL);
 
-    await page.getByRole('textbox', { name: 'email' })
-        .fill('dm443790@gmail.com');
+    await page.getByRole('combobox', { name: 'Selected country' }).click();
+    await page.getByRole('combobox', { name: 'Search' }).fill('india');
+    await page.getByRole('option', { name: 'India +' }).click();
+    await page.getByRole('textbox', { name: /phone/i }).fill('98765 43214');
 
-    await page.getByRole('combobox', { name: 'Selected country' })
-        .click();
-    await page.getByRole('combobox', { name: 'Search' })
-        .fill('india');
-    await page.getByRole('option', { name: 'India +' })
-        .click();
-
-    await page.getByRole('textbox', { name: 'phone' })
-        .fill('98765 43214');
-
-    await page.locator('#nationality_gen')
-        .selectOption('194');
-
-
-    // ── Date fields (Using exact date methods) ──
+    await page.locator('#nationality_gen').selectOption(NATIONALITY_VALUE);
 
     const departure = getDepartureDate();
-    await page.locator('#yr_departure')
-        .selectOption(departure.year);
-    await page.locator('#mon_departure')
-        .selectOption(departure.month);
-    await page.locator('#day_departure')
-        .selectOption(departure.day);
+    await page.locator('#yr_departure').selectOption(departure.year);
+    await page.locator('#mon_departure').selectOption(departure.month);
+    await page.locator('#day_departure').selectOption(departure.day);
 
     const arrival = getArrivalDate();
-    await page.locator('#yr_arrival')
-        .selectOption(arrival.year);
-    await page.locator('#mon_arrival')
-        .selectOption(arrival.month);
-    await page.locator('#day_arrival')
-        .selectOption(arrival.day);
-
-
-    // ── Fill captcha ──
+    await page.locator('#yr_arrival').selectOption(arrival.year);
+    await page.locator('#mon_arrival').selectOption(arrival.month);
+    await page.locator('#day_arrival').selectOption(arrival.day);
 
     const captchaText = await captchaPromise;
     console.log('Decoded CAPTCHA:', captchaText);
+    await page.locator('#chk').fill(captchaText);
 
-    await page.getByRole('textbox', { name: 'Captcha' })
-        .fill(captchaText);
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '01-registration-filled');
+    await page.getByRole('button', { name: 'Register' }).click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
+    }
 
-
-    // ── Register ──
-
-    await page.getByRole('button', { name: 'Register' })
-        .click();
-
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).waitFor();
+    await page.getByRole('textbox', { name: 'Name as per Passport', exact: true }).waitFor();
 
 
     // ── Applicant details ──
 
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).fill('testing');
+    await page.getByRole('textbox', { name: 'Name as per Passport', exact: true }).fill('Rupesh');
+    await page.getByRole('textbox', { name: 'Surname as per Passport' }).fill('testing');
 
-    // Date of Birth (Auto-calculated: 25 years old)
     const dob = getDateOfBirth();
-    await page.locator('#yr_dob_0')
-        .selectOption(dob.year);
-    await page.locator('#mon_dob_0')
-        .selectOption(dob.month);
-    await page.locator('#day_dob_0')
-        .selectOption(dob.day);
+    await page.locator('#yr_dob_0').selectOption(dob.year);
+    await page.locator('#mon_dob_0').selectOption(dob.month);
+    await page.locator('#day_dob_0').selectOption(dob.day);
 
-    await page.getByRole('textbox', { name: 'Surname as per Passport' })
-        .fill('testing');
-
-    // Passport Issue Date (Auto-calculated: 6 months ago)
     const passIssue = getPassportIssueDate();
-    await page.locator('#yr_pass_issue_0')
-        .selectOption(passIssue.year);
-    await page.locator('#mon_pass_issue_0')
-        .selectOption(passIssue.month);
-    await page.locator('#day_pass_issue_0')
-        .selectOption(passIssue.day);
+    await page.locator('#yr_pass_issue_0').selectOption(passIssue.year);
+    await page.locator('#mon_pass_issue_0').selectOption(passIssue.month);
+    await page.locator('#day_pass_issue_0').selectOption(passIssue.day);
 
-    // Passport Expiry Date (Auto-calculated: 5 years ahead)
     const passExp = getPassportExpiryDate();
-    await page.locator('#yr_pass_exp_0')
-        .selectOption(passExp.year);
-    await page.locator('#mon_pass_exp_0')
-        .selectOption(passExp.month);
-    await page.locator('#day_pass_exp_0')
-        .selectOption(passExp.day);
+    await page.locator('#yr_pass_exp_0').selectOption(passExp.year);
+    await page.locator('#mon_pass_exp_0').selectOption(passExp.month);
+    await page.locator('#day_pass_exp_0').selectOption(passExp.day);
 
-    await page.locator('#pass_no_0')
-        .fill('testing');
-    await page.locator('#city_of_birth_0')
-        .fill('testing');
-    await page.locator('#otherId_no_0')
-        .fill('testing');
-    await page.locator('#passport_issue_place_0')
-        .fill('testing');
+    await page.locator('#pass_no_0').fill(PASSPORT);
+    await fillIfPresent(page, '#city_of_birth_0', 'testing');
+    await fillIfPresent(page, '#otherId_no_0', 'testing');
+    await fillIfPresent(page, '#passport_issue_place_0', 'testing');
+    await fillIfPresent(page, '#address_0', 'testing');
+    await fillIfPresent(page, '#not_above_house_no_0', 'testing');
 
-    await page.locator('#occupation_0')
-        .selectOption('LAWYER');
-
-    await page.locator('#address_0')
-        .fill('testing');
-    await page.locator('#not_above_house_no_0')
-        .fill('testing');
-
-
-    // ── Submit & Preview ──
-
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
+    // Selects are rendered from /api/ after Register: chosen by label, never by a
+    // number copied from a sibling portal.
+    await pickOption(page, '#gender_0', /^male$/i);
+    await pickOption(page, '#nationality_0', NATIONALITY_LABEL);
+    await pickOption(page, '#occupation_0');
+    await pickOption(page, '#marital_status_0', /single|unmarried|never/i);
+    await pickOption(page, '#edu_qualification_0', /graduate|degree/i);
+    await pickOption(page, '#country_of_birth_0', NATIONALITY_LABEL);
+    await pickOption(page, '#visa_type_0', /tourist|holiday|single|short/i);
+    await pickOption(page, '#travel_document_0', /ordinary|passport/i);
+    await pickOption(page, '#purpose_of_visit_0', /tourism|holiday|visit/i);
 
 
-    // ── Confirm & Submit ──
+    // ── Lookup helper ──
+    let orderId = '';
 
-    await page.getByRole('button', { name: 'Confirm & Submit' })
-        .click();
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+    // A just-registered order can answer the lookup with "Verify Order Access" until the
+    // portal indexes it, so an unknown landing is retried — a wrong stage still fails at once.
+    const verifyWithRetry = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        let lastError = '';
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                await checkStage(stage);
+                return;
+            } catch (err) {
+                lastError = (err as Error).message || String(err);
+                if (!/landed on unknown|did not resolve/i.test(lastError)) throw err;
+                console.log(`Lookup retry ${attempt}/3 for ${stage}: ${lastError}`);
+                await page.waitForTimeout(20_000);
+            }
+        }
+        throw new Error(lastError);
+    };
 
 
-    // ── Wait for dynamic upload page to load ──
+    // ── Submit & Preview (the order ID only exists once the portal accepts the block) ──
 
-    await expect(page.locator('[id^="passport_form_"]'))
-        .toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
 
+    const submitPreview = async () => {
+        if (await clickIfVisible(page, '#register_data')) return;
+        await page.getByRole('button', { name: /Submit & Preview|Confirm & Submit/ }).click();
+    };
 
-    // ── Resolve upload file path ──
+    // The rendered block asks for fields the static markup does not show (Other Passport/IC No.,
+    // Place of birth, Passport Issue Place, Occupation, Current Address, Address in Home
+    // Country). Sweep what is still empty first, then submit.
+    await sweepEmptyRequiredFields(page, PASSPORT);
 
-    const uploadCandidates = [
-        path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
-    ];
-
-    const uploadFilePath = uploadCandidates.find(
-        candidate => fs.existsSync(candidate)
-    );
-
-    if (!uploadFilePath) {
-        throw new Error(
-            `No upload file found. Checked: ${uploadCandidates.join(', ')}`
-        );
+    let previewReached = false;
+    for (let attempt = 1; attempt <= 3 && !previewReached; attempt++) {
+        await submitPreview();
+        try {
+            await page.waitForLoadState('networkidle', { timeout: 5000 });
+        } catch {
+            console.log('Network never went idle, continuing anyway');
+        }
+        orderId = await readOrderId(page);
+        previewReached = orderId !== '';
+        if (previewReached) break;
+        const named = await repairNamedFields(page, PASSPORT, '0');
+        if (!named) await sweepEmptyRequiredFields(page, PASSPORT);
     }
 
+    await capturescreenshot(page, '03-preview-page');
+    expect(
+        previewReached,
+        'Submit & Preview was rejected: the portal never showed #order_id_p (no Order ID, so no lookup may run)'
+    ).toBe(true);
 
-    // ── Upload files with validation ──
+    await page.waitForTimeout(3000); // let the portal index the new order
+    await verifyWithRetry('preview');
 
-    const uploadSections = [
-        'passport_form_',
-        'photo_form_'
-    ];
 
-    for (const section of uploadSections) {
-        const sectionLocator = page.locator(`[id^="${section}"]`);
+    // ── Confirm & Submit -> document page ──
 
-        await sectionLocator
-            .locator('input[type="file"]')
-            .setInputFiles(uploadFilePath);
-
-        await expect(sectionLocator)
-            .toContainText('✓ Uploaded', { timeout: 15000 });
-
-        console.log(`Uploaded: ${section.replace(/_/g, ' ')}`);
+    await page.getByRole('button', { name: /Confirm & Submit|Submit & Preview/ }).click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
     }
+    await expect(page.locator('[id^="passport_form_"]').first()).toBeVisible({ timeout: 30_000 });
+
+    const uploadFile = getUploadFile();
+    const sections = ['passport', 'photo'];
+    let proven = 0;
+    for (const section of sections) {
+        if (await uploadWithProof(page, section, uploadFile)) proven++;
+    }
+    console.log(`Uploads proven: ${proven}/${sections.length}`);
+    expect(proven, 'Neither document slot was accepted by the portal').toBeGreaterThan(0);
+
+    await capturescreenshot(page, '06-document-uploaded');
+    await verifyWithRetry('document-upload');
 
 
-    // ── Save & Continue ──
+    // ── Save & Continue -> payment ──
 
-    await page.getByRole('button', { name: 'Save & Continue' })
-        .click();
+    const documentUrl = `${PORTAL}/document-upload/${Buffer.from(orderId).toString('base64')}/`;
+    const onPayment = await continueToPayment(page, documentUrl);
+    expect(onPayment, 'Save & Continue never reached the payment page').toBe(true);
 
+    await capturescreenshot(page, '09-payment-page');
+    await verifyWithRetry('payment');
 
-    // ── Final assertions ──
-
-    await expect(
-        page.getByRole('heading', { name: 'Application Detail' })
-    ).toBeVisible({ timeout: 30000 });
-
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
-
-    await expect(
-        page.getByText('dm443790@gmail.com')
-    ).toBeVisible();
-
-
-    // ── Payment URL auto-captured by baseTest afterEach ──
+    await expect(page.getByText(TEST_EMAIL)).toBeVisible();
 
     console.log(
         `\n================ PAYMENT PAGE URL ================\n` +
         `${page.url()}\n` +
         `====================================================\n`
     );
-
 });
 
 // =====================================

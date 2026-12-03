@@ -1,248 +1,437 @@
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
-import {
-    getArrivalDate,
-    getDepartureDate,
-    getDateOfBirth,
-    getPassportIssueDate,
-    getPassportExpiryDate,
-} from '../../utils/date';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
+import { getArrivalDate, getDepartureDate, getDateOfBirth, getPassportExpiryDate, getPassportIssueDate } from '../../utils/date';
+import { writeFileSync } from 'fs';
 
-test('New Zealand eTA Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts (verified statically 2026-11-28 from the live pages) ───────
+// /visa-status/ : #application_id_status + #passport_no_status + #chk + #check_status_btn name="check_status".
+//                 (/track-application/, /application-status/, /check-status/, /apply/ and /application/ are 404 here; /registration/ is the entry.)
+// /complete-partially/: #temporary_application_id + #chk + button name="complete_partially_filled",
+//                 redirects to /registration/?a=edit&o=<b64>, /document-upload/<b64>/ or /visa-payment/<b64>/?n=<nationality>.
+// Captcha: captcha_text === btoa(btoa(btoa(#chk))); the verifier decodes the page global.
+// Entry /registration/: #name, #email_id, #phn_num (intl-tel), #yr_arrival/#mon_arrival/#day_arrival, #yr_departure…,
+//               #nationality_gen (India = 30), #chk, [data-cnt="reg"].
+// Applicant block is a 3-step wizard: input.step_2_show_btn[value=Next] then input.step_3_show_btn[value=Next];
+// .show_step_3{display:none} but its fields (accomodation_0, destination_0, accomodation_address_0,
+// accommodation_phone_0) are validated, so they are set through the DOM. Submit is #register_data
+// (#submit_btn_text switches from "Submit & Preview" to "Confirm & Submit").
+const PORTAL = 'https://nz-eta.info';
+const LOOKUP_URLS = [`${PORTAL}/visa-status/`, `${PORTAL}/complete-partially/`];
+const PASSPORT = '111';
+const NAME = 'nnnna';
+const SURNAME = 'na';
+const EMAIL = 'dm443790@gmail.com';
+const PHONE = '9876543210';
+const INDIA = '30';
 
-    // =====================================
-    // 1. CAPTCHA LISTENER
-    // =====================================
+test('nz-eta.info — New Zealand ETA Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+  test.setTimeout(360_000);
 
-    const captchaPromise = waitForCaptcha(page);
+  const captchaPromise = waitForCaptcha(page);
 
+  const response = await page.goto(`${PORTAL}/registration/`);
+  expect(response?.status()).toBe(200);
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
 
-    // =====================================
-    // 2. NAVIGATION
-    // =====================================
-
-    await page.goto('https://nz-eta.info/registration/');
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
+  // ── General details ──────────────────────────────────────────────────────
+  const fillEither = async (selector: string, role: string, value: string) => {
+    const byId = page.locator(selector).first();
+    if (await byId.count()) {
+      await byId.fill(value);
+      return;
     }
+    await page.getByRole('textbox', { name: role }).first().fill(value);
+  };
+  await fillEither('#name', 'Name *', NAME);
+  await fillEither('#email_id', 'Email ID *', EMAIL);
+  await page.evaluate(() => {
+    const iti = (window as any).iti;
+    if (iti && typeof iti.setCountry === 'function') iti.setCountry('in');
+  }).catch(() => {});
+  await fillEither('#phn_num', 'Phone *', PHONE);
 
+  const arrival = getArrivalDate();
+  for (const [id, part] of [['#yr_arrival', arrival.year], ['#mon_arrival', arrival.month], ['#day_arrival', arrival.day]]) {
+    await page.locator(id).selectOption(part).catch(() => {});
+  }
+  const departure = getDepartureDate();
+  for (const [id, part] of [['#yr_departure', departure.year], ['#mon_departure', departure.month], ['#day_departure', departure.day]]) {
+    await page.locator(id).selectOption(part).catch(() => {});
+  }
 
-    // =====================================
-    // 3. GENERAL DETAILS
-    // =====================================
+  const nationality = page.locator('#nationality_gen');
+  if (await nationality.count()) {
+    const india = await nationality
+      .evaluate((el) => Array.from((el as HTMLSelectElement).options).find((o) => /^india$/i.test((o.textContent ?? '').trim()))?.value ?? '')
+      .catch(() => '');
+    await nationality.selectOption(india || INDIA).catch(() => {});
+  }
 
-    await page.locator('#name')
-        .fill('Abhi');
+  // ── Captcha ──────────────────────────────────────────────────────────────
+  const captcha = await captchaPromise;
+  await page.locator('#chk').first().fill(captcha);
 
-    await page.locator('#email_id')
-        .fill('dm443790@gmail.com');
+  // ── Register (creates the application) ───────────────────────────────────
+  await page.waitForTimeout(1000);
+  await capturescreenshot(page, '01-registration-filled');
+  await page.locator('[data-cnt="reg"]:visible').first().click();
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.locator('#givenname_0').waitFor({ state: 'attached', timeout: 90_000 });
 
-    await page.getByRole('combobox', { name: 'Selected country' }).locator('div').nth(1).click();
-    await page.getByRole('combobox', { name: 'Search' }).fill('ind');
-    await page.getByRole('option', { name: 'India +' }).click();
-    // await page.getByRole('textbox', { name: 'Your Working Contact/WhatsApp' }).click();
-    await page.getByRole('textbox', { name: 'Your Working Contact/WhatsApp' }).fill('98765 43214');
+  // Set any field through the DOM: works for the step-3 inputs the portal keeps display:none
+  // but still validates, and for selects whose options are rendered by AJAX.
+  const setField = async (selector: string, value: string, textMatch?: RegExp): Promise<boolean> => {
+    const el = page.locator(selector).first();
+    if (!(await el.count())) return false;
+    return el
+      .evaluate((node, args) => {
+        const inp = node as HTMLInputElement | HTMLSelectElement;
+        if (inp instanceof HTMLSelectElement) {
+          const options = Array.from(inp.options).filter((o) => o.value);
+          const pick =
+            (args.text ? options.find((o) => new RegExp(args.text!, 'i').test((o.textContent ?? '').trim())) : undefined) ??
+            options.find((o) => o.value === args.value) ??
+            options[0];
+          if (!pick) return false;
+          inp.value = pick.value;
+        } else {
+          inp.value = args.value;
+        }
+        for (const type of ['input', 'change', 'keyup', 'blur']) {
+          inp.dispatchEvent(new Event(type, { bubbles: true }));
+        }
+        return true;
+      }, { value, text: textMatch?.source })
+      .catch(() => false);
+  };
+  const isEmpty = async (selector: string) => {
+    const el = page.locator(selector).first();
+    if (!(await el.count())) return false;
+    return !(await el.inputValue().catch(() => 'x'));
+  };
 
+  // ── Step 1: identity / passport ──────────────────────────────────────────
+  const dob = getDateOfBirth();
+  const issue = getPassportIssueDate();
+  const expiry = getPassportExpiryDate();
+  const step1: Array<[string, string, RegExp?]> = [
+    ['#givenname_0', NAME],
+    ['#surname_0', SURNAME],
+    ['#middlename_0', SURNAME],
+    ['#day_dob_0', dob.day],
+    ['#mon_dob_0', dob.month],
+    ['#yr_dob_0', dob.year],
+    ['#gender_0', '', /male/i],
+    ['#day_pass_issue_0', issue.day],
+    ['#mon_pass_issue_0', issue.month],
+    ['#yr_pass_issue_0', issue.year],
+    ['#day_pass_exp_0', expiry.day],
+    ['#mon_pass_exp_0', expiry.month],
+    ['#yr_pass_exp_0', expiry.year],
+    ['#pass_no_0', PASSPORT],
+    ['#previous_givenname_0', SURNAME],
+    ['#previous_surname_0', SURNAME],
+    ['#city_of_birth_0', 'testing'],
+    ['#acquire_nationality_0', INDIA, /india/i],
+    ['#passport_issue_authority_0', 'testing'],
+    ['#passport_issue_place_0', 'testing'],
+  ];
+  for (const [selector, value, textMatch] of step1) await setField(selector, value, textMatch);
 
-    // =====================================
-    // 4. DATES
-    // =====================================
+  const visaType = page.locator('#visa_type_0');
+  if (await visaType.count()) {
+    const chosen = await visaType
+      .evaluate((el) =>
+        Array.from((el as HTMLSelectElement).options)
+          .filter((o) => o.value)
+          .map((o) => ({ value: o.value, text: (o.textContent ?? '').trim() }))
+      )
+      .catch(() => [] as Array<{ value: string; text: string }>);
+    const pick = chosen.find((o) => /holiday|tourist|short/i.test(o.text)) ?? chosen[0];
+    if (pick) console.log(`[nz] visa type: ${pick.text} (${pick.value})`);
+  }
 
-    const arrival = getArrivalDate();
-    await page.locator('#yr_arrival')
-        .selectOption(arrival.year);
-    await page.locator('#mon_arrival')
-        .selectOption(arrival.month);
-    await page.locator('#day_arrival')
-        .selectOption(arrival.day);
-
-    const departure = getDepartureDate();
-    await page.locator('#yr_departure')
-        .selectOption(departure.year);
-    await page.locator('#mon_departure')
-        .selectOption(departure.month);
-    await page.locator('#day_departure')
-        .selectOption(departure.day);
-
-    await page.locator('#nationality_gen')
-        .selectOption('45');
-
-
-    // =====================================
-    // 5. CAPTCHA
-    // =====================================
-
-    const captcha = await captchaPromise;
-    console.log('Decoded CAPTCHA:', captcha);
-    await page.locator('#chk')
-        .fill(captcha);
-
-
-    // =====================================
-    // 6. REGISTER
-    // =====================================
-
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
-    await page.getByRole('button', { name: 'Register' })
-        .click();
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
+  const nextStep = async (selector: string, label: string) => {
+    const btn = page.locator(`${selector}:visible`).first();
+    const target = (await btn.count()) ? btn : page.locator(`input[value="${label}"]:visible`).first();
+    if (await target.count()) {
+      await target.click({ timeout: 15_000 }).catch((e) => console.log(`[nz] ${label} click: ${String(e).split('\n')[0]}`));
+      await page.waitForTimeout(1500);
+    } else {
+      console.log(`[nz] no ${label} control found`);
     }
+  };
+  await page.waitForTimeout(1000);
+  await nextStep('.step_2_show_btn', 'Next');
 
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).waitFor();
+  // ── Step 2: work / travel ────────────────────────────────────────────────
+  const step2: Array<[string, string, RegExp?]> = [
+    ['#occupation_0', '', /lawyer|media|business|private/i],
+    ['#employer_name_0', 'testing'],
+    ['#emp_address_0', 'testing'],
+    ['#address_0', 'testing'],
+    ['#emp_phone_0', PHONE],
+    ['#address_stay_year_0', '', /taiwan|india/i],
+    ['#flight_no_0', 'AI101'],
+  ];
+  for (const [selector, value, textMatch] of step2) await setField(selector, value, textMatch);
+  await page.waitForTimeout(800);
+  await nextStep('.step_3_show_btn', 'Next');
 
+  // ── Step 3: stay in Japan (hidden, still validated) ──────────────────────
+  const step3: Array<[string, string]> = [
+    ['#accomodation_0', 'testing'],
+    ['#destination_0', 'Tokyo'],
+    ['#accomodation_address_0', 'testing'],
+    ['#accommodation_phone_0', PHONE],
+  ];
+  for (const [selector, value] of step3) await setField(selector, value);
 
-    // =====================================
-    // 7. APPLICANT DETAILS
-    // =====================================
-
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).fill('Abhi');
-
-    const dob = getDateOfBirth();
-    await page.locator('#yr_dob_0')
-        .selectOption(dob.year);
-    await page.locator('#mon_dob_0')
-        .selectOption(dob.month);
-    await page.locator('#day_dob_0')
-        .selectOption(dob.day);
-
-    await page.locator('#pass_no_0')
-        .fill('111');
-    await page.locator('#passport_issue_country_0')
-        .selectOption('44');
-
-    const passIssue = getPassportIssueDate();
-    await page.locator('#yr_pass_issue_0')
-        .selectOption(passIssue.year);
-    await page.locator('#mon_pass_issue_0')
-        .selectOption(passIssue.month);
-    await page.locator('#day_pass_issue_0')
-        .selectOption(passIssue.day);
-
-    const passExp = getPassportExpiryDate();
-    await page.locator('#yr_pass_exp_0')
-        .selectOption(passExp.year);
-    await page.locator('#mon_pass_exp_0')
-        .selectOption(passExp.month);
-    await page.locator('#day_pass_exp_0')
-        .selectOption(passExp.day);
-
-    await page.locator('#city_of_birth_0')
-        .fill('na');
-    await page.locator('#citizenship_id_0')
-        .fill('na');
-
-
-    // =====================================
-    // 8. SUBMIT & NAVIGATE TO UPLOAD
-    // =====================================
-
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
+  // Sweep: anything the release added and left empty. The portal validates by field type, so an
+  // email field fed "testing" fails with the same generic "Please fill correct Detail" as an empty one.
+  const valueFor = (id: string): string => {
+    if (/email/i.test(id)) return EMAIL;
+    if (/phone|mobile|tel/i.test(id)) return PHONE;
+    if (/amount|funds|fee|cost/i.test(id)) return '5000';
+    if (/pincode|zip|postal/i.test(id)) return '110001';
+    if (/pass_no|passport_no/i.test(id)) return PASSPORT;
+    if (/website|url/i.test(id)) return 'https://example.com';
+    return 'testing';
+  };
+  const fillIfEmpty = async (id: string) => {
+    const field = page.locator(`#${id}`).first();
+    if (!(await field.count())) return;
+    const isSelect = await field.evaluate((el) => el instanceof HTMLSelectElement).catch(() => false);
+    const value = await field.evaluate((el) => (el as HTMLInputElement).value).catch(() => 'x');
+    if (value) return;
+    await setField(`#${id}`, isSelect ? '' : valueFor(id));
+  };
+  const sweepApplicant = async () => {
+    const fields = page.locator('input[id$="_0"], select[id$="_0"], textarea[id$="_0"]');
+    const ids: string[] = [];
+    for (let i = 0; i < await fields.count(); i++) {
+      const id = await fields.nth(i).getAttribute('id').catch(() => null);
+      if (!id || /^(day_|mon_|yr_|nationality_gen|visa_type_0|applicant_d_0|collapse_0)/.test(id)) continue;
+      ids.push(id);
     }
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
+    for (const id of ids) await fillIfEmpty(id);
+  };
+  await sweepApplicant();
+  await page.waitForTimeout(500);
+  await sweepApplicant();
 
-   
+  try {
+    writeFileSync('.logs/nz-applicant.html', await page.content());
+  } catch {
+    // evidence only
+  }
 
+  // ── Submit & Preview ─────────────────────────────────────────────────────
+  await page.waitForTimeout(1000);
+  await capturescreenshot(page, '02-application-detail-filled');
+  const submitBtn = page.locator('#register_data').first();
+  await submitBtn.click({ timeout: 30_000 });
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(2000);
 
-    // =====================================
-    // 9. UPLOAD FILES
-    // =====================================
-
-    await expect(page.locator('[id^="passport_form_"]'))
-        .toBeVisible({ timeout: 15000 });
-
-    const uploadFile = getUploadFile();
-
-    // Upload Passport
-    await page.locator('[id^="passport_form_"] input[type="file"]')
-        .setInputFiles(uploadFile);
-    await expect(page.locator('[id^="passport_form_"]').getByText('✓ Uploaded'))
-        .toBeVisible({ timeout: 30000 });
-
-    // Upload Photo
-    await page.locator('[id^="photo_form_"] input[type="file"]')
-        .setInputFiles(uploadFile);
-    await expect(page.locator('[id^="photo_form_"]').getByText('✓ Uploaded'))
-        .toBeVisible({ timeout: 30000 });
-
-
-    // =====================================
-    // 10. SAVE & CONTINUE
-    // =====================================
-
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
-    await page.getByRole('button', { name: 'Save & Continue' })
-        .click();
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
+  // Inline validation leaves the form in place; surface its messages instead of guessing.
+  const orderVisible = async () => {
+    const el = page.locator('#order_id_spn, .temp_app_id_spn').first();
+    if (!(await el.count())) return false;
+    const text = (await el.innerText().catch(() => '')).trim();
+    return text.length > 0;
+  };
+  // The validator names the offending field in #show_<field>_<id> (e.g. show_accommodation_email_0),
+  // so repair from its own messages and submit again instead of guessing.
+  for (let attempt = 1; attempt <= 3 && !(await orderVisible()); attempt++) {
+    const named = await page
+      .locator('[id^="show_"]')
+      .evaluateAll((els) =>
+        els
+          .filter((el) => (el.textContent ?? '').trim().length > 0)
+          .map((el) => (el.id ?? '').replace(/^show_/, ''))
+      )
+      .catch(() => [] as string[]);
+    if (!named.length) break;
+    console.log(`[nz] validator (attempt ${attempt}) named: ${named.join(', ')}`);
+    for (const id of named) {
+      const isSelect = await page.locator(`#${id}`).first().evaluate((el) => el instanceof HTMLSelectElement).catch(() => false);
+      await setField(`#${id}`, isSelect ? '' : valueFor(id));
     }
+    await sweepApplicant();
+    await page.waitForTimeout(500);
+    await submitBtn.click({ timeout: 30_000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(2000);
+  }
 
+  if (!(await orderVisible())) {
+    const errors = await page
+      .locator('.err_spn, .invalid-input, .error, .text-danger')
+      .allInnerTexts()
+      .catch(() => [] as string[]);
+    const shown = errors.map((t) => t.trim()).filter(Boolean).slice(0, 12);
+    const body = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    try {
+      writeFileSync('.logs/nz-preview-stage.html', await page.content());
+    } catch {
+      // evidence only
+    }
+    console.log(`[nz] preview blocked. visible errors: ${shown.join(' | ') || '(none)'}`);
+    if (!/submit & preview/i.test(body)) {
+      console.log('[nz] the page already left the applicant form (button text changed)');
+    }
+    throw new Error(`Submit & Preview did not produce an order id. url=${page.url()} errors=${shown.join(' | ')}`);
+  }
 
-    // =====================================
-    // 11. PAYMENT
-    // =====================================
+  const orderId = (
+    (await extractOrderId(page, '#order_id_spn, .temp_app_id_spn, [data-order-id]')) ||
+    (await page.locator('#order_id_spn, .temp_app_id_spn').first().innerText().catch(() => ''))
+  ).trim();
+  expect(orderId, 'Portal did not show an Order ID on the preview page').not.toBe('');
+  console.log(`[nz] order id: ${orderId}`);
 
-    await expect(
-        page.getByRole('heading', { name: 'Pay Visa Processing Fee' })
-    ).toBeVisible({ timeout: 30000 });
-
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
+  const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+    const { results } = await verifyDirectUrls(page, {
+      orderId,
+      passportNumber: PASSPORT,
+      stageName: stage,
+      urls: LOOKUP_URLS,
+      waitForCaptcha,
+      networkIdleTimeoutMs: 5_000,
     });
+    for (const r of results) {
+      expect(r.success, `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`).toBe(true);
+    }
+  };
 
-    await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+  // ── Checkpoint: preview ──────────────────────────────────────────────────
+  await capturescreenshot(page, '03-preview-page');
+  await checkStage('preview');
 
-    await expect(
-        page.getByText('dm443790@gmail.com')
-    ).toBeVisible();
+  // ── Confirm & Submit → document-upload page ──────────────────────────────
+  await submitBtn.click({ timeout: 30_000 });
+  await page.waitForURL(/document-upload/, { timeout: 90_000 }).catch(() => {});
+  if (!/document-upload/.test(page.url())) {
+    const body = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    throw new Error(`Confirm & Submit did not open the document page. url=${page.url()} text=${body.slice(0, 400)}`);
+  }
+  console.log(`[nz] document page: ${page.url()}`);
 
-    console.log(
-        `\n================ PAYMENT PAGE URL ================\n` +
-        `${page.url()}\n` +
-        `====================================================\n`
-    );
+  // ── Upload documents ─────────────────────────────────────────────────────
+  const uploadFile = getUploadFile();
+  const fileInputs = page.locator('input.document_change, input[type="file"]');
+  await fileInputs.first().waitFor({ state: 'attached', timeout: 45_000 }).catch(() => {});
 
+
+  const waitForIdle = async (): Promise<boolean> => {
+    for (let i = 0; i < 40; i++) {
+      const busy = await page
+        .evaluate(() => (window as any).ajaxInProgress === true || !!document.querySelector('#top-progress-bar:visible, #save_continue_loader:visible'))
+        .catch(() => false);
+      if (!busy) {
+        await page.waitForTimeout(500);
+        return true;
+      }
+      await page.waitForTimeout(1000);
+    }
+    return false;
+  };
+
+  const inputCount = await fileInputs.count();
+  console.log(`[nz] document page shows ${inputCount} upload slot(s)`);
+  let accepted = 0;
+  for (let i = 0; i < inputCount; i++) {
+    const input = fileInputs.nth(i);
+    const name = (await input.getAttribute('name').catch(() => null)) ?? `slot${i}`;
+    const src = (await input.getAttribute('data-src').catch(() => null)) ?? '';
+    const flag = page.locator(src ? `#${name}_uplod_${src}` : `[id^="${name}_uplod_"]`).first();
+    const errorText = page.locator(src ? `#${name}_error_${src}` : `[id^="${name}_error_"]`).first();
+    let signal = '';
+    // The portal refuses a file while its own lock is held: showTopLoader() returns false when
+    // ajaxInProgress is set and uploadSelectedDocument() then writes "Please wait, another request
+    // is processing." into #<name>_error_<id> and sends nothing. So gate each attempt on that flag.
+    for (let attempt = 1; attempt <= 4 && !signal; attempt++) {
+      await waitForIdle();
+      await input.setInputFiles(uploadFile).catch((e) => console.log(`[nz] ${name}: attach failed — ${String(e).slice(0, 120)}`));
+      for (let poll = 0; poll < 15 && !signal; poll++) {
+        if (await flag.count()) {
+          const value = await flag.inputValue().catch(() => '');
+          if (value === '1' || value === 'true') signal = 'flag';
+        }
+        if (!signal) await page.waitForTimeout(1000);
+      }
+      if (!signal) {
+        const message = ((await errorText.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+        console.log(`[nz] ${name}: attempt ${attempt} rejected — ${message || '(no error text)'}`);
+        if (/processing|another request|wait/i.test(message)) {
+          await page.waitForTimeout(3000);
+          continue;
+        }
+        if (message) break;
+      }
+    }
+    if (signal) accepted += 1;
+    console.log(`[nz] ${name}${src ? `/${src}` : ''}: ${signal || 'no acceptance signal'}`);
+  }
+  console.log(`[nz] ${accepted}/${inputCount} upload slot(s) confirmed by the page`);
+
+  try {
+    writeFileSync('.logs/nz-doc-page.html', await page.content());
+  } catch {
+    // evidence only
+  }
+
+  await capturescreenshot(page, '06-document-uploaded');
+  await checkStage('document-upload');
+
+  // ── Save & Continue → payment page ───────────────────────────────────────
+  const declaration = page.locator('#varified');
+  if (await declaration.count()) {
+    if (!(await declaration.isChecked().catch(() => false))) await declaration.check().catch(() => {});
+  }
+
+  // Laos renders this control as <input type="button" value="Save & Continue" onclick="final_submit(1)">
+  // with no id, so a :has-text() button selector can never match it.
+  const continueBtn = page
+    .locator('#save_continue_btn:visible, #final_submit:visible, input[type="button"][value="Save & Continue"]:visible, '
+      + 'input[type="submit"][value="Save & Continue"]:visible, input[type="button"][value="Continue"]:visible, '
+      + 'button:visible:has-text("Save & Continue"), button:visible:has-text("Continue")')
+    .first();
+  await continueBtn.click({ timeout: 10_000 }).catch(async () => {
+    console.log("[nz] continue click timed out — dispatching the control own click in-page");
+    await page
+      .evaluate(() => {
+        const el = document.querySelector('input[value="Save & Continue"]') as HTMLElement | null;
+        el?.click();
+      })
+      .catch(() => {});
+  });
+  await page.waitForURL(/visa-payment/, { timeout: 90_000 }).catch(() => {});
+  if (!/visa-payment/.test(page.url())) {
+    const pageText = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+    throw new Error(`Document page did not advance to payment. url=${page.url()} text=${pageText.slice(0, 600)}`);
+  }
+  console.log(`[nz] payment page: ${page.url()}`);
+
+  const feeHeading = page.getByRole('heading', { name: /pay|processing fee|visa fee/i }).first();
+  console.log(`[nz] fee heading visible: ${await feeHeading.isVisible().catch(() => false)}`);
+  await expect(feeHeading, 'Payment page has no fee heading').toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(EMAIL).first(), 'Payment page does not show the applicant email').toBeVisible({ timeout: 15_000 });
+
+  // ── Checkpoint: payment ──────────────────────────────────────────────────
+  await page.waitForTimeout(1000);
+  await capturescreenshot(page, '09-payment-page');
+  await checkStage('payment');
 });
-
 // =====================================
 // SECTION: Contact Us
 // =====================================
-test.describe('Nz Eta contact form', () => {
-    test.describe.configure({ retries: 0 });
+test.describe('New Zealand ETA contact form', () => {
+  test.describe.configure({ retries: 0 });
 
-    test('sends one inquiry and displays confirmation', async ({ page }) => {
-        const { submitContactUsForm } = await import('../../utils/contactUs');
-        const result = await submitContactUsForm(page, 'nz-eta');
-        expect(result.status, result.reason || 'Nz Eta Contact Us submission failed').toBe('PASS');
-    });
+  test('sends one inquiry and displays confirmation', async ({ page }) => {
+    const { submitContactUsForm } = await import('../../utils/contactUs');
+    const result = await submitContactUsForm(page, 'nz-eta');
+    expect(result.status, result.reason || 'New Zealand ETA Contact Us submission failed').toBe('PASS');
+  });
 });

@@ -1,5 +1,9 @@
 # HTML Report Generator - Implementation Plan
 
+> **Status: complete** — all five steps shipped. Current script and report work is tracked in
+> `SCRIPT_GENERATOR_GUIDE.md` §8–§10 and the session report itself; this file is kept as the
+> original plan.
+
 ## Steps
 
 - [x] 1. Create `server/services/htmlReportGenerator.js` - New HTML report generator

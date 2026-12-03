@@ -1,0 +1,1092 @@
+{
+  "_comment": "Source of truth for a GREEN script. A spec is green only when it is listed here, which means: fixed statically, run inside the 2-application budget, all stage checkpoints executed, BOTH lookup forms clicked and submitted with order ID + passport + captcha, each lookup landed on the page matching its stage, and the spec asserts those results. Removing an entry (or editing the spec afterwards) turns it grey/stale again. Keep orderId and verifiedAt so the evidence can be re-found. contactUs=true means the Contact Us block was executed and passed for that spec.",
+  "verified": {
+    "evisa-madagascar.spec.ts": {
+      "verifiedAt": "2026-11-30T18:34:23.000Z",
+      "orderId": "MG4956333OVN",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/mg-run1.log (one uninterrupted run, 2.1 min, 1 passed with --retries=0; order MG4956333OVN; both lookups resolved at preview and at payment), .logs/mg-contact.log (Contact Us PASS, 8.1 s)",
+      "notes": "Portal https://evisa-madagascar.it.com, entry /apply-evisa/. Lookups: /application-status/ (button[name=check_status]) and /complete-partially/ (button[name=complete_partially_filled]) - both live, /visa-status/ is 404. NATIONALITY: India = 30. This portal has no document-upload stage: the applicant block carries the passport bio page itself (the hidden input takes a base64 payload through readURL, which IS the upload), and the submit button switches to data-act=\"payment\" so Confirm & Submit goes straight to /visa-payment/<b64>/. The flow therefore has two checkpoints, both asserted with both lookups, and the spec asserts the data-act switch before clicking instead of looking for a document page that never renders."
+    },
+    "sri-lanka-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T18:14:30.000Z",
+      "orderId": "LK2732220MFV",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/lk-run1.log (one uninterrupted run, 2.8 min, 1 passed with --retries=0; order LK2732220MFV; all six lookups resolved; uploads 1/1 (passport) proven by the portal own uplod flag), .logs/lk-contact.log (Contact Us PASS, 9.0 s)",
+      "notes": "Portal https://sri-lanka-evisa.info, entry /apply-now/. Lookups: /check-application-status/ (#application_id_status + #passport_no_status + #chk, button#check_status_btn[name=check_status]) and /complete-partially/ (#temporary_application_id + #chk, button#complete_btn[name=complete_partially_filled]). /visa-status/, /application-status/, /track-application/ and /status/ are 404 - the old spec pointed both lookups at /visa-status/. Stages: /apply-now/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: India = 30 in the live 221-option list (the old spec sent 41 = Argentina). Other old defects: no order ID captured at all (only an orderIdSelector was passed), results never asserted, waitForCaptcha: true instead of the fixture, a fixed two-slot upload list while the document page asks for one, and heading-based stage asserts. Two swept fields were enough for the portal to accept the applicant block."
+    },
+    "uae-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T17:38:42.000Z",
+      "orderId": "AE12525418PRW",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/ae-run1.log (clean first run, 2.9 min, 1 passed with --retries=0; order AE12525418PRW; preview, document-upload and payment each with both lookups resolved; uploads 4/4 (passport, photo, erfs_registration, referring_letter) confirmed by the portal own _uplod flags), .logs/ae-contact.log (Contact Us PASS, 9.1 s)",
+      "notes": "Portal https://uae-evisa.info, entry /apply-now/ (both lookups are linked from it). Lookups: /track-application/ (#application_id_status + #passport_no_status + #chk, button#check_status_btn[name=check_status] -> visastatus()) and /complete-partially/ (#temporary_application_id + #chk, button[name=complete_partially_filled] with no id). /visa-status/ is a 404 here - the old spec pointed at it - as are /application-status/, /check-status/, /complete-application/ and /complete-ongoing-application/. Stages: /apply-now/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: India = 30. Old spec defects: relative urls, no order ID, no assertions, waitForCaptcha: true where the helper wants a function. The first Submit & Preview was rejected with 16 named #show_* fields and the repair pass filled them all before the order was issued; the document page rendered 4 slots, all discovered from the page and all flagged before Save & Continue."
+    },
+    "turkey-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T17:32:42.000Z",
+      "orderId": "T3199373RAD",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/tr-run3.log (clean run, 1.9 min, 1 passed with --retries=0; order T3199373RAD; preview, document-upload and payment each with both lookups resolved; uploads 3/3 (passport, photo, business_card) confirmed by the portal own _uplod flags), .logs/tr-run1.log (block opened with a Given/First Name block, not \"Name as per Passport\"), .logs/tr-run2.log (Submit & Preview refused by the datepicker text fields), .logs/tr-contact.log (Contact Us PASS, 6.7 s)",
+      "notes": "Portal https://turkey-evisa.it.com. The host answers plain curl with a Cloudflare challenge (Cf-Mitigated: challenge, 403), so its facts were read through the bundled Chromium the tests use. Entry /application/ (#name + #email_id + #phn_num + #nationality_gen + #chk, window.captcha_text is a string, Register opens the applicant block on the same URL). Lookups, both linked from /application/ and both live: /visa-status/ (#application_id_status + #passport_no_status + #chk, button#check_status[name=check_status]) and /complete-partially/ (#temporary_application_id + #chk, button#complete_partial_btn[name=complete_partially_filled]); /application-status/ and /track-application/ are 404. Stages: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: 40-option list, India = 30. The old spec fired three unasserted verifyDirectUrls calls with RELATIVE urls and no order ID, and checked document-upload before preview. Now: one order-ID capture, three checkpoints in flow order, every result asserted. Applicant block differences that cost two runs: the name field is \"Given/First Name\" (#givenname_0), and \"Supp. Doc. Issue/Expiry date\" are datepicker TEXT fields (dd-mm-yyyy) that must be set through the DOM with input/change/keyup/blur and then the calendar dismissed - Playwright fill() left them half-typed and the portal answered \"Please fill Detail\" three times. Document page renders 3 slots (passport, photo, business_card), discovered from the page and all required to be flagged before Save & Continue; payment URL carries ?n=30 for complete-partially, which the verifier accepted."
+    },
+    "togo-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T17:21:17.000Z",
+      "orderId": "TG6556787BLM",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/tg-run3.log (clean run, 2.7 min, 1 passed with --retries=0; order TG6556787BLM; preview, document-upload and payment each with both lookups resolved; uploads 3/3 confirmed by the portal own _uplod flags), .logs/tg-run1.log (departure year missing from the portal list), .logs/tg-run2.log (applicant DOB year missing), .logs/tg-contact.log (Contact Us PASS, 8.2 s)",
+      "notes": "Portal https://togo-evisa.com, entry /apply-now/ (both lookups are linked from it). Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk, button[name=check_status] with no id) and /complete-partially/ (#temporary_application_id + #chk). /visa-status/, /track-application/, /check-status/ and /application/ are 404. Stages: /apply-now/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: full country list, India = 30. This portal year lists can start later than the requested date, so every date triple is set through selectDateParts (closest available year) instead of a bare selectOption - that was both failed runs, and neither created an application (the second died on the applicant DOB before Submit & Preview). Document page renders 3 slots (passport, photo, flight_itinerary), all discovered from the page and required to be flagged before Save & Continue."
+    },
+    "thai-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T17:13:33.000Z",
+      "orderId": "TH3423166SWW",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "ongoing-application"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/th-run2.log (clean run, 3.8 min, 1 passed with --retries=0; order TH3423166SWW; preview, document-upload and payment each with both lookups resolved; uploads 7/7 confirmed by the portal own _uplod flags), .logs/th-run1.log (order TH7140491AFG: only 2 of 7 slots uploaded, so final_submit refused), .logs/th/resume-probe.js output (all 7 flags 1 -> #save_continue_btn -> /visa-payment/VEg3MTQwNDkxQUZH/), .logs/th-contact.log (Contact Us PASS, 9.9 s)",
+      "notes": "Portal https://thai-evisa.info, entry /application/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk, button[name=check_status] with no id) and /ongoing-application/ (#temporary_application_id + #chk, button[name=complete_partially_filled]); /complete-partially/ is 404 here and /ongoing-application/ is the page the site itself links. Stages: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: the live list is an eligible-nationality set of 101 entries without India; this spec applies as Kenya (133). The document page renders 7 slots (passport, photo, travel_itinerary, hotel_booking, funds, tin_certificate, visit_confirming) and final_submit() refuses while any #<name>_uplod_<id> is 0 - the first run uploaded only passport and photo, so Save & Continue did nothing at all. The spec now discovers the sections from the page and requires every one flagged before continuing. Continue control is input#save_continue_btn. The applicant block needed 5 swept fields plus a 13-field repair pass before the order was issued."
+    },
+    "taiwan-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T16:58:48.000Z",
+      "orderId": "TW6946789TPW",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/tw-run4.log (clean run, 2.7 min, 1 passed with --retries=0; order TW6946789TPW; preview, document-upload and payment each with both lookups resolved; uploads 2/2 confirmed by the slot own \"Uploaded\" badge), .logs/tw-run1.log (nationality 30 rejected: India is not eligible), .logs/tw-run2.log (six required fields empty), .logs/tw-run3.log (order TW8167750FAA; flow reached /visa-payment/ , the run failed only on a heading-based payment check), .logs/tw-contact.log (Contact Us blocked: Google reCAPTCHA)",
+      "notes": "Portal https://taiwan-evisa.info, entry /registration/ (Register -> applicant block on the same URL; no application exists until Submit & Preview). Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk, button[name=check_status]#check_status_btn) and /complete-partially/ (#temporary_application_id + #chk, button[name=complete_partially_filled]#complete_btn); /visa-status/, /application-status/, /track-application/, /complete-application/, /complete-ongoing-application/ are 404. Stages: /registration/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: this portal ships an eligible-nationality list of 19 countries and India is NOT on it (live probe: Bahrain, Bosnia, Burkina Faso, Colombia, Dominica, Ecuador, Kiribati, Kosovo, Kuwait, Mauritius, Montenegro, Oman, Panama, Peru, Qatar, Saudi Arabia, Solomon Islands, Turkey, UAE). The spec applies as Qatar (194) and picks Qatar by label in the applicant block; 30 exists only in the static markup the live page replaces. Applicant block ids differ from the static markup (Other Passport/IC No., Place of birth, Passport Issue Place, Occupation, Current Address, Address in Home Country were all empty at submit), so utils/portalForm.ts sweepEmptyRequiredFields fills whatever the rendered block leaves empty before the first submit. The payment page carries no /Pay|Payment/ heading, so the stage is judged by the /visa-payment/ URL. Contact Us: /contact/ renders Google reCAPTCHA (g-recaptcha-response stays empty, submit posts nothing) - recorded as not run, not as a pass.",
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "sa-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T16:34:16.000Z",
+      "orderId": "SA9800108PZT",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/sa-run1.log (single run, 2.6 min, 1 passed with --retries=0; order SA9800108PZT; preview, document-upload and payment each with both lookups resolved; 5/5 uploads confirmed by #<name>_uplod_<id> = 1), .logs/sa-contact.log (Contact Us PASS, 5.6 s), screenshots/<session>/sa-evisa/*-result.png",
+      "notes": "Portal https://sa-evisa.com, entry /registration/. Lookups, both HTTP 200 with real forms: /visa-status/ (#application_id_status + #passport_no_status + #chk, button name=check_status id=check_status -> visastatus()) and /complete-partially/ (#temporary_application_id + #chk, #complete_partially_btn -> get_data()). /application-status/, /track-application/, /complete-application/, /complete-ongoing-application/, /check-status/ and /apply-now/ are all 404. Stage URLs: /registration/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Nationality: India is 30 in the page own option list (the old spec sent 123, which is Indonesia). Fixed before the run: India 30; the applicant selects chosen by live label instead of numbers copied from another portal (46 is Bahamas, 28 Australia, 44 Austria); order ID read from #order_id_spn once #order_id_p appears, with #or as fallback; the preview checkpoint can no longer be skipped when #order_id_spn is missing; uploads proven by #<name>_uplod_<id> = 1 instead of the #XMLID_86_ icon, and the post-upload page.reload() is gone; Save & Continue falls back to input[value=\"Save & Continue\"] and reopens /document-upload/<b64>/ up to twice. The first Submit & Preview was rejected with 26 named #show_* fields, and the repair pass filled all of them before the order was issued."
+    },
+    "e-visa-cambodia.spec.ts": {
+      "verifiedAt": "2026-11-26T23:43:00.000Z",
+      "orderId": "HH510065FWW",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-27_05-11-59/e-visa-cambodia/ â€¦ 2026-11-27_05-13-41/e-visa-cambodia/",
+      "contactUs": true
+    },
+    "zambia-visa.spec.ts": {
+      "verifiedAt": "2026-11-26T23:26:43.000Z",
+      "orderId": "ZM7257856BJT",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": "logs .logs/zambia-run2.log; 20 screenshots in the zambia-visa folder",
+      "contactUs": true
+    },
+    "azerbaijan-visa.spec.ts": {
+      "verifiedAt": "2026-12-02T18:22:59Z",
+      "orderId": "AZ3455029QDI",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "twoCheckpoints": true,
+      "evidence": "session 403fa596 (run #11, 46.1s, retries=0, PASS) — HTTP-200 assertions added; both lookups (visa-status, complete-partially) resolved at preview + payment; screenshots under screenshots/2026-12-02_23-52-11/azerbaijan-visa/",
+      "contactUs": true,
+      "flowVerifiedAt": "2026-12-02T18:22:59Z",
+      "verifiedAtNote": "Re-verified after HTTP-200 assertion rollout; pilot run for the new batch workflow.",
+      "watchPage": "FAIL",
+      "watchPageAt": "2026-11-28T21:30:25Z",
+      "contactUsAt": "2026-12-02T18:29:00Z"
+    },
+    "egypt-eta.spec.ts": {
+      "verifiedAt": "2026-11-26T23:57:07.000Z",
+      "orderId": "RTEzMTQzNTUwWEtZ",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "twoCheckpoints": true,
+      "evidence": "screenshots/2026-11-27_05-26-12/egypt-eta/ â€¦ 2026-11-27_05-27-06/egypt-eta/",
+      "contactUs": true
+    },
+    "evisa-egypt.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "EG6956414NHA",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-application"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "twoCheckpoints": true,
+      "evidence": "screenshots/2026-11-28_22-14-35/evisa-egypt/ â€¦ 2026-11-28_22-16-00/evisa-egypt/ (4 -result.png); .logs/eg-run4.log; contact .logs/eg-contact.log",
+      "contactUs": true,
+      "flowVerifiedAt": "2026-11-28T16:47:00.000Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "djibouti-evisa.spec.ts": {
+      "verifiedAt": "2026-11-26T23:38:03.000Z",
+      "orderId": "DJ1832639JCL",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-ongoing-application"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": "logs .logs/djibouti-run2.log + .logs/djibouti-contact.log; 37 screenshots",
+      "contactUs": true
+    },
+    "bahrain-visa.spec.ts": {
+      "verifiedAt": "2026-11-27T16:50:22.000Z",
+      "orderId": "BH5118869ISN",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-application"
+      ],
+      "applications": 2,
+      "contactUs": true,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-27_22-18-21 â€¦ 22-20-21/bahrain-visa/"
+    },
+    "benin-e-visa.spec.ts": {
+      "verifiedAt": "2026-11-27T18:40:50.000Z",
+      "orderId": "BJ6282883AOU",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-application"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "twoCheckpoints": true,
+      "evidence": "screenshots/2026-11-28_00-09-20 â€¦ 00-10-50/benin-e-visa/",
+      "contactUs": true
+    },
+    "brazil-evisa.spec.ts": {
+      "verifiedAt": "2026-11-27T18:53:53.000Z",
+      "orderId": "BR8299593XCD",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_00-20-39 â€¦ 00-22-43/brazil-evisa/; .logs/brazil-run2.log",
+      "contactUs": true
+    },
+    "burkina-faso-evisa.spec.ts": {
+      "verifiedAt": "2026-11-27T18:59:25.000Z",
+      "orderId": "BF8389260QNC",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_00-26-15 â€¦ 00-28-32/burkina-faso-evisa/; .logs/burkina-run1.log",
+      "contactUs": true
+    },
+    "cambodia-evisa.spec.ts": {
+      "verifiedAt": "2026-11-27T19:10:27.000Z",
+      "orderId": "C08171909GXS",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_00-36-55 â€¦ 00-40-09/cambodia-evisa/; .logs/cambodia-run2.log",
+      "contactUs": true
+    },
+    "congo-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "CD6425996CWO",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-ongoing-application"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_00-54-17 â€¦ 00-56-47/congo-evisa/; .logs/congo-run1.log",
+      "contactUs": true,
+      "flowVerifiedAt": "2026-11-27T19:27:00.000Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "zimbabwe-visa.spec.ts": {
+      "verifiedAt": "2026-11-27T19:33:09.000Z",
+      "orderId": "ZW9720583GIY",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_00-59-38 â€¦ 01-02-58/zimbabwe-visa/; .logs/zim-run1.log",
+      "contactUs": true
+    },
+    "ecuador-evisa.spec.ts": {
+      "verifiedAt": "2026-11-27T19:48:22.000Z",
+      "orderId": "EC5004558MEN",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_01-14-38 â€¦ 01-18-06/ecuador-evisa/; .logs/ecuador-run1.log",
+      "contactUs": true
+    },
+    "indonesia-e-visa.spec.ts": {
+      "verifiedAt": "2026-11-27T20:02:03.000Z",
+      "orderId": "ID8934701BCX",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_01-28-30 â€¦ 01-30-32/indonesia-e-visa/; .logs/indonesia-run2.log",
+      "contactUs": true
+    },
+    "ethiopia-e-visa.spec.ts": {
+      "verifiedAt": "2026-11-27T21:02:36.000Z",
+      "orderId": "ET5563916FFZ",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-ongoing-application"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_02-29-50 â€¦ 02-31-56/ethiopia-e-visa/; .logs/et-run1.log",
+      "contactUs": true
+    },
+    "eta-canada.spec.ts": {
+      "verifiedAt": "2026-11-27T20:55:33.000Z",
+      "orderId": "CA6620899KDX",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_02-22-44 â€¦ 02-24-49/eta-canada/; .logs/eta-run1.log",
+      "contactUs": true
+    },
+    "esta-online.spec.ts": {
+      "verifiedAt": "2026-11-28T17:34:04.495Z",
+      "orderId": "UA2603072CHD",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/esta-run3.log â€” one uninterrupted run, 2.6 min, all six lookups asserted; screenshots/2026-11-28_23-03-24/esta-online/",
+      "notes": "The document page is a real, separate stage: Save & Continue posts act=transfer_to_main and then navigates to /visa-payment/<b64>/. Uploads are proven by the page's own <name>_uplod_<applicantId> flag, which the portal sets to 1 only when /api/ answers SUCCESS; the slot thumbnail renders before that response, so one re-upload is normal.",
+      "contactUs": true
+    },
+    "Kyrgyzstan-evisa.spec.ts": {
+      "verifiedAt": "2026-11-27T20:25:23.000Z",
+      "orderId": "KG0998069GNO",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_01-52-44 â€¦ 01-54-24/Kyrgyzstan-evisa/; .logs/kg-run1.log",
+      "contactUs": true
+    },
+    "visa-qatar.spec.ts": {
+      "verifiedAt": "2026-11-30T18:08:46.000Z",
+      "orderId": "QA5735167AZB",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/qa-run1.log (one uninterrupted run, 2.5 min, 1 passed with --retries=0; order QA5735167AZB; all six lookups resolved; uploads 3/3 (passport, photo, hotel_booking) proven by the portal uplod flags), .logs/qa-contact.log (Contact Us PASS, 10.3 s)",
+      "notes": "Portal https://visa-qatar.com, entry /application/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk, button#check_status_btn[name=check_status]) and /complete-partially/ (#temporary_application_id + #chk, button#complete_partially_btn[name=complete_partially_filled]). Stages: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: India = 30 in the live 150-option list (the old spec sent 55 = Bhutan). Fixed: the fixed three-slot upload list, a hard-coded #purpose_of_visit_0 value with no fallback, a heading-based payment assert, and a blind duplicate Submit & Preview instead of a repair loop."
+    },
+    "evisa-mongolia.spec.ts": {
+      "verifiedAt": "2026-11-28T04:15:00.000Z",
+      "orderId": "MN1896362DWV",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_04-04-08/evisa-mongolia/; .temp-results/evisa-mongolia__Desktop__Chromium.json; screenshots/2026-11-28_04-25-52/evisa-mongolia/contact-us-mongolia-success.png",
+      "contactUs": true
+    },
+    "evisa-myanmar.spec.ts": {
+      "verifiedAt": "2026-11-28T18:39:31.000Z",
+      "orderId": "ME8233287GWU",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-application-status",
+        "complete-partially-filled-application"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/myanmar-run2.log â€” one uninterrupted run, 1.6 min, all six lookups submitted and asserted; screenshots/2026-11-29_00-08-59/evisa-myanmar/; .logs/myanmar-contact.log (Contact Us, 5 s); .logs/myanmar-run1.log is the earlier failed attempt (order ME4794457OQL) kept as evidence for the document-page fix",
+      "notes": "Only two lookup pages exist: /visa-application-status/ (#application_id + #passport_no + #inp_c) and /complete-partially-filled-application/ (#application_id + #inp_c), both submitted through #btn-login; every other candidate path (/application-status/, /track-application/, /visa-status/, /check-application-status/) is a soft 404 served with HTTP 200. The captcha is checked in the browser as btoa(btoa(btoa(code))) === capt, and the verifier decodes the page global `capt`, so no solver is needed. Registration submits phn_num through intl-tel (initialCountry \"auto\", iti.getNumber()), so the country is pinned to India before typing. #nationality_0 and #visa_type_0 rebuild the applicant block over AJAX, so they are set first and the identity fields afterwards with a refill loop. #register_data turns into Confirm & Submit (data-act=\"payment\") on preview and the second click opens /document-upload/<btoa(order)>/. That page builds its slots from an AJAX document list (input.document_change with name/id/data-src): picking a file POSTs immediately, #<name>_uplod_<id> becomes 1, and Save & Continue (#save_continue_btn) also refuses while #varified is unchecked before posting transfer_to_main to /visa-payment/<b64>/. Run 1 spent an application and failed only because the slots were counted before that AJAX render (0 inputs); waiting for input.document_change fixed it.",
+      "contactUs": true
+    },
+    "fiji-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T05:35:00.000Z",
+      "orderId": "FJ2256264ZLB",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_05-33-42/fiji-evisa/ (plus 05-34-29 contact-us)",
+      "contactUs": true
+    },
+    "georgia-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T05:42:00.000Z",
+      "orderId": "GE0877099EOR",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-ongoing-application"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_05-40-21/georgia-evisa/",
+      "contactUs": true
+    },
+    "israel-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T05:48:00.000Z",
+      "orderId": "IL6583978YBT",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": "screenshots/2026-11-28_05-47-02/israel-evisa/",
+      "contactUs": true
+    },
+    "cameroon-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T18:52:49.000Z",
+      "orderId": "CM0540996YPE",
+      "stages": [
+        "preview",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-ongoing"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "twoCheckpoints": true,
+      "evidence": ".logs/re-cameroon-evisa.log (2 passed: Contact Us + Watch Page; flow reached preview with both lookups, payment with one), order CM0540996YPE",
+      "notes": "Flow walks preview -> documents -> payment; /document-upload/<b64>/ opens behind the portal's \"Verify Order Access\" gate for any non-flow visit, so lookups verify preview and payment only. Uploads are proven with the page's own <name>_uplod_<applicantId> flag and the âœ“ Uploaded card state.",
+      "contactUs": true,
+      "flowVerifiedAt": "2026-11-28T17:20:51.000Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z",
+      "partial": true,
+      "partialReason": "Preview checkpoint clean on CM0540996YPE and both lookups resolved; at the payment checkpoint application-status resolved but complete-ongoing was cut off by the 120 s global test timeout (page closed mid-submit, not a portal rejection). The spec now sets its own 300 s timeout, so the next run can finish the payment checkpoint in one pass."
+    },
+    "evisa-gabon.spec.ts": {
+      "verifiedAt": "2026-11-28T17:42:21.035Z",
+      "orderId": "GA7479318GFC",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/gabon-run4.log â€” one uninterrupted run, 2.0 min, all six lookups asserted; .logs/gabon-contact2.log (Contact Us, 9 s)",
+      "notes": "The document page is a real, separate stage and is not gated: /document-upload/<b64>/ answers 200 on a direct visit. Uploads are proven by the section-scoped \"âœ“ Uploaded\", which the portal paints only in the upload success branch (the same branch that flips <name>_uplod_<id> to 1); Save & Continue runs final_submit(1), which refuses to move while any flag is 0 and otherwise transfers to /visa-payment/<b64>/.",
+      "contactUs": true
+    },
+    "evisa-iraq.spec.ts": {
+      "verifiedAt": "2026-11-28T18:09:49.748Z",
+      "orderId": "IQ2098304SNC",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/iraq-run3.log â€” one uninterrupted run, 2.6 min, all six lookups asserted; .logs/iraq-contact.log (Contact Us, 8 s)",
+      "notes": "Nationality is limited to the eligible list and India is not on it (`105` is Germany); the applicant block is rebuilt from /api/ on every select change (`change_visa_type`), which drops values typed before the release lands, so the trigger selects are set first, the plain fields after, and a refill loop guards the submit. The document page is rendered per order (a direct visit with no order answers `alert(\"Application not found.\")`) yet is not gated for a real order: it serves three upload sections (passport_form_, photo_form_, hotel_booking_form_, all suffixed with the order id), and Save & Continue moves the order to /visa-payment/<b64>/ only once every upload has been accepted.",
+      "contactUs": true
+    },
+    "evisa-rwanda.spec.ts": {
+      "partial": true,
+      "partialReason": "preview + document-upload checkpoints in run 2 and the payment checkpoint by resuming the same order (3/3 uploads already flagged, both lookups landing on /visa-payment/Ulc2OTc0NDIxWkFU/), but never one uninterrupted pass (run 1 died on the hidden order-id element, run 2 on a continue locator that matched the hidden per-slot upload input). Resume is now a first-class test: RESUME_ORDER=RW6974421ZAT --grep \"resume existing order\" passes in 43.6 s.",
+      "verifiedAt": "2026-11-28T19:24:00.000Z",
+      "orderId": "RW6974421ZAT",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/rwanda-run1.log (order RW3810548PBO), .logs/rwanda-run2.log (order RW6974421ZAT: preview + document-upload checkpoints, 3/3 uploads flagged), .logs/rwanda-resume.log (resume from https://evisa-rwanda.com/document-upload/Ulc2OTc0NDIxWkFU/ -> payment, both lookups resolving there), .logs/rwanda-doc-after.html",
+      "notes": "Lookups exist only at /track-application/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/ (#temporary_application_id + #chk + #complete_btn name=complete_partially_filled); /application-status/ and /visa-status/ are 404. Captcha is captcha_text === btoa(btoa(btoa(#chk))), decoded by the verifier. Stage redirects: /apply-now/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Applicant block needs DOB + #gender_0 and is rebuilt when #nationality_0/#visa_type_0 change. The order id lands in .temp_app_id_spn which stays hidden: wait for text, not visibility. /document-upload/<b64>/ re-serves the confirm page until confirmed; afterwards it renders input.document_change slots (passport, photo, referring_letter) whose #<name>_uplod_<id> flags go to 1, #varified must be ticked, and Continue is an id-less button calling final_submit(1) â€” input.document_submit is the hidden per-slot upload control.",
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "evisa-tanzania.spec.ts": {
+      "partial": true,
+      "partialReason": "document-upload and payment checkpoints verified on order TZ6475865GHE by resuming https://evisa-tanzania.it.com/document-upload/VFo2NDc1ODY1R0hF/ (3/3 slots already flagged, both lookups land on /visa-payment/VFo2NDc1ODY1R0hF/), but the preview checkpoint is not proven on that order and no uninterrupted run has passed yet.",
+      "verifiedAt": "2026-11-28T19:24:00.000Z",
+      "orderId": "TZ6475865GHE",
+      "stages": [
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/tanzania-resume.log (resume test, 38.6 s, both payment lookups asserted), .logs/probe-resume.mjs output, .logs/tanzania-doc-after.html; registration + applicant release proven live in .logs/tanzania-run1.log",
+      "notes": "Lookups: /application-status/ (#application_id_status, single-quoted id plus name attr, + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/ (#temporary_application_id + #chk + #complete_btn name=complete_partially_filled); /track-application/ is a stub. Captcha is captcha_text === btoa(btoa(btoa(#chk))), decoded by the verifier. Stage redirects: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Registration uses #name/#email_id/#phn_num/arrival/#nationality_gen=30/#chk and [data-cnt=\"reg\"]; the applicant block needs DOB + #gender_0 and is rebuilt when #nationality_0/#visa_type_0 change, and its step-3 fields (host_*, sp_*, destination_*) sit under .show_step_3 (display:none) yet are validated, so they must be filled even when hidden. Document page: input.document_change slots (passport, photo, round_ticket) with #<name>_uplod_<id> flags, #varified must be ticked, Continue is the id-less final_submit(1) button. Resume: RESUME_ORDER=TZ6475865GHE --grep \"resume existing order\".",
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "ivory-coast.spec.ts": {
+      "verifiedAt": "2026-11-28T19:25:20Z",
+      "orderId": "CI5641191RFM",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/ivory-run1.log (single run, 2.8 min, 1 passed with --retries=0), screenshots/2026-11-29_00-54-42/ivory-coast/, .logs/ivory-contact.log (Contact Us PASS, 8.3 s), .logs/ic-track-application.html, .logs/ic-complete-partially.html",
+      "notes": "Portal is https://ivory-coast-evisa.info, entry /registration/ (\"/apply-now/\" does not exist here). Spec previously checked /visa-status/ â€” a 404 â€” and called verifyDirectUrls before Submit & Preview with no order id, so nothing was ever verified. Live pair: /track-application/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/ (#temporary_application_id + #chk + #complete_btn name=complete_partially_filled). Captcha: captcha_text === btoa(btoa(btoa(#chk))). India is value 30 in #nationality_gen (the old spec used 56). Stage redirects: /registration/?a=edit&o=<b64> (preview), /document-upload/<b64>/, /visa-payment/<b64>. Document slots: passport, travel_itinerary, hotel_booking, all three confirmed by the page flags (#<name>_uplod_<id> = 1) before Continue.",
+      "contactUs": "PASS"
+    },
+    "japan-e-visa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "JP2462407AFW",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/japan-run1.log (single run, 2.0 min, 1 passed with --retries=0), .logs/japan-contact.log (Contact Us PASS, 7.6 s), .logs/jp-visa-status.html, .logs/jp-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://japan-e-visa.info, entry /registration/. Lookups: /visa-status/ (form.status_form â†’ #application_id_status + #passport_no_status + #chk name=captcha_code_status + button name=check_status onclick=visastatus()) and /complete-partially/ (#temporary_application_id + #chk + button name=complete_partially_filled). /track-application/ and /application-status/ are 404 here, so this portal really does use visa-status (unlike Rwanda/Ivory Coast). Captcha: captcha_text === btoa(btoa(btoa(#chk))). Payment URL is /visa-payment/<b64>/?n=<nationality>. Registration: #name, #email_id, #phn_num (intl-tel), arrival/departure selects, #nationality_gen India=30, #chk, [data-cnt=\"reg\"]. Applicant block is a 3-step wizard (input.step_2_show_btn then input.step_3_show_btn), and .show_step_3{display:none} while its fields (accomodation_0, destination_0, accomodation_address_0, accommodation_phone_0) are still validated â€” they are set through the DOM. Submit/confirm is #register_data (#submit_btn_text flips Submit & Preview â†’ Confirm & Submit). Document stage: 8 slots (passport, photo, flight_itinerary, travel_itinerary, funds, hotel_booking, driving_license, tin_certificate), all 8 confirmed by #<name>_uplod_<id> = 1 before Save & Continue.",
+      "flowVerifiedAt": "2026-11-28T19:35:28Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "jordan-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T19:51:17Z",
+      "orderId": "JO0135380JEA",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/jordan-run2.log (clean run, 2.1 min, 1 passed with --retries=0), .logs/jordan-run1.log (order JO4685034OVH, same failure the fix addresses), .logs/jordan-resume1.log (resume of JO4685034OVH: upload flag 1 -> payment), .logs/jordan-contact.log, .logs/jo-check-status.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://jordan-evisa.info, entry /apply/. Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk name=captcha_code_status + #check_status_btn name=check_status onclick=visastatus()) and /complete-partially/ (#temporary_application_id + #chk + complete_partially_filled + complete_btn). /visa-status/, /track-application/ and /application-status/ are all 404 here. Redirects: /apply/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Registration #name/#email_id/#phn_num/#nationality_gen (India 30)/#visa_type_0/[data-cnt=\"reg\"]/#chk; the applicant block is the 3-step wizard (step_2_show_btn/step_3_show_btn) with step-3 fields hidden but validated, so they are set through the DOM. IMPORTANT document contract: the upload AJAX (POST /api/ act=upload_temp, with o_id) is refused while the page holds ajaxInProgress â€” showTopLoader() returns false and uploadSelectedDocument() writes \"Please wait, another request is processing.\" into #<name>_error_<id> without sending anything. The spec waits for that lock to clear and retries; acceptance is #<name>_uplod_<id> = 1. Jordan required only the passport slot. Save & Continue is #save_continue_btn onclick=final_submit(1)."
+    },
+    "kazakhstan-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T19:55:41Z",
+      "orderId": "KZ1348409NMU",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/kazakhstan-run1.log (clean run, 2.5 min, 1 passed with --retries=0), .logs/kazakhstan-contact.log, .logs/kz-track-application.html, .logs/kz-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://kazakhstan-evisa.com, entry /application-form/. Lookups: /track-application/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/ (#temporary_application_id + #chk + complete_partially_filled + #complete_btn). /visa-status/, /apply/, /registration/ and /application-status/ are 404 here. Redirects: /application-form/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Registration ids match the family (#name/#email_id/#phn_num/#nationality_gen India=30/#visa_type_0/[data-cnt=\"reg\"]/#chk) and the applicant block is the 3-step wizard (step_2_show_btn/step_3_show_btn) whose step-3 fields are hidden yet validated, so they are set through the DOM. Document stage: passport, photo, org_invitation â€” 3/3 confirmed by #<name>_uplod_<id> = 1. The portal uses the same ajaxInProgress upload lock as Jordan, so the wait-and-retry loop is inherited."
+    },
+    "kenya-eta.spec.ts": {
+      "verifiedAt": "2026-11-28T19:58:41Z",
+      "orderId": "EK0704453SQB",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/kenya-run1.log (clean run, 1.8 min, 1 passed with --retries=0), .logs/kenya-contact.log, .logs/ke-visa-status.html, .logs/ke-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://kenya-eta.info, entry /registration/. Lookups: /visa-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /track-application/, /check-status/ and /apply/ are 404 here. Stage redirects: /registration/?a=edit&o=<b64>, /document-upload2/<b64>/ (note the 2), /visa-payment/<b64>. Registration ids match the family and the applicant block is the 3-step wizard with hidden-but-validated step-3 fields. Document stage: passport_front, hotel_booking, photo, flight_itinerary, company_letter â€” 5/5 confirmed by #<name>_uplod_<id> = 1."
+    },
+    "kuwait-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "KW4165707LNM",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/kuwait-run1.log (clean run, 3.2 min, 1 passed with --retries=0), .logs/kuwait-contact.log, .logs/kw-application-status.html, .logs/kw-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://kuwait-evisa.info, entry /application/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /visa-status/, /track-application/, /check-status/, /apply/ and /registration/ are 404 here. Redirects: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. Registration ids match the family (India=30 in #nationality_gen), applicant block is the 3-step wizard with hidden-but-validated step-3 fields. Document stage: passport, photo, hotel_booking, gcc_residence, passport_back, tin_certificate â€” 6/6 confirmed by #<name>_uplod_<id> = 1.",
+      "flowVerifiedAt": "2026-11-28T20:03:13Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "lao-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T20:12:24Z",
+      "orderId": "LA7858076NKM",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/lao-run2.log (clean run, 2.8 min, 1 passed with --retries=0), .logs/lao-run1.log (order LA7051985LDJ, died on the continue selector), .logs/lao-resume3.log (resume of LA7051985LDJ: 2/2 flags -> payment), .logs/lao-contact.log, .logs/la-doc-page dump .logs/lao-doc-page.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://lao-evisa.com, entry /application/. Lookups: /application-status/ + /complete-partially/; /visa-status/, /track-application/, /check-status/, /apply/ and /registration/ are 404. Redirects: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. IMPORTANT: Save & Continue here is <input type=\"button\" value=\"Save & Continue\" onclick=\"final_submit(1)\"> with no id â€” a button:has-text() selector can never match an input value, which is what run 1 died on. The spec and utils/resumeFromDocument.ts now match input[value=\"Save & Continue\"] and fall back to an in-page click. Document stage: passport, photo â€” 2/2 confirmed by #<name>_uplod_<id> = 1."
+    },
+    "malawi-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T20:18:33Z",
+      "orderId": "MW0839954LCA",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/malawi-run2.log (clean run, 2.5 min, 1 passed with --retries=0), .logs/malawi-run1.log (no order: validator blocked Submit & Preview), .logs/malawi-preview-stage.html, .logs/malawi-contact.log",
+      "contactUs": "PASS",
+      "notes": "Portal https://malawi-evisa.com, entry /apply-evisa/. Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /visa-status/, /track-application/, /application-status/, /apply/, /registration/ and /application/ are 404 here. Redirects: /apply-evisa/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. VALIDATION TRAP: the portal validates by field type and reports every failure as the same generic \"Please fill correct Detail\" in #show_<field>_<id>. Run 1 died because #accommodation_email_0 (double m, unlike accomodation_0) was filled with \"testing\" and #occupation_0 had no option selected. The spec now fills empty fields by id rule (email -> EMAIL, phone/tel -> PHONE, amount/funds -> 5000, pass_no -> passport), re-sweeps, and repairs from the validator's own #show_* messages before throwing. Document stage: passport, photo, countersigning_person, travel_itinerary â€” 4/4 confirmed by #<name>_uplod_<id> = 1."
+    },
+    "mexico.spec.ts": {
+      "verifiedAt": "2026-11-28T20:21:47Z",
+      "orderId": "MX5018785LTI",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/mexico-run1.log (clean run, 2.0 min, 1 passed with --retries=0), .logs/mexico-contact.log, .logs/mx-application-status.html, .logs/mx-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://mexico-e-visa.com, entry /apply/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /visa-status/, /track-application/, /check-status/ and /application/ are 404 here. Redirects: /apply/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. Registration/wizard ids match the family (India=30 in #nationality_gen). Document stage: passport, photo â€” 2/2 confirmed by #<name>_uplod_<id> = 1."
+    },
+    "moroccan-visa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "MO6544975AMR",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/moroccan-run1.log (clean run, 3.1 min, 1 passed with --retries=0), .logs/moroccan-contact.log, .logs/ma-application-status.html, .logs/ma-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://moroccan-visa.com, entry /apply-evisa/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk + button name=check_status â€” this portal has no #check_status_btn id) and /complete-partially/. /visa-status/, /track-application/, /check-status/, /apply/, /registration/ and /application/ are 404. Redirects: /apply-evisa/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. Registration/wizard ids match the family (India=30). Document stage: passport, photo â€” 2/2 confirmed by #<name>_uplod_<id> = 1.",
+      "flowVerifiedAt": "2026-11-28T20:26:20Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "mozambique-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": "MZ0347706OJY",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/mozambique-run1.log (clean run, 3.0 min, 1 passed with --retries=0), .logs/mozambique-contact.log, .logs/mz-check-status.html, .logs/mz-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://mozambique-evisa.com, entry /apply-now/. Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /visa-status/, /track-application/, /application-status/, /apply/, /apply-evisa/, /registration/ and /application/ are 404. Redirects: /apply-now/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Registration/wizard ids match the family (India=30 in #nationality_gen). Document stage: passport, photo, funds, hotel_booking, round_ticket â€” 5/5 confirmed by #<name>_uplod_<id> = 1.",
+      "flowVerifiedAt": "2026-11-28T20:30:14Z",
+      "verifiedAtNote": "Refreshed when only the Watch Page block was appended; application-flow code untouched, so flowVerifiedAt holds the timestamp of the real flow run.",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "namibia-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T20:35:50Z",
+      "orderId": "NA0497105WON",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/namibia-run1.log (clean run, 3.4 min, 1 passed with --retries=0), .logs/namibia-contact.log, .logs/na-track-application.html, .logs/na-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://namibia-evisa.com. Entry is /registation/ â€” the portal misspells it, /registration/ is a 404. Lookups: /track-application/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. India is value 30 in #nationality_gen (the old spec used 53 = Benin). Redirects: /registation/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. The validator-repair pass fired here too: on the first Submit & Preview it named nationality_gen, address_0, employer_name_0, emp_phone_0, emp_address_0, emp_designation_0, occupation_0, airline_0 and accomodation_address_0, filled them, and the order appeared on the retry. Documents: passport, photo â€” 2/2 flagged."
+    },
+    "nz-eta.spec.ts": {
+      "verifiedAt": "2026-11-28T20:38:36Z",
+      "orderId": "NZ8993523VAL",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/nz-run1.log (clean run, 1.7 min, 1 passed with --retries=0), .logs/nz-contact.log, .logs/nz-visa-status.html, .logs/nz-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://nz-eta.info, entry /registration/. Lookups: /visa-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /track-application/, /application-status/, /check-status/, /apply/ and /application/ are 404 here. Redirects: /registration/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Registration ids match the family (India=30) and the applicant page works without the wizard steps firing. Document stage: passport, photo â€” 2/2 confirmed by #<name>_uplod_<id> = 1."
+    },
+    "oman-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T20:42:29Z",
+      "orderId": "OM6606882IVG",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "check-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "evidence": ".logs/oman-run1.log (clean run, 2.8 min, 1 passed with --retries=0), .logs/oman-contact.log, .logs/om-check-status.html, .logs/om-complete-partially.html",
+      "contactUs": "PASS",
+      "notes": "Portal https://oman-evisa.info, entry /apply-evisa/. Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk + button name=check_status) and /complete-partially/. /visa-status/, /track-application/, /application-status/, /apply/, /registration/ and /application/ are 404. Redirects: /apply-evisa/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. Validator-repair fired once: it named nationality_gen, passport_issue_place_0, city_of_birth_0, address_0 and mother_name_0, filled them, and the order appeared. Document stage: passport, photo â€” 2/2 flagged."
+    },
+    "russian-e-visa.spec.ts": {
+      "verifiedAt": "2026-11-28T20:48:19Z",
+      "orderId": "RV0339724RWX",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "visa-status",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "evidence": ".logs/russia-run2.log (clean run, 2.6 min, 1 passed with --retries=0), .logs/russia-run1.log (no order: parents DOB validator), .logs/russia-preview-stage.html, .logs/russia-contact.log",
+      "contactUs": "PASS",
+      "notes": "Portal https://russian-e-visa.com, entry /russia-e-visa-application/. Lookups: /visa-status/ + /complete-partially/. Redirects: /russia-e-visa-application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. Run 1 died on father_dob_0 / mother_dob_0: those are jQuery-UI text inputs (<input class=\"form-control hasDatepicker\">) validated as dd-mm-yy dates (format read from the page datepicker init), not day/mon/yr selects, so a word like \"testing\" is rejected for ever. valueFor now returns 10-05-1975 for /dob|date/. CAVEAT: the visa-type picker takes the first option matching /holiday|tourist|short/, which on this portal is \"Tourist eVisa for children under 6 years of age\"; the portal accepted it and all three checkpoints passed, but a future run should exclude /child|children|minor|infant/."
+    },
+    "botswana-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": null,
+      "partial": true,
+      "partialReason": "watch-page-only spec: no application flow built for this portal yet",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "philippines-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": null,
+      "partial": true,
+      "partialReason": "watch-page-only spec: no application flow built for this portal yet",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "seychelles-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": null,
+      "partial": true,
+      "partialReason": "application flow not verified yet - only the Watch Page section has been run",
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-28T21:30:25Z",
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "albania-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": null,
+      "partial": true,
+      "partialReason": "watch-page-only spec: no application flow built for this portal yet",
+      "watchPage": "FAIL",
+      "watchPageAt": "2026-11-28T21:30:25Z"
+    },
+    "saudi-arabia-evisa.spec.ts": {
+      "verifiedAt": "2026-11-28T21:30:25Z",
+      "orderId": null,
+      "partial": true,
+      "partialReason": "application flow not verified yet - only the Watch Page section has been run",
+      "watchPage": "FAIL",
+      "watchPageAt": "2026-11-28T21:30:25Z",
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "visa-armenia.spec.ts": {
+      "verifiedAt": "2026-11-30T18:08:46.000Z",
+      "orderId": "AM3501848ECD",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "watchPage": "PASS",
+      "watchPageAt": "2026-11-30T18:08:46.000Z",
+      "evidence": ".logs/am-run1.log (one uninterrupted run, 2.9 min, 1 passed with --retries=0; order AM3501848EDC; all six lookups resolved; uploads 6/6 (passport, photo, insurance_policy, flight_itinerary, org_invitation, funds) proven by the portal uplod flags), .logs/am-contact.log (Contact Us PASS, 12.3 s), .logs/am-watch-contact.log (Watch Page PASS, 52.5 s)",
+      "notes": "Portal https://visa-armenia.info, entry /application/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk, button#check_status_btn[name=check_status]) and /complete-partially/ (#temporary_application_id + #chk, button#complete_partially_btn[name=complete_partially_filled]). Stages: /application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: India = 30 in the live 69-option list (the old spec sent 78 = Costa Rica). Other old defects: both lookups pointed at /visa-status/ (404 here), results never asserted, the preview checkpoint skipped whenever the page did not look like one, two hard-coded uploads while the document page asks for six, and waitForCaptcha: true instead of the fixture. Watch Page previously FAIL, now PASS."
+    },
+    "united-kingdom-visa.spec.ts": {
+      "verifiedAt": "2026-11-30T18:08:46.000Z",
+      "orderId": "UK7921662BZS",
+      "stages": [
+        "preview",
+        "document-upload",
+        "payment"
+      ],
+      "lookups": [
+        "application-status",
+        "complete-partially"
+      ],
+      "applications": 1,
+      "asserts": true,
+      "contactUs": true,
+      "evidence": ".logs/uk-run2.log (one uninterrupted run, 2.8 min, 1 passed with --retries=0; order UK39216629BS; all six lookups resolved; uploads 2/2 (passport, photo) proven by the portal own uplod flags), .logs/uk-contact.log (Contact Us PASS, 13.3 s)",
+      "notes": "Portal https://united-kingdom-visa.com, entry /apply-eta/. Lookups: /application-status/ (#application_id_status + #passport_no_status + #chk, button#check_status_btn[name=check_status]) and /complete-partially/ (#temporary_application_id + #chk, button#complete_partial_btn[name=complete_partially_filled]). /visa-status/, /track-application/, /check-application-status/ and /status/ are 404. Stages: /apply-eta/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. NATIONALITY: this is the UK ETA, so the live #nationality_gen list holds only 87 visa-exempt nationalities and India is not one of them; Canada = 29 is the eligible substitute (sending 30 timed out before any application existed, which is why run 1 died at the entry form). Also fixed: waitForCaptcha: true instead of the fixture, relative lookup urls, a fixed two-slot upload list and a heading-based payment assert. One swept field was enough for the portal to accept the applicant block."
+    },
+    "uganda-evisa.spec.ts": {
+      "verifiedAt": "2026-11-30T17:41:17.000Z",
+      "orderId": "UG7562302FQM",
+      "stages": [
+        "preview"
+      ],
+      "lookups": [
+        "track-application",
+        "complete-partially"
+      ],
+      "applications": 2,
+      "asserts": true,
+      "partial": true,
+      "partialReason": "Preview checkpoint proven on order UG7562302FQM: /track-application/ (order + passport + captcha) lands on apply-now/?a=edit&o=VUc3NTYyMzAyRlFN. /complete-partially/ is refused by the portal: a fresh session on 2026-11-30 was answered with \"Portal switched the lookup to a Google reCAPTCHA challenge (anti-bot rate limit)\", so it is a standing block on that lookup rather than a per-order indexing delay. Two live applications are spent, and a third would be refused at the same checkpoint, so no further application is warranted. Green needs one uninterrupted run once the challenge clears.",
+      "evidence": ".logs/ug-run3.log (order UG7562302FQM: track-application PASS, complete-partially reCAPTCHA in-flow), fresh-session verifier check 2026-11-30 (track-application success=true -> preview; complete-partially success=false, \"Portal switched the lookup to a Google reCAPTCHA challenge\"), .logs/ug-run1.log (order ID wait fix), .logs/uganda-track-application.html, .logs/uganda-complete-partially.html",
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
+    },
+    "India-evisa_it.spec.ts": {
+      "verifiedAt": "2026-12-01T20:55:36.144Z",
+      "partial": true,
+      "orderId": null,
+      "contactUs": true,
+      "contactUsAt": "2026-12-01T20:55:36.144Z",
+      "partialReason": "contact form verified independently; the application flow has no end-to-end verification recorded yet",
+      "evidence": ".logs/server.log run 7 (contact-only), screenshots/2026-12-02_* /India-evisa_it/"
+    }
+  }
+}

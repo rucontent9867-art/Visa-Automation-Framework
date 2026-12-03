@@ -1,18 +1,6 @@
 {
-  "activeProviderId": "google-gemini",
+  "activeProviderId": "vllm-qwen36",
   "providers": [
-    {
-      "id": "google-gemini",
-      "name": "Google Gemini",
-      "vendor": "gemini",
-      "model": "gemini-4-hydrogen",
-      "settings": {
-        "models/gemini-4-hydrogen": {
-          "reasoningEffort": "medium"
-        }
-      },
-      "enabled": true
-    },
     {
       "id": "ollama-local",
       "name": "Ollama Local (qwen2.5-coder:14b)",
@@ -22,7 +10,12 @@
       "model": "qwen2.5-coder:14b",
       "maxInputTokens": 8192,
       "maxOutputTokens": 4096,
-      "enabled": true
+      "enabled": true,
+      "hasApiKey": false,
+      "status": {
+        "state": "untested",
+        "message": "Not tested yet"
+      }
     },
     {
       "id": "vllm-qwen36",
@@ -33,7 +26,12 @@
       "model": "Qwen3.6-35B-A3B-NVFP4",
       "maxInputTokens": 128000,
       "maxOutputTokens": 16000,
-      "enabled": true
+      "enabled": true,
+      "hasApiKey": false,
+      "status": {
+        "state": "untested",
+        "message": "Not tested yet"
+      }
     },
     {
       "id": "vllm-qwen38",
@@ -44,7 +42,12 @@
       "model": "Qwen3.8-27B-NVFP4",
       "maxInputTokens": 128000,
       "maxOutputTokens": 16000,
-      "enabled": true
+      "enabled": true,
+      "hasApiKey": false,
+      "status": {
+        "state": "untested",
+        "message": "Not tested yet"
+      }
     },
     {
       "id": "ollama-lan-qwen38",
@@ -55,7 +58,12 @@
       "model": "qwen3.8:latest",
       "maxInputTokens": 128000,
       "maxOutputTokens": 16000,
-      "enabled": true
+      "enabled": true,
+      "hasApiKey": false,
+      "status": {
+        "state": "untested",
+        "message": "Not tested yet"
+      }
     }
   ],
   "connectionStatuses": {
@@ -64,6 +72,30 @@
       "message": "Gemini API error: {\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
       "latencyMs": 1759,
       "checkedAt": "2026-11-23T20:33:30.977Z"
+    },
+    "ollama-local": {
+      "state": "offline",
+      "message": "Cannot connect (fetch failed) to http://localhost:11434/v1",
+      "latencyMs": 6,
+      "checkedAt": "2026-12-01T20:14:49.314Z"
+    },
+    "vllm-qwen36": {
+      "state": "offline",
+      "message": "Timeout after 4000ms connecting to http://192.168.1.250:8000/v1",
+      "latencyMs": 4016,
+      "checkedAt": "2026-12-01T20:15:31.408Z"
+    },
+    "vllm-qwen38": {
+      "state": "connected",
+      "message": "Connected to server at http://192.168.1.250:8000/v1 (8ms)",
+      "latencyMs": 8,
+      "checkedAt": "2026-11-28T18:53:32.173Z"
+    },
+    "ollama-lan-qwen38": {
+      "state": "offline",
+      "message": "Timeout after 4000ms connecting to http://192.168.1.73:11434/v1",
+      "latencyMs": 4005,
+      "checkedAt": "2026-11-28T18:53:36.180Z"
     }
   }
 }

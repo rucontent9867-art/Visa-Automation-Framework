@@ -14,7 +14,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
+test('saudi-arabia-evisa.org — Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
 
@@ -23,7 +23,8 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Open application page directly ──
 
-    await page.goto('https://saudi-arabia-evisa.org/registration/');
+    const response = await page.goto('https://saudi-arabia-evisa.org/registration/');
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -81,7 +82,7 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Register ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -143,7 +144,7 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Submit & Preview ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -156,7 +157,7 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Confirm & Submit ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
     try {
@@ -174,10 +175,12 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Resolve upload file path ──
 
+    // This portal family's /api/ endpoint refuses the 1.8 KB placeholder PNG, so the real
+    // JPEG is tried first (same rule as the UK/Qatar specs on this upload layout).
     const uploadCandidates = [
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
         path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
         path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
     ];
 
     const uploadFilePath = uploadCandidates.find(
@@ -215,7 +218,7 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Save & Continue ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
+    await capturescreenshot(page, '06-document-uploaded');
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -244,7 +247,7 @@ test('Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
     });
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')

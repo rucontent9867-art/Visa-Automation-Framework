@@ -1,10 +1,22 @@
-import { test, expect, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
 } from '../../utils/date';
 
-test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://zimbabwe-visa.com';
+// /visa-status/ is a 404 on this portal. The two live lookup pages, both linked from
+// /application/ and checked without a browser (HTTP 200, forms present):
+//   /application-status/  -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-partially/  -> temporary_application_id + #chk (complete_partially_filled)
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('zimbabwe-visa.com — Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // 1. CAPTCHA LISTENER
@@ -17,7 +29,8 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // 2. NAVIGATION
     // =====================================
 
-    await page.goto('https://zimbabwe-visa.com/application/');
+    const response = await page.goto(`${PORTAL}/application/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch (e) {
@@ -30,7 +43,7 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // =====================================
 
     await page.locator('#name')
-        .fill('Abhijeet');
+        .fill('Rupesh');
 
     await page.locator('#email_id')
         .fill('dm443790@gmail.com'); // Fixed typo from .como
@@ -76,6 +89,8 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     // 6. REGISTER
     // =====================================
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
 
@@ -92,10 +107,10 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('Abhi');
+    }).fill('Rupesh');
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     const passExp = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
@@ -127,12 +142,60 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
         .fill('na');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // =====================================
     // 8. SUBMIT & PREVIEW
     // =====================================
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
+    }
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_p, #order_id_spn, #order_id')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(1000);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
 
@@ -162,6 +225,14 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     }
 
 
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
+    // =========================================================================
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '06-document-uploaded');
+    await checkStage('document-upload');
+
+
     // =====================================
     // 10. SAVE & CONTINUE
     // =====================================
@@ -179,16 +250,10 @@ test('Zimbabwe Visa Application', async ({ page, waitForCaptcha, getUploadFile }
     ).toBeVisible({ timeout: 30000 });
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT STAGE
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await capturescreenshot(page, '09-payment-page');
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')

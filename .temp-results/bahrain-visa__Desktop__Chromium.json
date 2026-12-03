@@ -1,114 +1,112 @@
 {
   "testScript": "bahrain-visa.spec.ts",
-  "testName": "sends one inquiry and displays confirmation",
+  "testName": "Bahrain Visa Application",
   "device": "Desktop",
   "deviceType": "Desktop",
   "browser": "Chromium",
   "viewport": "1920 x 1080",
-  "status": "PASS",
+  "status": "FAIL",
   "retries": 0,
-  "duration": 71.6,
-  "paymentUrl": "N/A",
+  "duration": 60,
+  "paymentUrl": "https://bahrain-eta.it.com/document-upload/Qkg3NzEzNDMwSVpS/",
   "capturedUrls": [
     "https://bahrain-eta.it.com/application/",
-    "https://bahrain-eta.it.com/application-status/",
-    "https://bahrain-eta.it.com/complete-application/",
-    "https://bahrain-eta.it.com/document-upload/Qkg0MjAwOTQ0VFFM/",
-    "https://bahrain-eta.it.com/visa-payment/Qkg0MjAwOTQ0VFFM/",
-    "https://bahrain-eta.it.com/document-upload/Qkg0NTg2MjgzRkJC/",
-    "https://bahrain-eta.it.com/visa-payment/Qkg0NTg2MjgzRkJC/"
+    "https://bahrain-visas.com/application-status/",
+    "https://bahrain-visas.com/complete-application/",
+    "https://bahrain-eta.it.com/document-upload/Qkg3NzEzNDMwSVpS/"
   ],
   "urlHistory": [
     {
       "url": "https://bahrain-eta.it.com/application/",
-      "timestamp": "2026-11-12 17:10:53",
+      "timestamp": "2026-12-03 00:11:37",
       "label": "Initial Navigation"
     },
     {
-      "url": "https://bahrain-eta.it.com/application-status/",
-      "timestamp": "2026-11-12 17:11:06",
+      "url": "https://bahrain-visas.com/application-status/",
+      "timestamp": "2026-12-03 00:11:48",
       "label": "Direct Verification (preview): application-status"
     },
     {
-      "url": "https://bahrain-eta.it.com/complete-application/",
-      "timestamp": "2026-11-12 17:11:12",
+      "url": "https://bahrain-visas.com/complete-application/",
+      "timestamp": "2026-12-03 00:12:09",
       "label": "Direct Verification (preview): complete-application"
     },
     {
-      "url": "https://bahrain-eta.it.com/document-upload/Qkg0MjAwOTQ0VFFM/",
-      "timestamp": "2026-11-12 17:11:20",
+      "url": "https://bahrain-eta.it.com/document-upload/Qkg3NzEzNDMwSVpS/",
+      "timestamp": "2026-12-03 00:12:16",
       "label": "Redirect / Step 4"
     },
     {
-      "url": "https://bahrain-eta.it.com/application-status/",
-      "timestamp": "2026-11-12 17:11:34",
+      "url": "https://bahrain-visas.com/application-status/",
+      "timestamp": "2026-12-03 00:12:29",
       "label": "Direct Verification (document-upload): application-status"
     },
     {
-      "url": "https://bahrain-eta.it.com/complete-application/",
-      "timestamp": "2026-11-12 17:11:40",
-      "label": "Direct Verification (document-upload): complete-application"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/visa-payment/Qkg0MjAwOTQ0VFFM/",
-      "timestamp": "2026-11-12 17:11:47",
-      "label": "Redirect / Step 7"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/application-status/",
-      "timestamp": "2026-11-12 17:11:53",
-      "label": "Direct Verification (payment): application-status"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/visa-payment/Qkg0MjAwOTQ0VFFM/",
-      "timestamp": "2026-11-12 17:11:53",
+      "url": "https://bahrain-eta.it.com/document-upload/Qkg3NzEzNDMwSVpS/",
+      "timestamp": "2026-12-02 18:42:36",
       "label": "Page URL at finish"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/document-upload/Qkg0NTg2MjgzRkJC/",
-      "timestamp": "2026-11-12 17:15:35",
-      "label": "Redirect / Step 4"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/visa-payment/Qkg0NTg2MjgzRkJC/",
-      "timestamp": "2026-11-12 17:16:02",
-      "label": "Redirect / Step 7"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/complete-application/",
-      "timestamp": "2026-11-12 17:16:14",
-      "label": "Direct Verification (payment): complete-application"
-    },
-    {
-      "url": "https://bahrain-eta.it.com/visa-payment/Qkg0NTg2MjgzRkJC/",
-      "timestamp": "2026-11-12 17:16:18",
-      "label": "Final / Payment Page"
     }
   ],
-  "screenshotPath": "/screenshots/2026-11-12_17-16-19/bahrain-visa/bahrain-visa-desktop-chromium-failed.png",
-  "error": "",
-  "failedStep": "",
-  "startTime": "2026-11-12 17:16:19",
-  "endTime": "2026-11-12 17:16:19",
+  "screenshotPath": "/screenshots/2026-12-03_00-11-33/bahrain-visa/bahrain-visa-bahrain-visa-application-desktop-chromium-failed.png",
+  "screenshots": [
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/01-registration-filled.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/02-application-detail-filled.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/03-preview-page.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/preview-application-status.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/preview-complete-application.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/06-document-uploaded.png",
+    "/screenshots/2026-12-03_00-11-33/bahrain-visa/bahrain-visa-bahrain-visa-application-desktop-chromium-failed.png"
+  ],
+  "failureUrl": "https://bahrain-eta.it.com/document-upload/Qkg3NzEzNDMwSVpS/",
+  "failureDomPath": "/screenshots/2026-12-03_00-11-33/bahrain-visa/dom/bahrain-visa-desktop-chromium-failed.html",
+  "contactUsEnabled": false,
+  "contactUsStatus": "SKIPPED",
+  "contactUsScreenshot": "N/A",
+  "contactUsReason": "",
+  "visaStatusUrl": "N/A",
+  "visaStatusScreenshot": "N/A",
+  "completePartiallyUrl": "N/A",
+  "completePartiallyScreenshot": "N/A",
+  "directUrlVerifications": [
+    {
+      "stage": "preview",
+      "slug": "application-status",
+      "url": "https://bahrain-visas.com/application-status/",
+      "success": true,
+      "screenshot": "screenshots/2026-12-03_00-11-33/bahrain-visa/preview-application-status.png"
+    },
+    {
+      "stage": "preview",
+      "slug": "complete-application",
+      "url": "https://bahrain-visas.com/complete-application/",
+      "success": true,
+      "screenshot": "screenshots/2026-12-03_00-11-33/bahrain-visa/preview-complete-application.png"
+    }
+  ],
+  "error": "[Bahrain Visa Application] \u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+  "failedStep": "Unknown",
+  "startTime": "2026-12-02 18:41:36",
+  "endTime": "2026-12-02 18:42:36",
   "testBlocks": [
     {
       "title": "Bahrain Visa Application",
-      "status": "PASS",
-      "duration": 71.5,
-      "error": "",
-      "failedStep": "",
-      "screenshotPath": "/screenshots/2026-11-12_17-16-18/bahrain-visa/bahrain-visa-desktop-chromium-captured-url.png"
-    },
-    {
-      "title": "sends one inquiry and displays confirmation",
-      "status": "SKIPPED",
-      "duration": 0.1,
-      "error": "",
-      "failedStep": "",
-      "screenshotPath": "/screenshots/2026-11-12_17-16-19/bahrain-visa/bahrain-visa-desktop-chromium-failed.png"
+      "status": "FAIL",
+      "duration": 60,
+      "error": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+      "failedStep": "Unknown",
+      "screenshotPath": "/screenshots/2026-12-03_00-11-33/bahrain-visa/bahrain-visa-bahrain-visa-application-desktop-chromium-failed.png",
+      "screenshots": [
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/01-registration-filled.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/02-application-detail-filled.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/03-preview-page.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/preview-application-status.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/preview-complete-application.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/06-document-uploaded.png",
+        "/screenshots/2026-12-03_00-11-33/bahrain-visa/bahrain-visa-bahrain-visa-application-desktop-chromium-failed.png"
+      ]
     }
   ],
-  "passCount": 1,
-  "failCount": 0,
-  "skipCount": 1
+  "passCount": 0,
+  "failCount": 1,
+  "skipCount": 0
 }

@@ -19,6 +19,46 @@ const {
 } = require('../services/executionQueue');
 const { REPORT_PATH } = require('../services/htmlReportGenerator');
 const sectionDetector = require('../services/sectionDetector');
+const sectionPolicy = require('../services/sectionPolicy');
+const reportViewer = require('../services/reportViewerService');
+const {
+  getScriptStatuses,
+  isCompleteFlow,
+} = require('../services/scriptStatusService');
+
+/**
+ * Why a specific (spec × browser × device) target has nothing runnable.
+ * Incompatibility is section-specific: a Firefox/Android target can still run
+ * Application Flow even though Contact Us is Chromium Desktop only.
+ */
+function describeTargetSkip({ testScript, browser, device, resolved, requestedSections }) {
+  const specSections = sectionPolicy.getSectionsForSpec(testScript);
+  const requested = sectionPolicy.normalizeList(requestedSections);
+  const requestedLower = new Set(requested.map(sectionPolicy.toLower));
+  const present = requestedLower.size > 0
+    ? specSections.filter((section) => requestedLower.has(sectionPolicy.toLower(section)))
+    : specSections;
+
+  if (present.length === 0) {
+    const wanted = requested.length > 0 ? requested.join(', ') : 'selected';
+    return `No ${wanted} test block in this spec — nothing to run`;
+  }
+
+  const enabledLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
+  const reasons = Array.from(new Set(
+    present
+      .filter((section) => !enabledLower.has(sectionPolicy.toLower(section)))
+      .map((section) => sectionPolicy.describeIncompatibility(section, browser, device))
+      .filter(Boolean)
+  ));
+
+  if (reasons.length > 0) return reasons.join(' ');
+  return `No ${resolved.effectiveEnabled.join(', ') || 'selected'} test block in this spec — nothing to run`;
+}
+
+function includesApplicationFlow(sections) {
+  return sections.some((section) => sectionPolicy.toLower(section) === 'application flow');
+}
 
 // ── GET /api/health-check ── lightweight system health check
 router.get('/health-check', (req, res) => {
@@ -80,6 +120,15 @@ router.get('/health-check', (req, res) => {
     const isLowMemory = freeMemMB < 600;
     const isLinux = process.platform === 'linux';
 
+    // Basic store readability check
+    let storeReadable = false;
+    try {
+      store.getAllData();
+      storeReadable = true;
+    } catch (e) {
+      storeReadable = false;
+    }
+
     res.json({
       apiReachable: true,
       appTitle: process.env.APP_TITLE || 'Playwright Test Automation',
@@ -96,6 +145,7 @@ router.get('/health-check', (req, res) => {
       freeMemMB,
       cpuCores,
       isLowMemory,
+      storeReadable,
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
@@ -133,6 +183,8 @@ router.get('/tests', (req, res) => {
       sections: sectionData.sections,
       specMap: sectionData.specMap,
       totalTests: sectionData.totalTests,
+      // Per-section traffic-light status: pass | stale | fail | not-run
+      statuses: getScriptStatuses(sectionData.specMap),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -180,45 +232,171 @@ router.get('/sessions/:id', (req, res) => {
 // ── POST /api/run ── start a new execution session
 router.post('/run', (req, res) => {
   try {
-    const { testFiles, browsers, devices, retries = 2, headless = true, batchSize = 5, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false } = req.body;
+    const { testFiles, browsers, devices, retries = 0, headless = true, batchSize = 1, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false } = req.body || {};
+    // Basic input validation
+    if (testFiles !== undefined && (!Array.isArray(testFiles) || !testFiles.every((f) => typeof f === 'string'))) {
+      return res.status(400).json({ error: 'testFiles must be an array of strings' });
+    }
+    if (browsers !== undefined && (!Array.isArray(browsers) || !browsers.every((b) => typeof b === 'string'))) {
+      return res.status(400).json({ error: 'browsers must be an array of strings' });
+    }
+    if (devices !== undefined && (!Array.isArray(devices) || !devices.every((d) => typeof d === 'string'))) {
+      return res.status(400).json({ error: 'devices must be an array of strings' });
+    }
+    if (targets !== undefined && !Array.isArray(targets)) {
+      return res.status(400).json({ error: 'targets must be an array' });
+    }
+    if (typeof retries !== 'number' || retries < 0 || retries > 10) {
+      return res.status(400).json({ error: 'retries must be a number between 0 and 10' });
+    }
+    if (typeof batchSize !== 'number' || batchSize < 1 || batchSize > 50) {
+      return res.status(400).json({ error: 'batchSize must be a number between 1 and 50' });
+    }
+    const skipped = [];
+    const skippedTargets = [];
+    const requestedSectionNames = sectionPolicy.normalizeList(enabledSections);
 
-    if (Array.isArray(targets) && targets.length > 0) {
-      const session = enqueueSession({
-        targets,
-        testFiles: Array.from(new Set(targets.map((t) => t.testScript))),
-        browsers: Array.from(new Set(targets.map((t) => t.browser))),
-        devices: Array.from(new Set(targets.map((t) => t.device))),
-        retries,
-        headless,
-        batchSize,
-        timeouts,
-        disabledSections,
+    // A run must name at least one section. Legacy callers that omit the field keep the
+    // old "all detected sections" behaviour.
+    if (enabledSections !== undefined && requestedSectionNames.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Select at least one section.',
+      });
+    }
+
+    // Build the exact (spec × browser × device) targets first, then resolve the effective
+    // sections for each target's own browser+device. Application Flow runs everywhere;
+    // Contact Us / Watch Page only on Chromium Desktop. If a target's effective selection is
+    // empty, it is skipped with a reason — never replaced by a different section.
+    const requestedTargets = Array.isArray(targets) && targets.length > 0
+      ? targets
+      : (Array.isArray(testFiles) ? testFiles : []).flatMap((file) =>
+          (Array.isArray(devices) ? devices : []).flatMap((device) =>
+            (Array.isArray(browsers) ? browsers : []).map((browser) => ({
+              testScript: file,
+              browser,
+              device,
+            }))
+          )
+        );
+
+    const knownSpecs = new Set(Object.keys(sectionDetector.scanAllSections().specMap || {}));
+    const invalidTarget = requestedTargets.some((target) =>
+      !target
+      || typeof target.testScript !== 'string'
+      || /[\\/]/.test(target.testScript)
+      || !knownSpecs.has(target.testScript)
+      || typeof target.browser !== 'string'
+      || typeof target.device !== 'string'
+    );
+    if (invalidTarget) {
+      return res.status(400).json({ error: 'Each target must identify an available spec, browser, and device.' });
+    }
+
+    if (requestedTargets.length === 0) {
+      if (!Array.isArray(testFiles) || testFiles.length === 0) {
+        return res.status(400).json({ error: 'At least one testFile is required' });
+      }
+      if (!Array.isArray(browsers) || browsers.length === 0) {
+        return res.status(400).json({ error: 'At least one browser is required' });
+      }
+      if (!Array.isArray(devices) || devices.length === 0) {
+        return res.status(400).json({ error: 'At least one device is required' });
+      }
+    }
+
+    // Section-level skip reasons for the current selection, e.g. selecting Contact Us with
+    // Firefox and Desktop returns "Chromium is not selected." instead of silently dropping it.
+    const targetBrowsers = Array.isArray(browsers) && browsers.length > 0
+      ? browsers
+      : Array.from(new Set(requestedTargets.map((t) => t.browser)));
+    const targetDevices = Array.isArray(devices) && devices.length > 0
+      ? devices
+      : Array.from(new Set(requestedTargets.map((t) => t.device)));
+    const sectionSkips = requestedSectionNames.length > 0
+      ? sectionPolicy.buildCompatibilityReport({
+          sections: requestedSectionNames,
+          browsers: targetBrowsers,
+          devices: targetDevices,
+        })
+          .filter((info) => !info.compatible)
+          .map((info) => ({ section: info.name, reason: info.reason }))
+      : [];
+
+    const allowedTargets = [];
+    let applicationFlowTargetCount = 0;
+    for (const target of requestedTargets) {
+      const resolved = sectionPolicy.resolveSections({
+        specFile: target.testScript,
+        device: target.device,
+        browser: target.browser,
         enabledSections,
-        contactUsEnabled: !!contactUsEnabled,
+        disabledSections,
       });
+      const specSections = sectionPolicy.getSectionsForSpec(target.testScript);
+      const enabledLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
+      const runsApplicationFlow = includesApplicationFlow(resolved.effectiveEnabled);
+      if (runsApplicationFlow) {
+        if (!isCompleteFlow(target.testScript)) {
+          return res.status(409).json({
+            success: false,
+            error: `${target.testScript} is not approved for Application Flow execution.`,
+          });
+        }
+        applicationFlowTargetCount += 1;
+        if (applicationFlowTargetCount > 1) {
+          return res.status(409).json({
+            success: false,
+            error: 'Run only one Application Flow target per session.',
+          });
+        }
+      }
+      const runnable = resolved.effectiveEnabled.length > 0
+        && specSections.some((section) => enabledLower.has(sectionPolicy.toLower(section)));
 
-      return res.json({
-        success: true,
-        sessionId: session.id,
-        runNumber: session.runNumber,
-        totalExecutions: session.executionIds.length,
+      if (!runnable) {
+        const reason = describeTargetSkip({
+          testScript: target.testScript,
+          browser: target.browser,
+          device: target.device,
+          resolved,
+          requestedSections: requestedSectionNames,
+        });
+        const skip = {
+          testScript: target.testScript,
+          browser: target.browser,
+          device: target.device,
+          reason,
+        };
+        skipped.push(skip);
+        skippedTargets.push(skip);
+        continue;
+      }
+
+      allowedTargets.push({
+        ...target,
+        enabledSections: resolved.effectiveEnabled,
+        disabledSections: resolved.effectiveDisabled,
       });
     }
 
-    if (!Array.isArray(testFiles) || testFiles.length === 0) {
-      return res.status(400).json({ error: 'At least one testFile is required' });
-    }
-    if (!Array.isArray(browsers) || browsers.length === 0) {
-      return res.status(400).json({ error: 'At least one browser is required' });
-    }
-    if (!Array.isArray(devices) || devices.length === 0) {
-      return res.status(400).json({ error: 'At least one device is required' });
+    if (allowedTargets.length === 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'No compatible tests available for the selected browser and platform configuration.',
+        skipped,
+        skippedTargets,
+        sectionSkips,
+      });
     }
 
     const session = enqueueSession({
-      testFiles,
-      browsers,
-      devices,
+      targets: allowedTargets,
+      skippedTargets,
+      testFiles: Array.from(new Set(allowedTargets.map((t) => t.testScript))),
+      browsers: Array.from(new Set(allowedTargets.map((t) => t.browser))),
+      devices: Array.from(new Set(allowedTargets.map((t) => t.device))),
       retries,
       headless,
       batchSize,
@@ -233,6 +411,35 @@ router.post('/run', (req, res) => {
       sessionId: session.id,
       runNumber: session.runNumber,
       totalExecutions: session.executionIds.length,
+      skipped,
+      skippedTargets,
+      sectionSkips,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/compatibility ── which sections can run on the selected browsers/devices
+router.post('/compatibility', (req, res) => {
+  try {
+    const { browsers, devices, sections } = req.body || {};
+    const names = sectionPolicy.normalizeList(sections);
+    if (names.length === 0) {
+      return res.json({ success: true, sections: [], sectionSkips: [] });
+    }
+    const report = sectionPolicy.buildCompatibilityReport({
+      sections: names,
+      browsers,
+      devices,
+    });
+    res.json({
+      success: true,
+      sections: report,
+      sectionSkips: report.filter((info) => !info.compatible).map((info) => ({
+        section: info.name,
+        reason: info.reason,
+      })),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -242,7 +449,8 @@ router.post('/run', (req, res) => {
 // ── POST /api/run-failed ── rerun all failed test cases from a session or latest failed session
 router.post('/run-failed', (req, res) => {
   try {
-    const { sessionId, retries, headless, batchSize, timeouts } = req.body;
+    const body = req.body || {};
+    const { sessionId, retries, headless, batchSize, timeouts } = body;
     let targetSessionId = sessionId;
 
     // If no specific sessionId passed, search backwards for the latest session containing failed executions
@@ -280,22 +488,94 @@ router.post('/run-failed', (req, res) => {
       device: e.device,
     }));
 
-    const targets = Array.isArray(req.body.targets) && req.body.targets.length > 0
-      ? req.body.targets
+    const targets = Array.isArray(body.targets) && body.targets.length > 0
+      ? body.targets
       : sessionTargets;
+    if (body.targets !== undefined && !Array.isArray(body.targets)) {
+      return res.status(400).json({ error: 'targets must be an array' });
+    }
+    const knownSpecs = new Set(Object.keys(sectionDetector.scanAllSections().specMap || {}));
+    const invalidTarget = targets.some((target) =>
+      !target
+      || typeof target.testScript !== 'string'
+      || /[\\/]/.test(target.testScript)
+      || !knownSpecs.has(target.testScript)
+      || typeof target.browser !== 'string'
+      || typeof target.device !== 'string'
+    );
+    if (invalidTarget) {
+      return res.status(400).json({ error: 'Each target must identify an available spec, browser, and device.' });
+    }
 
     const sessionOptions = sourceSession.options || {};
-    const finalRetries = retries !== undefined ? retries : (sessionOptions.retries ?? 2);
+    const finalRetries = retries !== undefined ? retries : (sessionOptions.retries ?? 1);
     const finalHeadless = headless !== undefined ? headless : (sessionOptions.headless ?? true);
     const finalBatchSize = batchSize !== undefined ? batchSize : (sessionOptions.batchSize ?? 5);
     const finalTimeouts = timeouts !== undefined ? timeouts : (sessionOptions.timeouts || undefined);
-    const finalDisabledSections = req.body.disabledSections !== undefined ? req.body.disabledSections : (sessionOptions.disabledSections || []);
-    const finalEnabledSections = req.body.enabledSections !== undefined ? req.body.enabledSections : (sessionOptions.enabledSections || []);
-    const finalContactUsEnabled = req.body.contactUsEnabled !== undefined ? !!req.body.contactUsEnabled : !!sessionOptions.contactUsEnabled;
+    const finalDisabledSections = body.disabledSections !== undefined ? body.disabledSections : (sessionOptions.disabledSections || []);
+    // Keep undefined for sessions recorded before section selection existed, so the shared
+    // policy falls back to "all allowed sections" instead of treating it as an empty selection.
+    const finalEnabledSections = body.enabledSections !== undefined ? body.enabledSections : sessionOptions.enabledSections;
+    const finalContactUsEnabled = body.contactUsEnabled !== undefined ? !!body.contactUsEnabled : !!sessionOptions.contactUsEnabled;
+
+    // Resolve each target against its own browser+device's allowed sections (same policy as /api/run).
+    const runnableTargets = [];
+    const skippedTargets = [];
+    for (const t of targets) {
+      const resolved = sectionPolicy.resolveSections({
+        specFile: t.testScript,
+        device: t.device,
+        browser: t.browser,
+        enabledSections: finalEnabledSections,
+        disabledSections: finalDisabledSections,
+      });
+      if (includesApplicationFlow(resolved.effectiveEnabled)) {
+        return res.status(409).json({
+          success: false,
+          error: 'Application Flow reruns are disabled because they can create a second live application. Resume the existing Order ID instead.',
+        });
+      }
+      const specSections = sectionPolicy.getSectionsForSpec(t.testScript);
+      const allowedLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
+      const runnable = resolved.effectiveEnabled.length > 0
+        && specSections.some((section) => allowedLower.has(sectionPolicy.toLower(section)));
+
+      if (!runnable) {
+        skippedTargets.push({
+          testScript: t.testScript,
+          browser: t.browser,
+          device: t.device,
+          reason: describeTargetSkip({
+            testScript: t.testScript,
+            browser: t.browser,
+            device: t.device,
+            resolved,
+            requestedSections: finalEnabledSections,
+          }),
+        });
+        continue;
+      }
+
+      runnableTargets.push({
+        ...t,
+        enabledSections: resolved.effectiveEnabled,
+        disabledSections: resolved.effectiveDisabled,
+      });
+    }
+
+    if (runnableTargets.length === 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'No compatible tests available for the selected browser and platform configuration.',
+        skipped: skippedTargets,
+        skippedTargets,
+      });
+    }
 
     const session = enqueueSession({
-      targets,
-      testFiles: Array.from(new Set(targets.map((t) => t.testScript))),
+      targets: runnableTargets,
+      skippedTargets,
+      testFiles: Array.from(new Set(runnableTargets.map((t) => t.testScript))),
       browsers: Array.from(new Set(targets.map((t) => t.browser))),
       devices: Array.from(new Set(targets.map((t) => t.device))),
       retries: finalRetries,
@@ -312,7 +592,8 @@ router.post('/run-failed', (req, res) => {
       sessionId: session.id,
       runNumber: session.runNumber,
       totalExecutions: session.executionIds.length,
-      failedCount: targets.length,
+      failedCount: runnableTargets.length,
+      skippedTargets,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -329,16 +610,58 @@ router.post('/executions/:id/retry', (req, res) => {
 
     const sourceSession = store.getSession(exec.sessionId);
     const sessionOptions = (sourceSession && sourceSession.options) || {};
+    const disabledSections = sessionOptions.disabledSections || [];
+    const enabledSections = sessionOptions.enabledSections;
+
+    // Resolve this execution against its own device's allowed sections before retrying.
+    const retryResolved = sectionPolicy.resolveSections({
+      specFile: exec.testScript,
+      device: exec.device,
+      browser: exec.browser,
+      enabledSections,
+      disabledSections,
+    });
+    const retrySections = sectionPolicy.getSectionsForSpec(exec.testScript);
+    const retryAllowedLower = new Set(retryResolved.effectiveEnabled.map(sectionPolicy.toLower));
+    if (includesApplicationFlow(retryResolved.effectiveEnabled)) {
+      return res.status(409).json({
+        success: false,
+        error: 'Application Flow retries are disabled because they can create a second live application. Resume the existing Order ID instead.',
+      });
+    }
+    const retryRunnable = retryResolved.effectiveEnabled.length > 0
+      && retrySections.some((section) => retryAllowedLower.has(sectionPolicy.toLower(section)));
+    if (!retryRunnable) {
+      const reason = describeTargetSkip({
+        testScript: exec.testScript,
+        browser: exec.browser,
+        device: exec.device,
+        resolved: retryResolved,
+        requestedSections: enabledSections,
+      });
+      return res.status(409).json({
+        success: false,
+        error: `No compatible tests available for the selected browser and platform configuration. ${exec.testScript}: ${reason}`,
+      });
+    }
 
     const session = enqueueSession({
-      targets: [{ testScript: exec.testScript, browser: exec.browser, device: exec.device }],
+      targets: [{
+        testScript: exec.testScript,
+        browser: exec.browser,
+        device: exec.device,
+        enabledSections: retryResolved.effectiveEnabled,
+        disabledSections: retryResolved.effectiveDisabled,
+      }],
       testFiles: [exec.testScript],
       browsers: [exec.browser],
       devices: [exec.device],
-      retries: sessionOptions.retries ?? 2,
+      retries: sessionOptions.retries ?? 1,
       headless: sessionOptions.headless ?? true,
       batchSize: 1,
       timeouts: sessionOptions.timeouts,
+      disabledSections,
+      enabledSections,
     });
 
     res.json({
@@ -404,6 +727,37 @@ router.get('/report', (req, res) => {
     exists,
     path: exists ? '/reports/execution-report.html' : null,
   });
+});
+
+// ── GET /api/report/hub ── dashboard tiles + recent sessions (no report body inline)
+router.get('/report/hub', (req, res) => {
+  try {
+    res.json(reportViewer.getHub({ date: req.query.date }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/report/execution/:sessionId/:executionId ── one row, expanded in place on the dashboard
+router.get('/report/execution/:sessionId/:executionId', (req, res) => {
+  try {
+    const exec = reportViewer.getExecution(req.params.sessionId, req.params.executionId);
+    if (!exec) return res.status(404).json({ error: 'Unknown execution' });
+    res.json(exec);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/report/session/:id ── one session as JSON (same model the HTML page renders)
+router.get('/report/session/:id', (req, res) => {
+  try {
+    const model = reportViewer.buildSessionModel(req.params.id);
+    if (!model) return res.status(404).json({ error: 'Unknown session' });
+    res.json(model);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ── GET /api/report/excel ── trigger fresh Excel report build & return path
@@ -838,27 +1192,6 @@ router.get('/generator/events', (req, res) => {
   req.on('close', () => {
     scriptGeneratorService.sseClients.delete(res);
   });
-});
-
-// ── Captcha Solving Helper Routes (Server-Side Gemini API) ──
-router.post('/captcha/transcribe-audio', async (req, res) => {
-  try {
-    const { audioBase64, mimeType } = req.body || {};
-    const result = await aiProviderService.transcribeAudioWithGemini(audioBase64, mimeType || 'audio/mp3');
-    res.json({ success: true, ...result });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-router.post('/captcha/solve-image-grid', async (req, res) => {
-  try {
-    const { imageBase64, instruction, totalTiles } = req.body || {};
-    const result = await aiProviderService.solveImageGridCaptchaWithGemini(imageBase64, instruction, totalTiles || 9);
-    res.json({ success: true, ...result });
-  } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
-  }
 });
 
 module.exports = router;

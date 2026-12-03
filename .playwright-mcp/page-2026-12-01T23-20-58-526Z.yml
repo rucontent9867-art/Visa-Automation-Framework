@@ -1,0 +1,1817 @@
+- generic [ref=f3e1]:
+  - banner [ref=f3e2]:
+    - generic [ref=f3e3]:
+      - generic [ref=f3e4]:
+        - generic [ref=f3e5]: 
+        - generic [ref=f3e7]:
+          - heading "Playwright Test Automation" [level=1] [ref=f3e8]
+          - paragraph [ref=f3e9]: End-to-end test runner with HTML reporting
+      - generic [ref=f3e10]:
+        - button "" [ref=f3e11] [cursor=pointer]
+        - button "" [ref=f3e13] [cursor=pointer]
+        - button "  Update" [ref=f3e15] [cursor=pointer]:
+          - generic [ref=f3e16]: 
+          - generic "New version available on GitHub!" [ref=f3e17]:
+            - generic [ref=f3e18]: 
+            - text: Update
+        - button "" [ref=f3e19] [cursor=pointer]
+        - button "System Ready" [ref=f3e21] [cursor=pointer]
+  - main [ref=f3e24]:
+    - generic [ref=f3e25]:
+      - heading " Configuration" [level=2] [ref=f3e27]:
+        - generic [ref=f3e28]: 
+        - text: Configuration
+      - generic [ref=f3e30]:
+        - generic [ref=f3e31]:
+          - heading " Browser Engines" [level=3] [ref=f3e32]:
+            - generic [ref=f3e33]: 
+            - text: Browser Engines
+          - generic [ref=f3e34]:
+            - generic [ref=f3e35] [cursor=pointer]:
+              - generic [ref=f3e37]: 
+              - text: Chromium
+            - generic [ref=f3e38] [cursor=pointer]:
+              - generic [ref=f3e40]: 
+              - text: Firefox
+            - generic [ref=f3e41] [cursor=pointer]:
+              - generic [ref=f3e43]: 
+              - text: WebKit
+          - heading " Platforms" [level=3] [ref=f3e44]:
+            - generic [ref=f3e45]: 
+            - text: Platforms
+          - generic [ref=f3e46]:
+            - generic [ref=f3e47] [cursor=pointer]:
+              - generic [ref=f3e49]: 
+              - text: Desktop
+            - generic [ref=f3e50] [cursor=pointer]:
+              - generic [ref=f3e52]: 
+              - text: Android
+            - generic [ref=f3e53] [cursor=pointer]:
+              - generic [ref=f3e55]: 
+              - text: iOS
+        - generic [ref=f3e56]:
+          - heading " Execution Parameters" [level=3] [ref=f3e57]:
+            - generic [ref=f3e58]: 
+            - text: Execution Parameters
+          - generic [ref=f3e59]:
+            - generic [ref=f3e62] [cursor=pointer]:
+              - generic [ref=f3e63]:
+                - generic [ref=f3e64]: 
+                - text: Headless Mode
+              - generic [ref=f3e65]: Run browser invisible in background
+            - generic [ref=f3e66]:
+              - generic [ref=f3e67]:
+                - generic [ref=f3e68]:
+                  - generic [ref=f3e69]: 
+                  - text: Batch Concurrency
+                - generic [ref=f3e70]: "Auto-Detected: 8 Safe (18 vCPU, 31.5GB RAM)"
+              - generic [ref=f3e71]:
+                - spinbutton " Batch Concurrency" [ref=f3e72]: "8"
+                - generic [ref=f3e73]: Auto-calculated 8 parallel workers for your hardware (18 vCPUs, 31.5GB RAM, 10427MB free).
+            - generic [ref=f3e74]:
+              - generic [ref=f3e75]:
+                - generic [ref=f3e76]:
+                  - generic [ref=f3e77]: 
+                  - text: Max Retries
+                  - generic [ref=f3e78]: 
+                - generic [ref=f3e80]: 0 - 10 Retries
+              - generic [ref=f3e81]:
+                - spinbutton " Max Retries " [ref=f3e82]: "1"
+                - generic [ref=f3e83]: Auto-retry attempts on step failure
+        - generic [ref=f3e84]:
+          - heading " Timeout Settings" [level=3] [ref=f3e85]:
+            - generic [ref=f3e86]: 
+            - text: Timeout Settings
+          - generic [ref=f3e87]:
+            - generic [ref=f3e88]:
+              - generic [ref=f3e89]:
+                - generic [ref=f3e90]:
+                  - generic [ref=f3e91]: 
+                  - text: Test Timeout
+                  - generic [ref=f3e92]: 
+                - generic [ref=f3e94]: 60s (Custom)
+              - generic [ref=f3e95]:
+                - combobox " Test Timeout " [ref=f3e96] [cursor=pointer]:
+                  - option "30 sec"
+                  - option "1 min (60s)"
+                  - option "2 min (120s)"
+                  - option "3 min (180s)"
+                  - option "5 min (300s)"
+                  - option "10 min (600s)"
+                  - option "Custom..." [selected]
+                - generic [ref=f3e1669]:
+                  - spinbutton "Custom timeout in seconds" [active] [ref=f3e1670]: "60"
+                  - generic [ref=f3e1671]: sec
+              - generic [ref=f3e97]: Maximum lifespan limit per single test spec
+            - generic [ref=f3e98]:
+              - generic [ref=f3e99]:
+                - generic [ref=f3e100]:
+                  - generic [ref=f3e101]: 
+                  - text: Action Timeout
+                  - generic [ref=f3e102]: 
+                - generic [ref=f3e104]: 15s
+              - combobox " Action Timeout " [ref=f3e106] [cursor=pointer]:
+                - option "5 sec"
+                - option "10 sec"
+                - option "15 sec" [selected]
+                - option "30 sec"
+                - option "60 sec"
+                - option "Custom..."
+              - generic [ref=f3e107]: Wait time for click, fill, and locator operations
+            - generic [ref=f3e108]:
+              - generic [ref=f3e109]:
+                - generic [ref=f3e110]:
+                  - generic [ref=f3e111]: 
+                  - text: Navigation Timeout
+                  - generic [ref=f3e112]: 
+                - generic [ref=f3e114]: 30s
+              - combobox " Navigation Timeout " [ref=f3e116] [cursor=pointer]:
+                - option "15 sec"
+                - option "30 sec" [selected]
+                - option "60 sec"
+                - option "90 sec"
+                - option "120 sec"
+                - option "Custom..."
+              - generic [ref=f3e117]: Wait time for page goto, load, and URL redirects
+            - generic [ref=f3e118]:
+              - generic [ref=f3e119]:
+                - generic [ref=f3e120]:
+                  - generic [ref=f3e121]: 
+                  - text: Assertion Timeout
+                  - generic [ref=f3e122]: 
+                - generic [ref=f3e124]: 15s
+              - combobox " Assertion Timeout " [ref=f3e126] [cursor=pointer]:
+                - option "5 sec"
+                - option "10 sec"
+                - option "15 sec" [selected]
+                - option "30 sec"
+                - option "60 sec"
+                - option "Custom..."
+              - generic [ref=f3e127]: Wait time for expect() assertion validations
+        - generic [ref=f3e128]:
+          - heading " Report Preferences" [level=3] [ref=f3e129]:
+            - generic [ref=f3e130]: 
+            - text: Report Preferences
+          - generic [ref=f3e131]:
+            - generic [ref=f3e134] [cursor=pointer]:
+              - generic [ref=f3e135]:
+                - generic [ref=f3e136]: 
+                - text: Exclude Stopped Runs
+                - generic [ref=f3e137]: 
+              - generic [ref=f3e139]: Do not show stopped runs in report
+            - generic [ref=f3e142] [cursor=pointer]:
+              - generic [ref=f3e143]:
+                - generic [ref=f3e144]: 
+                - text: Hide Incomplete Tests
+                - generic [ref=f3e145]: 
+              - generic [ref=f3e147]: Show only completed PASS/FAIL test items
+          - heading " Screenshot Capture" [level=3] [ref=f3e148]:
+            - generic [ref=f3e149]: 
+            - text: Screenshot Capture
+          - generic [ref=f3e153] [cursor=pointer]:
+            - generic [ref=f3e154]:
+              - generic [ref=f3e155]: 
+              - text: Screenshot Capture
+              - generic [ref=f3e156]: 
+            - generic [ref=f3e158]: Capture explicitly requested test screenshots
+    - generic [ref=f3e159]:
+      - generic [ref=f3e160]:
+        - generic [ref=f3e161]:
+          - heading " Test Suites & Scripts" [level=2] [ref=f3e162]:
+            - generic [ref=f3e163]: 
+            - text: Test Suites & Scripts
+          - generic [ref=f3e164]:
+            - generic "Total Available Tests" [ref=f3e165]:
+              - generic [ref=f3e166]: 
+              - strong [ref=f3e167]: "62"
+              - text: Total
+            - generic "Selected Tests" [ref=f3e168]:
+              - generic [ref=f3e169]: 
+              - strong [ref=f3e170]: "0"
+              - text: Selected
+            - text: 
+        - generic [ref=f3e171]:
+          - button " Select All" [ref=f3e172] [cursor=pointer]:
+            - generic [ref=f3e173]: 
+            - text: Select All
+          - text: 
+          - button " Clear" [disabled]:
+            - generic: 
+            - text: Clear
+      - generic [ref=f3e174]:
+        - generic [ref=f3e175]:
+          - generic [ref=f3e176]:
+            - generic [ref=f3e177]:
+              - generic [ref=f3e178]: 
+              - generic [ref=f3e179]: Test Sections
+              - generic [ref=f3e180]: Toggle checkboxes to run or skip test() blocks
+            - generic [ref=f3e181]:
+              - button " All" [ref=f3e182] [cursor=pointer]:
+                - generic [ref=f3e183]: 
+                - text: All
+              - button " Reset" [ref=f3e184] [cursor=pointer]:
+                - generic [ref=f3e185]: 
+                - text: Reset
+          - generic [ref=f3e186]:
+            - generic "Click to skip this section's test() blocks" [ref=f3e187] [cursor=pointer]:
+              - checkbox " Application Flow 59" [checked]
+              - generic [ref=f3e188]: 
+              - generic [ref=f3e190]: Application Flow
+              - generic "59 test() blocks across 59 spec file(s)" [ref=f3e191]: "59"
+            - generic "Click to run this section's test() blocks" [ref=f3e192] [cursor=pointer]:
+              - checkbox " Contact Us 59"
+              - generic [ref=f3e193]: 
+              - generic [ref=f3e195]: Contact Us
+              - generic "59 test() blocks across 59 spec file(s)" [ref=f3e196]: "59"
+            - generic "This section is disabled and cannot be run":
+              - checkbox " Watch Page 14" [disabled]
+              - generic: 
+              - generic: Watch Page
+              - generic "14 test() blocks across 14 spec file(s)": "14"
+          - generic [ref=f3e197]:
+            - generic [ref=f3e198]: 
+            - generic [ref=f3e199]:
+              - strong [ref=f3e200]: "Skipping 2 Sections:"
+              - text: Contact Us, Watch Page — its test() blocks are skipped; all remaining test() blocks run normally.
+        - generic [ref=f3e201]:
+          - generic: 
+          - textbox "Search tests by name, section, or filename..." [ref=f3e202]
+          - text: 
+        - generic [ref=f3e203]:
+          - generic [ref=f3e204]: Passed
+          - generic [ref=f3e206]: Code changed
+          - generic [ref=f3e208]: Failing
+          - generic [ref=f3e210]: Incomplete flow
+          - generic [ref=f3e212]: Not run
+        - generic [ref=f3e215]:
+          - 'checkbox "Albania Evisa  albania-evisa.spec.ts Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)  No Application Flow block — skipped when a run starts" [ref=f3e216] [cursor=pointer]':
+            - generic [ref=f3e218]:
+              - generic [ref=f3e219]: Albania Evisa
+              - generic [ref=f3e220]:
+                - generic [ref=f3e221]: 
+                - text: albania-evisa.spec.ts
+              - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e223]':
+                - generic [ref=f3e225]: 
+                - text: Watch Page (Skipped)
+              - generic [ref=f3e226]:
+                - generic [ref=f3e227]: 
+                - text: No Application Flow block — skipped when a run starts
+          - 'checkbox "Azerbaijan Visa  azerbaijan-visa.spec.ts Application Flow: This block changed after its last run - rerun this section only  Application Flow Contact Us: Passed on 2026-12-01T16:12:06.611Z  Contact Us (Skipped) Watch Page: This block changed after its last run - rerun this section only  Watch Page (Skipped)" [ref=f3e1666] [cursor=pointer]':
+            - generic [ref=f3e230]:
+              - generic [ref=f3e231]: Azerbaijan Visa
+              - generic [ref=f3e232]:
+                - generic [ref=f3e233]: 
+                - text: azerbaijan-visa.spec.ts
+              - generic [ref=f3e234]:
+                - 'generic "Application Flow: This block changed after its last run - rerun this section only" [ref=f3e1667]':
+                  - generic [ref=f3e237]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T16:12:06.611Z" [ref=f3e238]':
+                  - generic [ref=f3e240]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: This block changed after its last run - rerun this section only" [ref=f3e241]':
+                  - generic [ref=f3e243]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Bahrain Visa  bahrain-visa.spec.ts Application Flow: Passed on 2026-11-30T22:06:02.130Z  Application Flow Contact Us: Passed on 2026-12-01T20:19:54.581Z  Contact Us (Skipped)" [ref=f3e244] [cursor=pointer]':
+            - generic [ref=f3e246]:
+              - generic [ref=f3e247]: Bahrain Visa
+              - generic [ref=f3e248]:
+                - generic [ref=f3e249]: 
+                - text: bahrain-visa.spec.ts
+              - generic [ref=f3e250]:
+                - 'generic "Application Flow: Passed on 2026-11-30T22:06:02.130Z" [ref=f3e251]':
+                  - generic [ref=f3e253]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T20:19:54.581Z" [ref=f3e254]':
+                  - generic [ref=f3e256]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Benin E Visa  benin-e-visa.spec.ts Application Flow: Passed on 2026-11-30T22:07:33.023Z  Application Flow Contact Us: Passed on 2026-12-01T20:19:54.080Z  Contact Us (Skipped)" [ref=f3e257] [cursor=pointer]':
+            - generic [ref=f3e259]:
+              - generic [ref=f3e260]: Benin E Visa
+              - generic [ref=f3e261]:
+                - generic [ref=f3e262]: 
+                - text: benin-e-visa.spec.ts
+              - generic [ref=f3e263]:
+                - 'generic "Application Flow: Passed on 2026-11-30T22:07:33.023Z" [ref=f3e264]':
+                  - generic [ref=f3e266]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T20:19:54.080Z" [ref=f3e267]':
+                  - generic [ref=f3e269]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Botswana Evisa  botswana-evisa.spec.ts Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)  No Application Flow block — skipped when a run starts" [ref=f3e270] [cursor=pointer]':
+            - generic [ref=f3e272]:
+              - generic [ref=f3e273]: Botswana Evisa
+              - generic [ref=f3e274]:
+                - generic [ref=f3e275]: 
+                - text: botswana-evisa.spec.ts
+              - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e277]':
+                - generic [ref=f3e279]: 
+                - text: Watch Page (Skipped)
+              - generic [ref=f3e280]:
+                - generic [ref=f3e281]: 
+                - text: No Application Flow block — skipped when a run starts
+          - 'checkbox "Brazil Evisa  brazil-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-27T18:53:53.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:18.183Z  Contact Us (Skipped)" [ref=f3e282] [cursor=pointer]':
+            - generic [ref=f3e284]:
+              - generic [ref=f3e285]: Brazil Evisa
+              - generic [ref=f3e286]:
+                - generic [ref=f3e287]: 
+                - text: brazil-evisa.spec.ts
+              - generic [ref=f3e288]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T18:53:53.000Z) - rerun needed" [ref=f3e289]':
+                  - generic [ref=f3e291]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:18.183Z" [ref=f3e292]':
+                  - generic [ref=f3e294]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Burkina Faso Evisa  burkina-faso-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-27T18:59:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:17.555Z  Contact Us (Skipped)" [ref=f3e295] [cursor=pointer]':
+            - generic [ref=f3e297]:
+              - generic [ref=f3e298]: Burkina Faso Evisa
+              - generic [ref=f3e299]:
+                - generic [ref=f3e300]: 
+                - text: burkina-faso-evisa.spec.ts
+              - generic [ref=f3e301]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T18:59:25.000Z) - rerun needed" [ref=f3e302]':
+                  - generic [ref=f3e304]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:17.555Z" [ref=f3e305]':
+                  - generic [ref=f3e307]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Cambodia Evisa  cambodia-evisa.spec.ts Application Flow: Failing - last run on 2026-12-01T22:01:11.108Z failed  Application Flow Contact Us: Failing - last run on 2026-12-01T22:01:11.108Z failed  Contact Us (Skipped)" [ref=f3e308] [cursor=pointer]':
+            - generic [ref=f3e310]:
+              - generic [ref=f3e311]: Cambodia Evisa
+              - generic [ref=f3e312]:
+                - generic [ref=f3e313]: 
+                - text: cambodia-evisa.spec.ts
+              - generic [ref=f3e314]:
+                - 'generic "Application Flow: Failing - last run on 2026-12-01T22:01:11.108Z failed" [ref=f3e315]':
+                  - generic [ref=f3e317]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Failing - last run on 2026-12-01T22:01:11.108Z failed" [ref=f3e318]':
+                  - generic [ref=f3e320]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Cameroon Evisa  cameroon-evisa.spec.ts Application Flow: This block changed after its last run - rerun this section only  Application Flow Contact Us: Contact form verified on 2026-11-30T18:52:49.000Z - the application flow itself is still amber  Contact Us (Skipped) Watch Page: This block changed after its last run - rerun this section only  Watch Page (Skipped)" [ref=f3e321] [cursor=pointer]':
+            - generic [ref=f3e323]:
+              - generic [ref=f3e324]: Cameroon Evisa
+              - generic [ref=f3e325]:
+                - generic [ref=f3e326]: 
+                - text: cameroon-evisa.spec.ts
+              - generic [ref=f3e327]:
+                - 'generic "Application Flow: This block changed after its last run - rerun this section only" [ref=f3e328]':
+                  - generic [ref=f3e330]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-11-30T18:52:49.000Z - the application flow itself is still amber" [ref=f3e331]':
+                  - generic [ref=f3e333]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: This block changed after its last run - rerun this section only" [ref=f3e334]':
+                  - generic [ref=f3e336]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Congo Evisa  congo-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:10.508Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e337] [cursor=pointer]':
+            - generic [ref=f3e339]:
+              - generic [ref=f3e340]: Congo Evisa
+              - generic [ref=f3e341]:
+                - generic [ref=f3e342]: 
+                - text: congo-evisa.spec.ts
+              - generic [ref=f3e343]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e344]':
+                  - generic [ref=f3e346]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:10.508Z" [ref=f3e347]':
+                  - generic [ref=f3e349]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e350]':
+                  - generic [ref=f3e352]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Djibouti Evisa  djibouti-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-26T23:38:03.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:10.911Z  Contact Us (Skipped)" [ref=f3e353] [cursor=pointer]':
+            - generic [ref=f3e355]:
+              - generic [ref=f3e356]: Djibouti Evisa
+              - generic [ref=f3e357]:
+                - generic [ref=f3e358]: 
+                - text: djibouti-evisa.spec.ts
+              - generic [ref=f3e359]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-26T23:38:03.000Z) - rerun needed" [ref=f3e360]':
+                  - generic [ref=f3e362]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:10.911Z" [ref=f3e363]':
+                  - generic [ref=f3e365]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "E Visa Cambodia  e-visa-cambodia.spec.ts Application Flow: Code changed after the last run (2026-11-26T23:43:00.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:32.470Z  Contact Us (Skipped)" [ref=f3e366] [cursor=pointer]':
+            - generic [ref=f3e368]:
+              - generic [ref=f3e369]: E Visa Cambodia
+              - generic [ref=f3e370]:
+                - generic [ref=f3e371]: 
+                - text: e-visa-cambodia.spec.ts
+              - generic [ref=f3e372]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-26T23:43:00.000Z) - rerun needed" [ref=f3e373]':
+                  - generic [ref=f3e375]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:32.470Z" [ref=f3e376]':
+                  - generic [ref=f3e378]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Ecuador Evisa  ecuador-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-27T19:48:22.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:33.297Z  Contact Us (Skipped)" [ref=f3e379] [cursor=pointer]':
+            - generic [ref=f3e381]:
+              - generic [ref=f3e382]: Ecuador Evisa
+              - generic [ref=f3e383]:
+                - generic [ref=f3e384]: 
+                - text: ecuador-evisa.spec.ts
+              - generic [ref=f3e385]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T19:48:22.000Z) - rerun needed" [ref=f3e386]':
+                  - generic [ref=f3e388]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:33.297Z" [ref=f3e389]':
+                  - generic [ref=f3e391]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Egypt Eta  egypt-eta.spec.ts Application Flow: Code changed after the last run (2026-11-26T23:57:07.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:33.887Z  Contact Us (Skipped)" [ref=f3e392] [cursor=pointer]':
+            - generic [ref=f3e394]:
+              - generic [ref=f3e395]: Egypt Eta
+              - generic [ref=f3e396]:
+                - generic [ref=f3e397]: 
+                - text: egypt-eta.spec.ts
+              - generic [ref=f3e398]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-26T23:57:07.000Z) - rerun needed" [ref=f3e399]':
+                  - generic [ref=f3e401]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:33.887Z" [ref=f3e402]':
+                  - generic [ref=f3e404]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Esta Online  esta-online.spec.ts Application Flow: Code changed after the last run (2026-11-28T17:34:04.495Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:53.816Z  Contact Us (Skipped)" [ref=f3e405] [cursor=pointer]':
+            - generic [ref=f3e407]:
+              - generic [ref=f3e408]: Esta Online
+              - generic [ref=f3e409]:
+                - generic [ref=f3e410]: 
+                - text: esta-online.spec.ts
+              - generic [ref=f3e411]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T17:34:04.495Z) - rerun needed" [ref=f3e412]':
+                  - generic [ref=f3e414]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:53.816Z" [ref=f3e415]':
+                  - generic [ref=f3e417]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Eta Canada  eta-canada.spec.ts Application Flow: Code changed after the last run (2026-11-27T20:55:33.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:43.326Z  Contact Us (Skipped)" [ref=f3e418] [cursor=pointer]':
+            - generic [ref=f3e420]:
+              - generic [ref=f3e421]: Eta Canada
+              - generic [ref=f3e422]:
+                - generic [ref=f3e423]: 
+                - text: eta-canada.spec.ts
+              - generic [ref=f3e424]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T20:55:33.000Z) - rerun needed" [ref=f3e425]':
+                  - generic [ref=f3e427]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:43.326Z" [ref=f3e428]':
+                  - generic [ref=f3e430]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Ethiopia E Visa  ethiopia-e-visa.spec.ts Application Flow: Code changed after the last run (2026-11-27T21:02:36.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:39.246Z  Contact Us (Skipped)" [ref=f3e431] [cursor=pointer]':
+            - generic [ref=f3e433]:
+              - generic [ref=f3e434]: Ethiopia E Visa
+              - generic [ref=f3e435]:
+                - generic [ref=f3e436]: 
+                - text: ethiopia-e-visa.spec.ts
+              - generic [ref=f3e437]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T21:02:36.000Z) - rerun needed" [ref=f3e438]':
+                  - generic [ref=f3e440]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:39.246Z" [ref=f3e441]':
+                  - generic [ref=f3e443]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Egypt  evisa-egypt.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:58.791Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e444] [cursor=pointer]':
+            - generic [ref=f3e446]:
+              - generic [ref=f3e447]: Evisa Egypt
+              - generic [ref=f3e448]:
+                - generic [ref=f3e449]: 
+                - text: evisa-egypt.spec.ts
+              - generic [ref=f3e450]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e451]':
+                  - generic [ref=f3e453]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:58.791Z" [ref=f3e454]':
+                  - generic [ref=f3e456]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e457]':
+                  - generic [ref=f3e459]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Evisa Gabon  evisa-gabon.spec.ts Application Flow: Code changed after the last run (2026-11-28T17:42:21.035Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:01.779Z  Contact Us (Skipped)" [ref=f3e460] [cursor=pointer]':
+            - generic [ref=f3e462]:
+              - generic [ref=f3e463]: Evisa Gabon
+              - generic [ref=f3e464]:
+                - generic [ref=f3e465]: 
+                - text: evisa-gabon.spec.ts
+              - generic [ref=f3e466]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T17:42:21.035Z) - rerun needed" [ref=f3e467]':
+                  - generic [ref=f3e469]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:01.779Z" [ref=f3e470]':
+                  - generic [ref=f3e472]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Iraq  evisa-iraq.spec.ts Application Flow: Code changed after the last run (2026-11-28T18:09:49.748Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:17.512Z  Contact Us (Skipped)" [ref=f3e473] [cursor=pointer]':
+            - generic [ref=f3e475]:
+              - generic [ref=f3e476]: Evisa Iraq
+              - generic [ref=f3e477]:
+                - generic [ref=f3e478]: 
+                - text: evisa-iraq.spec.ts
+              - generic [ref=f3e479]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T18:09:49.748Z) - rerun needed" [ref=f3e480]':
+                  - generic [ref=f3e482]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:17.512Z" [ref=f3e483]':
+                  - generic [ref=f3e485]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Madagascar  evisa-madagascar.spec.ts Application Flow: Code changed after the last run (2026-11-30T18:34:23.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:07:52.496Z  Contact Us (Skipped)" [ref=f3e486] [cursor=pointer]':
+            - generic [ref=f3e488]:
+              - generic [ref=f3e489]: Evisa Madagascar
+              - generic [ref=f3e490]:
+                - generic [ref=f3e491]: 
+                - text: evisa-madagascar.spec.ts
+              - generic [ref=f3e492]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T18:34:23.000Z) - rerun needed" [ref=f3e493]':
+                  - generic [ref=f3e495]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:07:52.496Z" [ref=f3e496]':
+                  - generic [ref=f3e498]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Mongolia  evisa-mongolia.spec.ts Application Flow: Code changed after the last run (2026-11-28T04:15:00.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:10.495Z  Contact Us (Skipped)" [ref=f3e499] [cursor=pointer]':
+            - generic [ref=f3e501]:
+              - generic [ref=f3e502]: Evisa Mongolia
+              - generic [ref=f3e503]:
+                - generic [ref=f3e504]: 
+                - text: evisa-mongolia.spec.ts
+              - generic [ref=f3e505]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T04:15:00.000Z) - rerun needed" [ref=f3e506]':
+                  - generic [ref=f3e508]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:10.495Z" [ref=f3e509]':
+                  - generic [ref=f3e511]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Myanmar  evisa-myanmar.spec.ts Application Flow: Code changed after the last run (2026-11-28T18:39:31.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:19.878Z  Contact Us (Skipped)" [ref=f3e512] [cursor=pointer]':
+            - generic [ref=f3e514]:
+              - generic [ref=f3e515]: Evisa Myanmar
+              - generic [ref=f3e516]:
+                - generic [ref=f3e517]: 
+                - text: evisa-myanmar.spec.ts
+              - generic [ref=f3e518]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T18:39:31.000Z) - rerun needed" [ref=f3e519]':
+                  - generic [ref=f3e521]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:19.878Z" [ref=f3e522]':
+                  - generic [ref=f3e524]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Rwanda  evisa-rwanda.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:24:00.000Z) - rerun needed  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped)" [ref=f3e525] [cursor=pointer]':
+            - generic [ref=f3e527]:
+              - generic [ref=f3e528]: Evisa Rwanda
+              - generic [ref=f3e529]:
+                - generic [ref=f3e530]: 
+                - text: evisa-rwanda.spec.ts
+              - generic [ref=f3e531]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:24:00.000Z) - rerun needed" [ref=f3e532]':
+                  - generic [ref=f3e534]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e535]':
+                  - generic [ref=f3e537]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Evisa Tanzania  evisa-tanzania.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:24:00.000Z) - rerun needed  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped)" [ref=f3e538] [cursor=pointer]':
+            - generic [ref=f3e540]:
+              - generic [ref=f3e541]: Evisa Tanzania
+              - generic [ref=f3e542]:
+                - generic [ref=f3e543]: 
+                - text: evisa-tanzania.spec.ts
+              - generic [ref=f3e544]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:24:00.000Z) - rerun needed" [ref=f3e545]':
+                  - generic [ref=f3e547]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e548]':
+                  - generic [ref=f3e550]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Fiji Evisa  fiji-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T05:35:00.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:34.088Z  Contact Us (Skipped)" [ref=f3e551] [cursor=pointer]':
+            - generic [ref=f3e553]:
+              - generic [ref=f3e554]: Fiji Evisa
+              - generic [ref=f3e555]:
+                - generic [ref=f3e556]: 
+                - text: fiji-evisa.spec.ts
+              - generic [ref=f3e557]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T05:35:00.000Z) - rerun needed" [ref=f3e558]':
+                  - generic [ref=f3e560]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:34.088Z" [ref=f3e561]':
+                  - generic [ref=f3e563]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Georgia Evisa  georgia-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T05:42:00.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:33.679Z  Contact Us (Skipped)" [ref=f3e564] [cursor=pointer]':
+            - generic [ref=f3e566]:
+              - generic [ref=f3e567]: Georgia Evisa
+              - generic [ref=f3e568]:
+                - generic [ref=f3e569]: 
+                - text: georgia-evisa.spec.ts
+              - generic [ref=f3e570]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T05:42:00.000Z) - rerun needed" [ref=f3e571]':
+                  - generic [ref=f3e573]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:33.679Z" [ref=f3e574]':
+                  - generic [ref=f3e576]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "India Evisa It  India-evisa_it.spec.ts Application Flow: Partially verified on order n/a (2026-12-01T20:55:36.144Z) - contact form verified independently; the application flow has no end-to-end verification recorded yet  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped)" [ref=f3e577] [cursor=pointer]':
+            - generic [ref=f3e579]:
+              - generic [ref=f3e580]: India Evisa It
+              - generic [ref=f3e581]:
+                - generic [ref=f3e582]: 
+                - text: India-evisa_it.spec.ts
+              - generic [ref=f3e583]:
+                - 'generic "Application Flow: Partially verified on order n/a (2026-12-01T20:55:36.144Z) - contact form verified independently; the application flow has no end-to-end verification recorded yet" [ref=f3e584]':
+                  - generic [ref=f3e586]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e587]':
+                  - generic [ref=f3e589]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Indonesia E Visa  indonesia-e-visa.spec.ts Application Flow: Code changed after the last run (2026-11-27T20:02:03.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:44.518Z  Contact Us (Skipped)" [ref=f3e590] [cursor=pointer]':
+            - generic [ref=f3e592]:
+              - generic [ref=f3e593]: Indonesia E Visa
+              - generic [ref=f3e594]:
+                - generic [ref=f3e595]: 
+                - text: indonesia-e-visa.spec.ts
+              - generic [ref=f3e596]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T20:02:03.000Z) - rerun needed" [ref=f3e597]':
+                  - generic [ref=f3e599]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:44.518Z" [ref=f3e600]':
+                  - generic [ref=f3e602]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Israel Evisa  israel-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T05:48:00.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:06.394Z  Contact Us (Skipped)" [ref=f3e603] [cursor=pointer]':
+            - generic [ref=f3e605]:
+              - generic [ref=f3e606]: Israel Evisa
+              - generic [ref=f3e607]:
+                - generic [ref=f3e608]: 
+                - text: israel-evisa.spec.ts
+              - generic [ref=f3e609]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T05:48:00.000Z) - rerun needed" [ref=f3e610]':
+                  - generic [ref=f3e612]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:06.394Z" [ref=f3e613]':
+                  - generic [ref=f3e615]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Ivory Coast  ivory-coast.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:25:20.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:53.776Z  Contact Us (Skipped)" [ref=f3e616] [cursor=pointer]':
+            - generic [ref=f3e618]:
+              - generic [ref=f3e619]: Ivory Coast
+              - generic [ref=f3e620]:
+                - generic [ref=f3e621]: 
+                - text: ivory-coast.spec.ts
+              - generic [ref=f3e622]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:25:20.000Z) - rerun needed" [ref=f3e623]':
+                  - generic [ref=f3e625]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:53.776Z" [ref=f3e626]':
+                  - generic [ref=f3e628]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Japan E Visa  japan-e-visa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:40.844Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e629] [cursor=pointer]':
+            - generic [ref=f3e631]:
+              - generic [ref=f3e632]: Japan E Visa
+              - generic [ref=f3e633]:
+                - generic [ref=f3e634]: 
+                - text: japan-e-visa.spec.ts
+              - generic [ref=f3e635]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e636]':
+                  - generic [ref=f3e638]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:40.844Z" [ref=f3e639]':
+                  - generic [ref=f3e641]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e642]':
+                  - generic [ref=f3e644]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Jordan Evisa  jordan-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:51:17.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:58.498Z  Contact Us (Skipped)" [ref=f3e645] [cursor=pointer]':
+            - generic [ref=f3e647]:
+              - generic [ref=f3e648]: Jordan Evisa
+              - generic [ref=f3e649]:
+                - generic [ref=f3e650]: 
+                - text: jordan-evisa.spec.ts
+              - generic [ref=f3e651]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:51:17.000Z) - rerun needed" [ref=f3e652]':
+                  - generic [ref=f3e654]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:58.498Z" [ref=f3e655]':
+                  - generic [ref=f3e657]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Kazakhstan Evisa  kazakhstan-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:55:41.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:19.203Z  Contact Us (Skipped)" [ref=f3e658] [cursor=pointer]':
+            - generic [ref=f3e660]:
+              - generic [ref=f3e661]: Kazakhstan Evisa
+              - generic [ref=f3e662]:
+                - generic [ref=f3e663]: 
+                - text: kazakhstan-evisa.spec.ts
+              - generic [ref=f3e664]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:55:41.000Z) - rerun needed" [ref=f3e665]':
+                  - generic [ref=f3e667]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:19.203Z" [ref=f3e668]':
+                  - generic [ref=f3e670]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Kenya Eta  kenya-eta.spec.ts Application Flow: Code changed after the last run (2026-11-28T19:58:41.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:08:53.952Z  Contact Us (Skipped)" [ref=f3e671] [cursor=pointer]':
+            - generic [ref=f3e673]:
+              - generic [ref=f3e674]: Kenya Eta
+              - generic [ref=f3e675]:
+                - generic [ref=f3e676]: 
+                - text: kenya-eta.spec.ts
+              - generic [ref=f3e677]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T19:58:41.000Z) - rerun needed" [ref=f3e678]':
+                  - generic [ref=f3e680]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:08:53.952Z" [ref=f3e681]':
+                  - generic [ref=f3e683]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Kuwait Evisa  kuwait-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:14.063Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e684] [cursor=pointer]':
+            - generic [ref=f3e686]:
+              - generic [ref=f3e687]: Kuwait Evisa
+              - generic [ref=f3e688]:
+                - generic [ref=f3e689]: 
+                - text: kuwait-evisa.spec.ts
+              - generic [ref=f3e690]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e691]':
+                  - generic [ref=f3e693]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:14.063Z" [ref=f3e694]':
+                  - generic [ref=f3e696]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e697]':
+                  - generic [ref=f3e699]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Kyrgyzstan Evisa  Kyrgyzstan-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-27T20:25:23.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:19.336Z  Contact Us (Skipped)" [ref=f3e700] [cursor=pointer]':
+            - generic [ref=f3e702]:
+              - generic [ref=f3e703]: Kyrgyzstan Evisa
+              - generic [ref=f3e704]:
+                - generic [ref=f3e705]: 
+                - text: Kyrgyzstan-evisa.spec.ts
+              - generic [ref=f3e706]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T20:25:23.000Z) - rerun needed" [ref=f3e707]':
+                  - generic [ref=f3e709]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:19.336Z" [ref=f3e710]':
+                  - generic [ref=f3e712]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Lao Evisa  lao-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:12:24.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:09.816Z  Contact Us (Skipped)" [ref=f3e713] [cursor=pointer]':
+            - generic [ref=f3e715]:
+              - generic [ref=f3e716]: Lao Evisa
+              - generic [ref=f3e717]:
+                - generic [ref=f3e718]: 
+                - text: lao-evisa.spec.ts
+              - generic [ref=f3e719]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:12:24.000Z) - rerun needed" [ref=f3e720]':
+                  - generic [ref=f3e722]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:09.816Z" [ref=f3e723]':
+                  - generic [ref=f3e725]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Malawi Evisa  malawi-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:18:33.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:31.235Z  Contact Us (Skipped)" [ref=f3e726] [cursor=pointer]':
+            - generic [ref=f3e728]:
+              - generic [ref=f3e729]: Malawi Evisa
+              - generic [ref=f3e730]:
+                - generic [ref=f3e731]: 
+                - text: malawi-evisa.spec.ts
+              - generic [ref=f3e732]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:18:33.000Z) - rerun needed" [ref=f3e733]':
+                  - generic [ref=f3e735]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:31.235Z" [ref=f3e736]':
+                  - generic [ref=f3e738]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Mexico  mexico.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:21:47.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:19.127Z  Contact Us (Skipped)" [ref=f3e739] [cursor=pointer]':
+            - generic [ref=f3e741]:
+              - generic [ref=f3e742]: Mexico
+              - generic [ref=f3e743]:
+                - generic [ref=f3e744]: 
+                - text: mexico.spec.ts
+              - generic [ref=f3e745]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:21:47.000Z) - rerun needed" [ref=f3e746]':
+                  - generic [ref=f3e748]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:19.127Z" [ref=f3e749]':
+                  - generic [ref=f3e751]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Moroccan Visa  moroccan-visa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T20:20:01.923Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e752] [cursor=pointer]':
+            - generic [ref=f3e754]:
+              - generic [ref=f3e755]: Moroccan Visa
+              - generic [ref=f3e756]:
+                - generic [ref=f3e757]: 
+                - text: moroccan-visa.spec.ts
+              - generic [ref=f3e758]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e759]':
+                  - generic [ref=f3e761]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T20:20:01.923Z" [ref=f3e762]':
+                  - generic [ref=f3e764]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e765]':
+                  - generic [ref=f3e767]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Mozambique Evisa  mozambique-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:46.443Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e768] [cursor=pointer]':
+            - generic [ref=f3e770]:
+              - generic [ref=f3e771]: Mozambique Evisa
+              - generic [ref=f3e772]:
+                - generic [ref=f3e773]: 
+                - text: mozambique-evisa.spec.ts
+              - generic [ref=f3e774]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e775]':
+                  - generic [ref=f3e777]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:46.443Z" [ref=f3e778]':
+                  - generic [ref=f3e780]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e781]':
+                  - generic [ref=f3e783]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Namibia Evisa  namibia-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:35:50.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:53.327Z  Contact Us (Skipped)" [ref=f3e784] [cursor=pointer]':
+            - generic [ref=f3e786]:
+              - generic [ref=f3e787]: Namibia Evisa
+              - generic [ref=f3e788]:
+                - generic [ref=f3e789]: 
+                - text: namibia-evisa.spec.ts
+              - generic [ref=f3e790]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:35:50.000Z) - rerun needed" [ref=f3e791]':
+                  - generic [ref=f3e793]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:53.327Z" [ref=f3e794]':
+                  - generic [ref=f3e796]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Nz Eta  nz-eta.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:38:36.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:31.271Z  Contact Us (Skipped)" [ref=f3e797] [cursor=pointer]':
+            - generic [ref=f3e799]:
+              - generic [ref=f3e800]: Nz Eta
+              - generic [ref=f3e801]:
+                - generic [ref=f3e802]: 
+                - text: nz-eta.spec.ts
+              - generic [ref=f3e803]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:38:36.000Z) - rerun needed" [ref=f3e804]':
+                  - generic [ref=f3e806]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:31.271Z" [ref=f3e807]':
+                  - generic [ref=f3e809]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Oman Evisa  oman-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:42:29.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:04.597Z  Contact Us (Skipped)" [ref=f3e810] [cursor=pointer]':
+            - generic [ref=f3e812]:
+              - generic [ref=f3e813]: Oman Evisa
+              - generic [ref=f3e814]:
+                - generic [ref=f3e815]: 
+                - text: oman-evisa.spec.ts
+              - generic [ref=f3e816]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:42:29.000Z) - rerun needed" [ref=f3e817]':
+                  - generic [ref=f3e819]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:04.597Z" [ref=f3e820]':
+                  - generic [ref=f3e822]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Philippines Evisa  philippines-evisa.spec.ts Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)  No Application Flow block — skipped when a run starts" [ref=f3e823] [cursor=pointer]':
+            - generic [ref=f3e825]:
+              - generic [ref=f3e826]: Philippines Evisa
+              - generic [ref=f3e827]:
+                - generic [ref=f3e828]: 
+                - text: philippines-evisa.spec.ts
+              - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e830]':
+                - generic [ref=f3e832]: 
+                - text: Watch Page (Skipped)
+              - generic [ref=f3e833]:
+                - generic [ref=f3e834]: 
+                - text: No Application Flow block — skipped when a run starts
+          - 'checkbox "Russian E Visa  russian-e-visa.spec.ts Application Flow: Code changed after the last run (2026-11-28T20:48:19.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:42.410Z  Contact Us (Skipped)" [ref=f3e835] [cursor=pointer]':
+            - generic [ref=f3e837]:
+              - generic [ref=f3e838]: Russian E Visa
+              - generic [ref=f3e839]:
+                - generic [ref=f3e840]: 
+                - text: russian-e-visa.spec.ts
+              - generic [ref=f3e841]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T20:48:19.000Z) - rerun needed" [ref=f3e842]':
+                  - generic [ref=f3e844]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:42.410Z" [ref=f3e845]':
+                  - generic [ref=f3e847]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Sa Evisa  sa-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T16:34:16.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:09:46.745Z  Contact Us (Skipped)" [ref=f3e848] [cursor=pointer]':
+            - generic [ref=f3e850]:
+              - generic [ref=f3e851]: Sa Evisa
+              - generic [ref=f3e852]:
+                - generic [ref=f3e853]: 
+                - text: sa-evisa.spec.ts
+              - generic [ref=f3e854]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T16:34:16.000Z) - rerun needed" [ref=f3e855]':
+                  - generic [ref=f3e857]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:09:46.745Z" [ref=f3e858]':
+                  - generic [ref=f3e860]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Saudi Arabia Evisa  saudi-arabia-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e861] [cursor=pointer]':
+            - generic [ref=f3e863]:
+              - generic [ref=f3e864]: Saudi Arabia Evisa
+              - generic [ref=f3e865]:
+                - generic [ref=f3e866]: 
+                - text: saudi-arabia-evisa.spec.ts
+              - generic [ref=f3e867]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e868]':
+                  - generic [ref=f3e870]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e871]':
+                  - generic [ref=f3e873]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e874]':
+                  - generic [ref=f3e876]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Seychelles Evisa  seychelles-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e877] [cursor=pointer]':
+            - generic [ref=f3e879]:
+              - generic [ref=f3e880]: Seychelles Evisa
+              - generic [ref=f3e881]:
+                - generic [ref=f3e882]: 
+                - text: seychelles-evisa.spec.ts
+              - generic [ref=f3e883]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e884]':
+                  - generic [ref=f3e886]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e887]':
+                  - generic [ref=f3e889]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-28T21:30:25.000Z) - rerun needed" [ref=f3e890]':
+                  - generic [ref=f3e892]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Sri Lanka Evisa  sri-lanka-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T18:14:30.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T20:19:58.175Z  Contact Us (Skipped)" [ref=f3e893] [cursor=pointer]':
+            - generic [ref=f3e895]:
+              - generic [ref=f3e896]: Sri Lanka Evisa
+              - generic [ref=f3e897]:
+                - generic [ref=f3e898]: 
+                - text: sri-lanka-evisa.spec.ts
+              - generic [ref=f3e899]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T18:14:30.000Z) - rerun needed" [ref=f3e900]':
+                  - generic [ref=f3e902]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T20:19:58.175Z" [ref=f3e903]':
+                  - generic [ref=f3e905]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Taiwan Evisa  taiwan-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T16:58:48.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T20:53:18.487Z  Contact Us (Skipped)" [ref=f3e906] [cursor=pointer]':
+            - generic [ref=f3e908]:
+              - generic [ref=f3e909]: Taiwan Evisa
+              - generic [ref=f3e910]:
+                - generic [ref=f3e911]: 
+                - text: taiwan-evisa.spec.ts
+              - generic [ref=f3e912]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T16:58:48.000Z) - rerun needed" [ref=f3e913]':
+                  - generic [ref=f3e915]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T20:53:18.487Z" [ref=f3e916]':
+                  - generic [ref=f3e918]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Thai Evisa  thai-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T17:13:33.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:07.654Z  Contact Us (Skipped)" [ref=f3e919] [cursor=pointer]':
+            - generic [ref=f3e921]:
+              - generic [ref=f3e922]: Thai Evisa
+              - generic [ref=f3e923]:
+                - generic [ref=f3e924]: 
+                - text: thai-evisa.spec.ts
+              - generic [ref=f3e925]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T17:13:33.000Z) - rerun needed" [ref=f3e926]':
+                  - generic [ref=f3e928]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:07.654Z" [ref=f3e929]':
+                  - generic [ref=f3e931]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Togo Evisa  togo-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T17:21:17.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:26.966Z  Contact Us (Skipped)" [ref=f3e932] [cursor=pointer]':
+            - generic [ref=f3e934]:
+              - generic [ref=f3e935]: Togo Evisa
+              - generic [ref=f3e936]:
+                - generic [ref=f3e937]: 
+                - text: togo-evisa.spec.ts
+              - generic [ref=f3e938]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T17:21:17.000Z) - rerun needed" [ref=f3e939]':
+                  - generic [ref=f3e941]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:26.966Z" [ref=f3e942]':
+                  - generic [ref=f3e944]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Turkey Evisa  turkey-evisa.spec.ts Application Flow: Passed on 2026-12-01T11:17:12.968Z  Application Flow Contact Us: Passed on 2026-12-01T11:17:12.968Z  Contact Us (Skipped)" [ref=f3e945] [cursor=pointer]':
+            - generic [ref=f3e947]:
+              - generic [ref=f3e948]: Turkey Evisa
+              - generic [ref=f3e949]:
+                - generic [ref=f3e950]: 
+                - text: turkey-evisa.spec.ts
+              - generic [ref=f3e951]:
+                - 'generic "Application Flow: Passed on 2026-12-01T11:17:12.968Z" [ref=f3e952]':
+                  - generic [ref=f3e954]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T11:17:12.968Z" [ref=f3e955]':
+                  - generic [ref=f3e957]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Uae Evisa  uae-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T17:38:42.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:37.923Z  Contact Us (Skipped)" [ref=f3e958] [cursor=pointer]':
+            - generic [ref=f3e960]:
+              - generic [ref=f3e961]: Uae Evisa
+              - generic [ref=f3e962]:
+                - generic [ref=f3e963]: 
+                - text: uae-evisa.spec.ts
+              - generic [ref=f3e964]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T17:38:42.000Z) - rerun needed" [ref=f3e965]':
+                  - generic [ref=f3e967]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:37.923Z" [ref=f3e968]':
+                  - generic [ref=f3e970]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Uganda Evisa  uganda-evisa.spec.ts Application Flow: Code changed after the last run (2026-11-30T17:41:17.000Z) - rerun needed  Application Flow Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber  Contact Us (Skipped)" [ref=f3e971] [cursor=pointer]':
+            - generic [ref=f3e973]:
+              - generic [ref=f3e974]: Uganda Evisa
+              - generic [ref=f3e975]:
+                - generic [ref=f3e976]: 
+                - text: uganda-evisa.spec.ts
+              - generic [ref=f3e977]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T17:41:17.000Z) - rerun needed" [ref=f3e978]':
+                  - generic [ref=f3e980]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Contact form verified on 2026-12-01T20:55:36.144Z - the application flow itself is still amber" [ref=f3e981]':
+                  - generic [ref=f3e983]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "United Kingdom Visa  united-kingdom-visa.spec.ts Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:11:22.944Z  Contact Us (Skipped)" [ref=f3e984] [cursor=pointer]':
+            - generic [ref=f3e986]:
+              - generic [ref=f3e987]: United Kingdom Visa
+              - generic [ref=f3e988]:
+                - generic [ref=f3e989]: 
+                - text: united-kingdom-visa.spec.ts
+              - generic [ref=f3e990]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed" [ref=f3e991]':
+                  - generic [ref=f3e993]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:11:22.944Z" [ref=f3e994]':
+                  - generic [ref=f3e996]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Visa Armenia  visa-armenia.spec.ts Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:33.504Z  Contact Us (Skipped) Watch Page: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed  Watch Page (Skipped)" [ref=f3e997] [cursor=pointer]':
+            - generic [ref=f3e999]:
+              - generic [ref=f3e1000]: Visa Armenia
+              - generic [ref=f3e1001]:
+                - generic [ref=f3e1002]: 
+                - text: visa-armenia.spec.ts
+              - generic [ref=f3e1003]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed" [ref=f3e1004]':
+                  - generic [ref=f3e1006]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:33.504Z" [ref=f3e1007]':
+                  - generic [ref=f3e1009]: 
+                  - text: Contact Us (Skipped)
+                - 'generic "Watch Page: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed" [ref=f3e1010]':
+                  - generic [ref=f3e1012]: 
+                  - text: Watch Page (Skipped)
+          - 'checkbox "Visa Qatar  visa-qatar.spec.ts Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:11:47.938Z  Contact Us (Skipped)" [ref=f3e1013] [cursor=pointer]':
+            - generic [ref=f3e1015]:
+              - generic [ref=f3e1016]: Visa Qatar
+              - generic [ref=f3e1017]:
+                - generic [ref=f3e1018]: 
+                - text: visa-qatar.spec.ts
+              - generic [ref=f3e1019]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-30T18:08:46.000Z) - rerun needed" [ref=f3e1020]':
+                  - generic [ref=f3e1022]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:11:47.938Z" [ref=f3e1023]':
+                  - generic [ref=f3e1025]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Zambia Visa  zambia-visa.spec.ts Application Flow: Code changed after the last run (2026-11-26T23:26:43.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:59.912Z  Contact Us (Skipped)" [ref=f3e1026] [cursor=pointer]':
+            - generic [ref=f3e1028]:
+              - generic [ref=f3e1029]: Zambia Visa
+              - generic [ref=f3e1030]:
+                - generic [ref=f3e1031]: 
+                - text: zambia-visa.spec.ts
+              - generic [ref=f3e1032]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-26T23:26:43.000Z) - rerun needed" [ref=f3e1033]':
+                  - generic [ref=f3e1035]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:59.912Z" [ref=f3e1036]':
+                  - generic [ref=f3e1038]: 
+                  - text: Contact Us (Skipped)
+          - 'checkbox "Zimbabwe Visa  zimbabwe-visa.spec.ts Application Flow: Code changed after the last run (2026-11-27T19:33:09.000Z) - rerun needed  Application Flow Contact Us: Passed on 2026-12-01T00:10:45.702Z  Contact Us (Skipped)" [ref=f3e1039] [cursor=pointer]':
+            - generic [ref=f3e1041]:
+              - generic [ref=f3e1042]: Zimbabwe Visa
+              - generic [ref=f3e1043]:
+                - generic [ref=f3e1044]: 
+                - text: zimbabwe-visa.spec.ts
+              - generic [ref=f3e1045]:
+                - 'generic "Application Flow: Code changed after the last run (2026-11-27T19:33:09.000Z) - rerun needed" [ref=f3e1046]':
+                  - generic [ref=f3e1048]: 
+                  - text: Application Flow
+                - 'generic "Contact Us: Passed on 2026-12-01T00:10:45.702Z" [ref=f3e1049]':
+                  - generic [ref=f3e1051]: 
+                  - text: Contact Us (Skipped)
+    - generic [ref=f3e1052]:
+      - generic [ref=f3e1053]:
+        - generic [ref=f3e1054]:
+          - generic [ref=f3e1055]:
+            - generic [ref=f3e1056]: 
+            - text: Selected Tests
+          - generic [ref=f3e1057]: 0 Tests
+        - generic [ref=f3e1058]:
+          - generic [ref=f3e1059]:
+            - generic [ref=f3e1060]: 
+            - text: Selected Engines
+          - generic [ref=f3e1061]: 1 (Chromium)
+        - generic [ref=f3e1062]:
+          - generic [ref=f3e1063]:
+            - generic [ref=f3e1064]: 
+            - text: Selected Platforms
+          - generic [ref=f3e1065]: 1 (Desktop)
+      - generic [ref=f3e1067]:
+        - generic [ref=f3e1068]: Execution Target
+        - generic [ref=f3e1069]: 0 Tests × 1 Engine × 1 Platform = 0 Executions (2 sections skipped)
+      - generic [ref=f3e1070]:
+        - button " Rerun Failed ( 0 )" [disabled]:
+          - generic: 
+          - text: Rerun Failed (
+          - generic: "0"
+          - text: )
+        - button " Run Selected" [disabled]:
+          - generic: 
+          - text: Run Selected
+        - button " Run All" [ref=f3e1071] [cursor=pointer]:
+          - generic [ref=f3e1072]: 
+          - text: Run All
+    - generic [ref=f3e1073]:
+      - generic [ref=f3e1074]:
+        - generic [ref=f3e1075]:
+          - 'heading "Execution Session #9" [level=2] [ref=f3e1076]'
+          - generic [ref=f3e1077]: "Target: 1 Executions | Batch Size: 8 Simultaneous"
+        - generic [ref=f3e1078]:
+          - generic [ref=f3e1079]:
+            - generic "Passed" [ref=f3e1080]:
+              - generic [ref=f3e1081]: 
+              - generic [ref=f3e1082]: "1"
+            - generic "Failed" [ref=f3e1083]:
+              - generic [ref=f3e1084]: 
+              - generic [ref=f3e1085]: "0"
+            - generic "Pending" [ref=f3e1086]:
+              - generic [ref=f3e1087]: 
+              - generic [ref=f3e1088]: "0"
+            - generic "Completed / Total" [ref=f3e1089]:
+              - generic [ref=f3e1090]: 
+              - generic [ref=f3e1091]: "1"
+              - text: /
+              - generic [ref=f3e1092]: "1"
+          - text: 
+          - button " Stop Execution" [disabled]:
+            - generic: 
+            - text: Stop Execution
+      - generic [ref=f3e1093]:
+        - generic [ref=f3e1094]: 100%
+        - table [ref=f3e1099]:
+          - rowgroup [ref=f3e1100]:
+            - row [ref=f3e1101]:
+              - columnheader "Test Script" [ref=f3e1102]
+              - columnheader "Environment" [ref=f3e1103]
+              - columnheader "Status" [ref=f3e1104]
+              - columnheader "Attempts" [ref=f3e1105]
+              - columnheader "Captured URL(s)" [ref=f3e1106]
+              - columnheader "Screenshot" [ref=f3e1107]
+              - columnheader "Duration" [ref=f3e1108]
+              - columnheader "Error Details" [ref=f3e1109]
+              - columnheader "Actions" [ref=f3e1110]
+          - rowgroup [ref=f3e1111]:
+            - row [ref=f3e1112]:
+              - 'cell "Cameroon Evisa cameroon-evisa.spec.ts  3 Tests:  3 passed" [ref=f3e1113]':
+                - generic [ref=f3e1114]:
+                  - strong [ref=f3e1115]: Cameroon Evisa
+                  - generic [ref=f3e1116]: cameroon-evisa.spec.ts
+                  - 'button " 3 Tests:  3 passed" [ref=f3e1118] [cursor=pointer]':
+                    - generic [ref=f3e1119]:
+                      - generic [ref=f3e1120]: 
+                      - text: "3 Tests:"
+                    - generic [ref=f3e1121]:
+                      - generic [ref=f3e1122]: 
+                      - text: 3 passed
+                  - group [ref=f3e1123]:
+                    - 'generic "✖ URL Checks: 2/6 failed" [ref=f3e1124] [cursor=pointer]'
+                    - generic [ref=f3e1125]:
+                      - generic [ref=f3e1126]:
+                        - text: ✔
+                        - strong [ref=f3e1127]: preview
+                        - text: https://visit-cameroon.info/application-status/ → landed on preview page
+                        - link "page" [ref=f3e1128] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/application/?a=edit&o=Q00xODk5MzI3Q1JK
+                        - link "shot" [ref=f3e1129] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/preview-application-status-result.png
+                      - generic [ref=f3e1130]:
+                        - text: ✔
+                        - strong [ref=f3e1131]: preview
+                        - text: https://visit-cameroon.info/complete-ongoing/ → landed on preview page
+                        - link "page" [ref=f3e1132] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/application/?a=edit&o=Q00xODk5MzI3Q1JK
+                        - link "shot" [ref=f3e1133] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/preview-complete-ongoing-result.png
+                      - generic [ref=f3e1134]:
+                        - text: ✖
+                        - strong [ref=f3e1135]: document-upload
+                        - text: https://visit-cameroon.info/visa-status/ → landed on unknown page
+                        - link "page" [ref=f3e1136] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/visa-status/
+                        - text: HTTP 404 for https://visit-cameroon.info/visa-status/
+                        - link "shot" [ref=f3e1137] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/document-upload-visa-status-result.png
+                      - generic [ref=f3e1138]:
+                        - text: ✖
+                        - strong [ref=f3e1139]: document-upload
+                        - text: https://visit-cameroon.info/complete-partially/ → landed on unknown page
+                        - link "page" [ref=f3e1140] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/complete-partially/
+                        - text: HTTP 404 for https://visit-cameroon.info/complete-partially/
+                        - link "shot" [ref=f3e1141] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/document-upload-complete-partially-result.png
+                      - generic [ref=f3e1142]:
+                        - text: ✔
+                        - strong [ref=f3e1143]: payment
+                        - text: https://visit-cameroon.info/application-status/ → landed on payment page
+                        - link "page" [ref=f3e1144] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/visa-payment/Q00xODk5MzI3Q1JK/
+                        - link "shot" [ref=f3e1145] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/payment-application-status-result.png
+                      - generic [ref=f3e1146]:
+                        - text: ✔
+                        - strong [ref=f3e1147]: payment
+                        - text: https://visit-cameroon.info/complete-ongoing/ → landed on payment page
+                        - link "page" [ref=f3e1148] [cursor=pointer]:
+                          - /url: https://visit-cameroon.info/visa-payment/Q00xODk5MzI3Q1JK/?n=42
+                        - link "shot" [ref=f3e1149] [cursor=pointer]:
+                          - /url: screenshots/2026-12-02_03-49-04/cameroon-evisa/payment-complete-ongoing-result.png
+              - cell " Desktop  Chromium" [ref=f3e1150]:
+                - generic [ref=f3e1151]:
+                  - generic [ref=f3e1152]:
+                    - generic [ref=f3e1153]: 
+                    - text: Desktop
+                  - generic [ref=f3e1154]:
+                    - generic [ref=f3e1155]: 
+                    - text: Chromium
+              - cell " PASS" [ref=f3e1156]:
+                - generic [ref=f3e1157]:
+                  - generic [ref=f3e1158]: 
+                  - text: PASS
+              - 'cell "Attempt #1" [ref=f3e1159]'
+              - cell [ref=f3e1160]:
+                - button " 7 URLs" [ref=f3e1162] [cursor=pointer]:
+                  - generic [ref=f3e1163]: 
+                  - text: 7 URLs
+              - cell [ref=f3e1164]:
+                - link " Payment Page" [ref=f3e1165] [cursor=pointer]:
+                  - /url: /screenshots/2026-12-02_03-49-04/cameroon-evisa/payment-application-status-form.png
+                  - generic [ref=f3e1166]: 
+                  - text: Payment Page
+              - cell "151.6s" [ref=f3e1167]
+              - cell "—" [ref=f3e1168]
+              - cell "—" [ref=f3e1169]
+    - generic [ref=f3e1170]:
+      - heading " Test Automation Reports" [level=2] [ref=f3e1172]:
+        - generic [ref=f3e1173]: 
+        - text: Test Automation Reports
+      - generic [ref=f3e1175]:
+        - generic [ref=f3e1176]:
+          - generic [ref=f3e1177]:
+            - generic [ref=f3e1178]: Sessions
+            - generic [ref=f3e1179]: "4"
+          - generic [ref=f3e1180]:
+            - generic [ref=f3e1181]: Executions
+            - generic [ref=f3e1182]: "13"
+          - generic [ref=f3e1183]:
+            - generic [ref=f3e1184]: Passed
+            - generic [ref=f3e1185]: "14"
+          - generic [ref=f3e1186]:
+            - generic [ref=f3e1187]: Failed
+            - generic [ref=f3e1188]: "2"
+          - generic [ref=f3e1189]:
+            - generic [ref=f3e1190]: Screenshots
+            - generic [ref=f3e1191]: "57"
+          - generic [ref=f3e1192]:
+            - generic [ref=f3e1193]: Captured URLs
+            - generic [ref=f3e1194]: "25"
+        - generic [ref=f3e1195]:
+          - button " Open Latest Session Report" [ref=f3e1196] [cursor=pointer]:
+            - generic [ref=f3e1197]: 
+            - text: Open Latest Session Report
+          - button " Open Excel Report (.xlsx)" [ref=f3e1198] [cursor=pointer]:
+            - generic [ref=f3e1199]: 
+            - text: Open Excel Report (.xlsx)
+          - button " View Backups" [ref=f3e1200] [cursor=pointer]:
+            - generic [ref=f3e1201]: 
+            - text: View Backups
+          - button " Clear Reports / Reset Test Data" [ref=f3e1202] [cursor=pointer]:
+            - generic [ref=f3e1203]: 
+            - text: Clear Reports / Reset Test Data
+        - generic [ref=f3e1204]:
+          - generic [ref=f3e1205]:
+            - generic [ref=f3e1206]: 
+            - text: Date Reports
+          - generic [ref=f3e1207]:
+            - generic [ref=f3e1208]:
+              - generic [ref=f3e1209]: 
+              - text: "Search:"
+            - textbox " Search:" [ref=f3e1210] [cursor=pointer]: 2026-12-02
+            - button "" [ref=f3e1211] [cursor=pointer]
+          - text: 
+          - generic [ref=f3e1214]:
+            - button " Today (Dec 2)" [ref=f3e1215] [cursor=pointer]:
+              - generic [ref=f3e1216]: 
+              - text: Today (Dec 2)
+            - button " Yesterday (Dec 1)" [ref=f3e1217] [cursor=pointer]:
+              - generic [ref=f3e1218]: 
+              - text: Yesterday (Dec 1)
+          - text: 
+        - generic [ref=f3e1219]:
+          - heading " Execution sessions 4 sessions on 2026-12-02" [level=3] [ref=f3e1220]:
+            - generic [ref=f3e1221]: 
+            - text: Execution sessions 4 sessions on 2026-12-02
+          - generic [ref=f3e1222]: archive updated 12/2/2026, 3:51:39 AM
+        - generic [ref=f3e1223]:
+          - generic [ref=f3e1224]:
+            - generic [ref=f3e1225]:
+              - generic [ref=f3e1226]:
+                - generic [ref=f3e1227]: 
+                - text: "Execution Session #9"
+              - generic [ref=f3e1228]:
+                - generic [ref=f3e1229]:
+                  - generic [ref=f3e1230]: 
+                  - text: 12/2/2026, 3:49:04 AM
+                - generic [ref=f3e1231]:
+                  - generic [ref=f3e1232]: 
+                  - text: "Total Executions: 1"
+                - generic [ref=f3e1233]: "Status: COMPLETED"
+                - link "Full report ↗" [ref=f3e1234] [cursor=pointer]:
+                  - /url: /reports/session/5a0a989d-b35b-4f94-a980-7dcc2788f014
+            - table [ref=f3e1236]:
+              - rowgroup [ref=f3e1237]:
+                - row [ref=f3e1238]:
+                  - columnheader "Test Script" [ref=f3e1239]
+                  - columnheader "Environment" [ref=f3e1240]
+                  - columnheader "Status" [ref=f3e1241]
+                  - columnheader "Attempts" [ref=f3e1242]
+                  - columnheader "Payment Page URL" [ref=f3e1243]
+                  - columnheader "Screenshot" [ref=f3e1244]
+                  - columnheader "Duration" [ref=f3e1245]
+                  - columnheader "Error details" [ref=f3e1246]
+                  - columnheader "Report" [ref=f3e1247]
+              - rowgroup [ref=f3e1248]:
+                - row [ref=f3e1249]:
+                  - cell "Cameroon Evisa cameroon-evisa.spec.ts  3 Tests · ✓ 3 passed" [ref=f3e1250]:
+                    - strong [ref=f3e1251]: Cameroon Evisa
+                    - generic [ref=f3e1252]: cameroon-evisa.spec.ts
+                    - generic [ref=f3e1254]:
+                      - generic [ref=f3e1255]: 
+                      - text: 3 Tests ·
+                      - generic [ref=f3e1256]: ✓ 3 passed
+                  - cell " Desktop  Chromium" [ref=f3e1257]:
+                    - generic [ref=f3e1258]:
+                      - generic [ref=f3e1259]: 
+                      - text: Desktop
+                    - generic [ref=f3e1260]:
+                      - generic [ref=f3e1261]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1262]
+                  - 'cell "Attempt #1" [ref=f3e1264]'
+                  - cell [ref=f3e1266]:
+                    - link " visit-cameroon.info/visa-payment/Q00xODk5MzI3Q1JK/" [ref=f3e1267] [cursor=pointer]:
+                      - /url: https://visit-cameroon.info/visa-payment/Q00xODk5MzI3Q1JK/
+                      - generic [ref=f3e1268]: 
+                      - text: visit-cameroon.info/visa-payment/Q00xODk5MzI3Q1JK/
+                  - cell [ref=f3e1269]:
+                    - link " Payment Page" [ref=f3e1270] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_03-49-04/cameroon-evisa/payment-application-status-form.png
+                      - generic [ref=f3e1271]: 
+                      - text: Payment Page
+                  - cell "2m 32s" [ref=f3e1272]
+                  - cell "—" [ref=f3e1273]
+                  - cell [ref=f3e1274]:
+                    - link " Open report" [ref=f3e1275] [cursor=pointer]:
+                      - /url: /reports/session/5a0a989d-b35b-4f94-a980-7dcc2788f014#exec-54c90b5f-3858-43c0-a083-f68a8fca5b0c
+                      - generic [ref=f3e1276]: 
+                      - text: Open report
+          - generic [ref=f3e1277]:
+            - generic [ref=f3e1278]:
+              - generic [ref=f3e1279]:
+                - generic [ref=f3e1280]: 
+                - text: "Execution Session #8"
+              - generic [ref=f3e1281]:
+                - generic [ref=f3e1282]:
+                  - generic [ref=f3e1283]: 
+                  - text: 12/2/2026, 3:27:25 AM
+                - generic [ref=f3e1284]:
+                  - generic [ref=f3e1285]: 
+                  - text: "Total Executions: 1"
+                - generic [ref=f3e1286]: "Status: COMPLETED"
+                - link "Full report ↗" [ref=f3e1287] [cursor=pointer]:
+                  - /url: /reports/session/350f4eab-cb6f-409f-b37b-5ecebb9df8aa
+            - table [ref=f3e1289]:
+              - rowgroup [ref=f3e1290]:
+                - row [ref=f3e1291]:
+                  - columnheader "Test Script" [ref=f3e1292]
+                  - columnheader "Environment" [ref=f3e1293]
+                  - columnheader "Status" [ref=f3e1294]
+                  - columnheader "Attempts" [ref=f3e1295]
+                  - columnheader "Payment Page URL" [ref=f3e1296]
+                  - columnheader "Screenshot" [ref=f3e1297]
+                  - columnheader "Duration" [ref=f3e1298]
+                  - columnheader "Error details" [ref=f3e1299]
+                  - columnheader "Report" [ref=f3e1300]
+              - rowgroup [ref=f3e1301]:
+                - row [ref=f3e1302]:
+                  - cell "Cambodia Evisa cambodia-evisa.spec.ts  2 Tests · ✗ 2 failed" [ref=f3e1303]:
+                    - strong [ref=f3e1304]: Cambodia Evisa
+                    - generic [ref=f3e1305]: cambodia-evisa.spec.ts
+                    - generic [ref=f3e1307]:
+                      - generic [ref=f3e1308]: 
+                      - text: 2 Tests ·
+                      - generic [ref=f3e1309]: ✗ 2 failed
+                  - cell " Desktop  Chromium" [ref=f3e1310]:
+                    - generic [ref=f3e1311]:
+                      - generic [ref=f3e1312]: 
+                      - text: Desktop
+                    - generic [ref=f3e1313]:
+                      - generic [ref=f3e1314]: 
+                      - text: Chromium
+                  - cell "✗ FAIL" [ref=f3e1315]
+                  - 'cell "Attempt #1" [ref=f3e1317]'
+                  - cell [ref=f3e1319]:
+                    - link " cambodia-evisa.info/visa-payment/QzA1MDU3ODgwSExJ/" [ref=f3e1320] [cursor=pointer]:
+                      - /url: https://cambodia-evisa.info/visa-payment/QzA1MDU3ODgwSExJ/
+                      - generic [ref=f3e1321]: 
+                      - text: cambodia-evisa.info/visa-payment/QzA1MDU3ODgwSExJ/
+                  - cell [ref=f3e1322]:
+                    - link " Payment Page" [ref=f3e1323] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_03-27-25/cambodia-evisa/09-payment-page.png
+                      - generic [ref=f3e1324]: 
+                      - text: Payment Page
+                  - cell "3m 30s" [ref=f3e1325]
+                  - cell "View error" [ref=f3e1326]
+                  - cell [ref=f3e1327]:
+                    - link " Open report" [ref=f3e1328] [cursor=pointer]:
+                      - /url: /reports/session/350f4eab-cb6f-409f-b37b-5ecebb9df8aa#exec-ba28bc64-9bfb-4775-a68e-33b6430fc309
+                      - generic [ref=f3e1329]: 
+                      - text: Open report
+          - generic [ref=f3e1330]:
+            - generic [ref=f3e1331]:
+              - generic [ref=f3e1332]:
+                - generic [ref=f3e1333]: 
+                - text: "Execution Session #7"
+              - generic [ref=f3e1334]:
+                - generic [ref=f3e1335]:
+                  - generic [ref=f3e1336]: 
+                  - text: 12/2/2026, 2:22:56 AM
+                - generic [ref=f3e1337]:
+                  - generic [ref=f3e1338]: 
+                  - text: "Total Executions: 7"
+                - generic [ref=f3e1339]: "Status: COMPLETED"
+                - link "Full report ↗" [ref=f3e1340] [cursor=pointer]:
+                  - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8
+            - table [ref=f3e1342]:
+              - rowgroup [ref=f3e1343]:
+                - row [ref=f3e1344]:
+                  - columnheader "Test Script" [ref=f3e1345]
+                  - columnheader "Environment" [ref=f3e1346]
+                  - columnheader "Status" [ref=f3e1347]
+                  - columnheader "Attempts" [ref=f3e1348]
+                  - columnheader "Payment Page URL" [ref=f3e1349]
+                  - columnheader "Screenshot" [ref=f3e1350]
+                  - columnheader "Duration" [ref=f3e1351]
+                  - columnheader "Error details" [ref=f3e1352]
+                  - columnheader "Report" [ref=f3e1353]
+              - rowgroup [ref=f3e1354]:
+                - row [ref=f3e1355]:
+                  - cell "Evisa Rwanda evisa-rwanda.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1356]:
+                    - strong [ref=f3e1357]: Evisa Rwanda
+                    - generic [ref=f3e1358]: evisa-rwanda.spec.ts
+                    - generic [ref=f3e1360]:
+                      - generic [ref=f3e1361]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1362]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1363]:
+                    - generic [ref=f3e1364]:
+                      - generic [ref=f3e1365]: 
+                      - text: Desktop
+                    - generic [ref=f3e1366]:
+                      - generic [ref=f3e1367]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1368]
+                  - 'cell "Attempt #1" [ref=f3e1370]'
+                  - cell "—" [ref=f3e1372]
+                  - cell [ref=f3e1373]:
+                    - link " Contact Us" [ref=f3e1374] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/evisa-rwanda/contact-us-evisa-rwanda-success.png
+                      - generic [ref=f3e1375]: 
+                      - text: Contact Us
+                  - cell "8s" [ref=f3e1376]
+                  - cell "—" [ref=f3e1377]
+                  - cell [ref=f3e1378]:
+                    - link " Open report" [ref=f3e1379] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-14aa7228-288f-4332-9516-4d8c272a1f40
+                      - generic [ref=f3e1380]: 
+                      - text: Open report
+                - row [ref=f3e1381]:
+                  - cell "Evisa Tanzania evisa-tanzania.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1382]:
+                    - strong [ref=f3e1383]: Evisa Tanzania
+                    - generic [ref=f3e1384]: evisa-tanzania.spec.ts
+                    - generic [ref=f3e1386]:
+                      - generic [ref=f3e1387]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1388]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1389]:
+                    - generic [ref=f3e1390]:
+                      - generic [ref=f3e1391]: 
+                      - text: Desktop
+                    - generic [ref=f3e1392]:
+                      - generic [ref=f3e1393]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1394]
+                  - 'cell "Attempt #1" [ref=f3e1396]'
+                  - cell "—" [ref=f3e1398]
+                  - cell [ref=f3e1399]:
+                    - link " Contact Us" [ref=f3e1400] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/evisa-tanzania/contact-us-evisa-tanzania-success.png
+                      - generic [ref=f3e1401]: 
+                      - text: Contact Us
+                  - cell "24s" [ref=f3e1402]
+                  - cell "—" [ref=f3e1403]
+                  - cell [ref=f3e1404]:
+                    - link " Open report" [ref=f3e1405] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-3340e769-4bb7-4643-89cb-bc9e7db54ce0
+                      - generic [ref=f3e1406]: 
+                      - text: Open report
+                - row [ref=f3e1407]:
+                  - cell "India Evisa It India-evisa_it.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1408]:
+                    - strong [ref=f3e1409]: India Evisa It
+                    - generic [ref=f3e1410]: India-evisa_it.spec.ts
+                    - generic [ref=f3e1412]:
+                      - generic [ref=f3e1413]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1414]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1415]:
+                    - generic [ref=f3e1416]:
+                      - generic [ref=f3e1417]: 
+                      - text: Desktop
+                    - generic [ref=f3e1418]:
+                      - generic [ref=f3e1419]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1420]
+                  - 'cell "Attempt #1" [ref=f3e1422]'
+                  - cell "—" [ref=f3e1424]
+                  - cell [ref=f3e1425]:
+                    - link " Contact Us" [ref=f3e1426] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/India-evisa_it/contact-us-india-evisa-success.png
+                      - generic [ref=f3e1427]: 
+                      - text: Contact Us
+                  - cell "7s" [ref=f3e1428]
+                  - cell "—" [ref=f3e1429]
+                  - cell [ref=f3e1430]:
+                    - link " Open report" [ref=f3e1431] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-faa9dec5-2a57-4efb-9fa7-75fcf874be30
+                      - generic [ref=f3e1432]: 
+                      - text: Open report
+                - row [ref=f3e1433]:
+                  - cell "Saudi Arabia Evisa saudi-arabia-evisa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1434]:
+                    - strong [ref=f3e1435]: Saudi Arabia Evisa
+                    - generic [ref=f3e1436]: saudi-arabia-evisa.spec.ts
+                    - generic [ref=f3e1438]:
+                      - generic [ref=f3e1439]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1440]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1441]:
+                    - generic [ref=f3e1442]:
+                      - generic [ref=f3e1443]: 
+                      - text: Desktop
+                    - generic [ref=f3e1444]:
+                      - generic [ref=f3e1445]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1446]
+                  - 'cell "Attempt #1" [ref=f3e1448]'
+                  - cell "—" [ref=f3e1450]
+                  - cell [ref=f3e1451]:
+                    - link " Contact Us" [ref=f3e1452] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/saudi-arabia-evisa/contact-us-saudi-arabia-evisa-success.png
+                      - generic [ref=f3e1453]: 
+                      - text: Contact Us
+                  - cell "1m 10s" [ref=f3e1454]
+                  - cell "—" [ref=f3e1455]
+                  - cell [ref=f3e1456]:
+                    - link " Open report" [ref=f3e1457] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-0b6ba58f-acca-4154-af59-6e2878f94b97
+                      - generic [ref=f3e1458]: 
+                      - text: Open report
+                - row [ref=f3e1459]:
+                  - cell "Seychelles Evisa seychelles-evisa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1460]:
+                    - strong [ref=f3e1461]: Seychelles Evisa
+                    - generic [ref=f3e1462]: seychelles-evisa.spec.ts
+                    - generic [ref=f3e1464]:
+                      - generic [ref=f3e1465]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1466]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1467]:
+                    - generic [ref=f3e1468]:
+                      - generic [ref=f3e1469]: 
+                      - text: Desktop
+                    - generic [ref=f3e1470]:
+                      - generic [ref=f3e1471]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1472]
+                  - 'cell "Attempt #1" [ref=f3e1474]'
+                  - cell "—" [ref=f3e1476]
+                  - cell [ref=f3e1477]:
+                    - link " Contact Us" [ref=f3e1478] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/seychelles-evisa/contact-us-seychelles-evisa-success.png
+                      - generic [ref=f3e1479]: 
+                      - text: Contact Us
+                  - cell "12s" [ref=f3e1480]
+                  - cell "—" [ref=f3e1481]
+                  - cell [ref=f3e1482]:
+                    - link " Open report" [ref=f3e1483] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-af8fc16e-a563-4c6c-b4ab-287642f4643c
+                      - generic [ref=f3e1484]: 
+                      - text: Open report
+                - row [ref=f3e1485]:
+                  - cell "Taiwan Evisa taiwan-evisa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1486]:
+                    - strong [ref=f3e1487]: Taiwan Evisa
+                    - generic [ref=f3e1488]: taiwan-evisa.spec.ts
+                    - generic [ref=f3e1490]:
+                      - generic [ref=f3e1491]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1492]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1493]:
+                    - generic [ref=f3e1494]:
+                      - generic [ref=f3e1495]: 
+                      - text: Desktop
+                    - generic [ref=f3e1496]:
+                      - generic [ref=f3e1497]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1498]
+                  - 'cell "Attempt #1" [ref=f3e1500]'
+                  - cell "—" [ref=f3e1502]
+                  - cell [ref=f3e1503]:
+                    - link " Contact Us" [ref=f3e1504] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/taiwan-evisa/contact-us-taiwan-evisa-success.png
+                      - generic [ref=f3e1505]: 
+                      - text: Contact Us
+                  - cell "12s" [ref=f3e1506]
+                  - cell "—" [ref=f3e1507]
+                  - cell [ref=f3e1508]:
+                    - link " Open report" [ref=f3e1509] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-0715fba4-9b69-40a5-b3f8-3240e5a0dedf
+                      - generic [ref=f3e1510]: 
+                      - text: Open report
+                - row [ref=f3e1511]:
+                  - cell "Uganda Evisa uganda-evisa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1512]:
+                    - strong [ref=f3e1513]: Uganda Evisa
+                    - generic [ref=f3e1514]: uganda-evisa.spec.ts
+                    - generic [ref=f3e1516]:
+                      - generic [ref=f3e1517]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1518]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1519]:
+                    - generic [ref=f3e1520]:
+                      - generic [ref=f3e1521]: 
+                      - text: Desktop
+                    - generic [ref=f3e1522]:
+                      - generic [ref=f3e1523]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1524]
+                  - 'cell "Attempt #1" [ref=f3e1526]'
+                  - cell "—" [ref=f3e1528]
+                  - cell [ref=f3e1529]:
+                    - link " Contact Us" [ref=f3e1530] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_02-22-56/uganda-evisa/contact-us-uganda-evisa-success.png
+                      - generic [ref=f3e1531]: 
+                      - text: Contact Us
+                  - cell "10s" [ref=f3e1532]
+                  - cell "—" [ref=f3e1533]
+                  - cell [ref=f3e1534]:
+                    - link " Open report" [ref=f3e1535] [cursor=pointer]:
+                      - /url: /reports/session/44d1c2c6-fa2e-4a9d-9d7f-5b4bb903e3a8#exec-b2f4a06a-e30a-4f51-91a8-32b5f2cbee69
+                      - generic [ref=f3e1536]: 
+                      - text: Open report
+          - generic [ref=f3e1537]:
+            - generic [ref=f3e1538]:
+              - generic [ref=f3e1539]:
+                - generic [ref=f3e1540]: 
+                - text: "Execution Session #6"
+              - generic [ref=f3e1541]:
+                - generic [ref=f3e1542]:
+                  - generic [ref=f3e1543]: 
+                  - text: 12/2/2026, 1:49:44 AM
+                - generic [ref=f3e1544]:
+                  - generic [ref=f3e1545]: 
+                  - text: "Total Executions: 4"
+                - generic [ref=f3e1546]: "Status: COMPLETED"
+                - link "Full report ↗" [ref=f3e1547] [cursor=pointer]:
+                  - /url: /reports/session/fc1c18a9-b130-49d3-bc90-cb07789fca64
+            - table [ref=f3e1549]:
+              - rowgroup [ref=f3e1550]:
+                - row [ref=f3e1551]:
+                  - columnheader "Test Script" [ref=f3e1552]
+                  - columnheader "Environment" [ref=f3e1553]
+                  - columnheader "Status" [ref=f3e1554]
+                  - columnheader "Attempts" [ref=f3e1555]
+                  - columnheader "Payment Page URL" [ref=f3e1556]
+                  - columnheader "Screenshot" [ref=f3e1557]
+                  - columnheader "Duration" [ref=f3e1558]
+                  - columnheader "Error details" [ref=f3e1559]
+                  - columnheader "Report" [ref=f3e1560]
+              - rowgroup [ref=f3e1561]:
+                - row [ref=f3e1562]:
+                  - cell "Bahrain Visa bahrain-visa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1563]:
+                    - strong [ref=f3e1564]: Bahrain Visa
+                    - generic [ref=f3e1565]: bahrain-visa.spec.ts
+                    - generic [ref=f3e1567]:
+                      - generic [ref=f3e1568]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1569]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1570]:
+                    - generic [ref=f3e1571]:
+                      - generic [ref=f3e1572]: 
+                      - text: Desktop
+                    - generic [ref=f3e1573]:
+                      - generic [ref=f3e1574]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1575]
+                  - 'cell "Attempt #1" [ref=f3e1577]'
+                  - cell "—" [ref=f3e1579]
+                  - cell [ref=f3e1580]:
+                    - link " Contact Us" [ref=f3e1581] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_01-49-44/bahrain-visa/contact-us-bahrain-success.png
+                      - generic [ref=f3e1582]: 
+                      - text: Contact Us
+                  - cell "9s" [ref=f3e1583]
+                  - cell "—" [ref=f3e1584]
+                  - cell [ref=f3e1585]:
+                    - link " Open report" [ref=f3e1586] [cursor=pointer]:
+                      - /url: /reports/session/fc1c18a9-b130-49d3-bc90-cb07789fca64#exec-1d1b9758-7253-4aff-a2ad-9c5cfdfff954
+                      - generic [ref=f3e1587]: 
+                      - text: Open report
+                - row [ref=f3e1588]:
+                  - cell "Benin E Visa benin-e-visa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1589]:
+                    - strong [ref=f3e1590]: Benin E Visa
+                    - generic [ref=f3e1591]: benin-e-visa.spec.ts
+                    - generic [ref=f3e1593]:
+                      - generic [ref=f3e1594]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1595]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1596]:
+                    - generic [ref=f3e1597]:
+                      - generic [ref=f3e1598]: 
+                      - text: Desktop
+                    - generic [ref=f3e1599]:
+                      - generic [ref=f3e1600]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1601]
+                  - 'cell "Attempt #1" [ref=f3e1603]'
+                  - cell "—" [ref=f3e1605]
+                  - cell [ref=f3e1606]:
+                    - link " Contact Us" [ref=f3e1607] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_01-49-44/benin-e-visa/contact-us-benin-success.png
+                      - generic [ref=f3e1608]: 
+                      - text: Contact Us
+                  - cell "7s" [ref=f3e1609]
+                  - cell "—" [ref=f3e1610]
+                  - cell [ref=f3e1611]:
+                    - link " Open report" [ref=f3e1612] [cursor=pointer]:
+                      - /url: /reports/session/fc1c18a9-b130-49d3-bc90-cb07789fca64#exec-2cc7eae3-ccee-4b6e-9e7a-c97730ae5ef1
+                      - generic [ref=f3e1613]: 
+                      - text: Open report
+                - row [ref=f3e1614]:
+                  - cell "Moroccan Visa moroccan-visa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1615]:
+                    - strong [ref=f3e1616]: Moroccan Visa
+                    - generic [ref=f3e1617]: moroccan-visa.spec.ts
+                    - generic [ref=f3e1619]:
+                      - generic [ref=f3e1620]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1621]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1622]:
+                    - generic [ref=f3e1623]:
+                      - generic [ref=f3e1624]: 
+                      - text: Desktop
+                    - generic [ref=f3e1625]:
+                      - generic [ref=f3e1626]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1627]
+                  - 'cell "Attempt #1" [ref=f3e1629]'
+                  - cell "—" [ref=f3e1631]
+                  - cell [ref=f3e1632]:
+                    - link " Contact Us" [ref=f3e1633] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_01-49-44/moroccan-visa/contact-us-moroccan-visa-success.png
+                      - generic [ref=f3e1634]: 
+                      - text: Contact Us
+                  - cell "12s" [ref=f3e1635]
+                  - cell "—" [ref=f3e1636]
+                  - cell [ref=f3e1637]:
+                    - link " Open report" [ref=f3e1638] [cursor=pointer]:
+                      - /url: /reports/session/fc1c18a9-b130-49d3-bc90-cb07789fca64#exec-f146a7e5-af92-4df8-910c-5a038acc0487
+                      - generic [ref=f3e1639]: 
+                      - text: Open report
+                - row [ref=f3e1640]:
+                  - cell "Sri Lanka Evisa sri-lanka-evisa.spec.ts  1 Test · ✓ 1 passed" [ref=f3e1641]:
+                    - strong [ref=f3e1642]: Sri Lanka Evisa
+                    - generic [ref=f3e1643]: sri-lanka-evisa.spec.ts
+                    - generic [ref=f3e1645]:
+                      - generic [ref=f3e1646]: 
+                      - text: 1 Test ·
+                      - generic [ref=f3e1647]: ✓ 1 passed
+                  - cell " Desktop  Chromium" [ref=f3e1648]:
+                    - generic [ref=f3e1649]:
+                      - generic [ref=f3e1650]: 
+                      - text: Desktop
+                    - generic [ref=f3e1651]:
+                      - generic [ref=f3e1652]: 
+                      - text: Chromium
+                  - cell "✓ PASS" [ref=f3e1653]
+                  - 'cell "Attempt #1" [ref=f3e1655]'
+                  - cell "—" [ref=f3e1657]
+                  - cell [ref=f3e1658]:
+                    - link " Contact Us" [ref=f3e1659] [cursor=pointer]:
+                      - /url: /screenshots/2026-12-02_01-49-44/sri-lanka-evisa/contact-us-sri-lanka-evisa-success.png
+                      - generic [ref=f3e1660]: 
+                      - text: Contact Us
+                  - cell "7s" [ref=f3e1661]
+                  - cell "—" [ref=f3e1662]
+                  - cell [ref=f3e1663]:
+                    - link " Open report" [ref=f3e1664] [cursor=pointer]:
+                      - /url: /reports/session/fc1c18a9-b130-49d3-bc90-cb07789fca64#exec-eb0b4737-e975-48b3-b7f3-706ca762619f
+                      - generic [ref=f3e1665]: 
+                      - text: Open report
+  - text:                                                                                                                            +                          

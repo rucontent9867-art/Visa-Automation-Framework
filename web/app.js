@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const sessionFailedCount = document.getElementById('sessionFailedCount');
 
   const reportPanel = document.getElementById('reportPanel');
-  const openHtmlReportBtn = document.getElementById('openHtmlReportBtn');
+  const openLatestSessionBtn = document.getElementById('openLatestSessionBtn');
   const openExcelReportBtn = document.getElementById('openExcelReportBtn');
   const viewBackupsBtn = document.getElementById('viewBackupsBtn');
   const openFolderBtn = document.getElementById('openFolderBtn');
@@ -86,11 +86,22 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentSessionId = null;
   let currentSessionOptions = null;
   let sseSource = null;
+  let sseRetryTimer = null;
+  let sseRetryCount = 0;
 
   // Auto-Identified Test Sections State
   let availableSections = [];
   let enabledSections = new Set();
+  // No section is hard-disabled in the UI anymore: Watch Page (and Contact Us) are runnable on
+  // desktop and are auto-disabled on non-desktop devices by the runner (testRunner.js).
+  const DISABLED_SECTIONS = new Set();
   let specSectionsMap = {};
+  // Traffic-light status per spec + section: pass (green), stale (yellow), fail (red), not-run (grey),
+  // incomplete (grey + disabled: the script does not walk the whole application flow yet)
+  let specStatusMap = {};
+  // Per-section compatibility for the current browser/device selection, from /api/compatibility.
+  let sectionCompatibility = {};
+  let compatibilityTimer = null;
 
   // Section Filter DOM Elements
   const sectionFilterBar = document.getElementById('sectionFilterBar');
@@ -233,7 +244,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    // Coerce first: the report hub passes numbers (run numbers, counts) as well as strings.
+    const s = str == null ? '' : String(str);
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function highlightText(text, keyword) {
@@ -254,11 +267,108 @@ document.addEventListener('DOMContentLoaded', () => {
       .map((s) => s.name);
   }
 
+  // Contact Us and Watch Page are desktop-only. The server enforces this; the dashboard
+  // surfaces it so a mobile run does not look like it will execute them.
+  function getMobileOnlyNote() {
+    const devices = getSelectedDevices();
+    const hasMobile = devices.some((d) => String(d).toLowerCase() !== 'desktop');
+    if (!hasMobile) return '';
+    const desktopOnly = ['Contact Us', 'Watch Page'].filter((name) => enabledSections.has(name));
+    if (desktopOnly.length === 0) return '';
+    return `On mobile devices, ${desktopOnly.join(' and ')} ${desktopOnly.length === 1 ? 'is' : 'are'} skipped (desktop-only); those runs use Application Flow only.`;
+  }
+
+  // ── Section compatibility (Application Flow: everywhere; Contact Us/Watch Page: Chromium Desktop) ──
+  function getCompatiblePairsForSection(sectionName, browsers, devices) {
+    const info = sectionCompatibility[sectionName];
+    if (info) {
+      if (info.compatible === false) return [];
+      if (Array.isArray(info.compatibleTargets) && info.compatibleTargets.length > 0) {
+        return info.compatibleTargets;
+      }
+    }
+    // Compatibility has not loaded yet: assume every selected combination until it has.
+    return browsers.flatMap((browser) => devices.map((device) => ({ browser, device })));
+  }
+
+  // Executions that will actually start: per spec file, the unique browser/device pairs of its
+  // selected sections, each section filtered by its own compatibility.
+  function getPlannedExecutionCount() {
+    const browsers = getSelectedBrowsers();
+    const devices = getSelectedDevices();
+    if (browsers.length === 0 || devices.length === 0) return 0;
+
+    let total = 0;
+    for (const file of selectedTests) {
+      const sectionNames = Array.from(new Set((specSectionsMap[file] || []).map((t) => t.section)));
+      const pairs = new Set();
+      for (const name of sectionNames) {
+        if (!enabledSections.has(name)) continue;
+        getCompatiblePairsForSection(name, browsers, devices)
+          .forEach((target) => pairs.add(`${target.browser}|${target.device}`));
+      }
+      total += pairs.size;
+    }
+    return total;
+  }
+
+  async function refreshCompatibility() {
+    const sections = getEnabledSections();
+    const browsers = getSelectedBrowsers();
+    const devices = getSelectedDevices();
+    if (sections.length === 0) {
+      sectionCompatibility = {};
+      renderSectionCheckboxes();
+      return;
+    }
+    try {
+      const res = await fetch('/api/compatibility', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sections, browsers, devices }),
+      });
+      const data = await res.json();
+      const map = {};
+      (data.sections || []).forEach((info) => { map[info.name] = info; });
+      sectionCompatibility = map;
+    } catch (_) {
+      sectionCompatibility = {};
+    }
+    renderSectionCheckboxes();
+    updateSummary();
+  }
+
+  function scheduleCompatibilityRefresh() {
+    if (compatibilityTimer) clearTimeout(compatibilityTimer);
+    compatibilityTimer = setTimeout(() => {
+      compatibilityTimer = null;
+      refreshCompatibility();
+    }, 120);
+  }
+
+  function defaultEnabledSections() {
+    const set = new Set();
+    const appFlow = availableSections.find((s) => /application/i.test(s.name) && !DISABLED_SECTIONS.has(s.name));
+    if (appFlow) set.add(appFlow.name);
+    else {
+      const first = availableSections.find((s) => !DISABLED_SECTIONS.has(s.name));
+      if (first) set.add(first.name);
+    }
+    if (set.size === 0 && availableSections.length > 0) {
+      set.add(availableSections[0].name);
+    }
+    return set;
+  }
+
   function getEnabledSections() {
     return Array.from(enabledSections);
   }
 
   function toggleSection(sectionName) {
+    if (DISABLED_SECTIONS.has(sectionName)) {
+      showToast('This section is disabled and cannot be run.', 'warning');
+      return;
+    }
     if (enabledSections.has(sectionName)) {
       if (enabledSections.size === 1) {
         showToast('At least one section must remain enabled to run tests.', 'warning');
@@ -271,17 +381,28 @@ document.addEventListener('DOMContentLoaded', () => {
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
+    scheduleCompatibilityRefresh();
+    try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
   function selectAllSections() {
-    availableSections.forEach((s) => enabledSections.add(s.name));
+    availableSections.forEach((s) => {
+      if (!DISABLED_SECTIONS.has(s.name)) enabledSections.add(s.name);
+    });
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
+    scheduleCompatibilityRefresh();
+    try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
   function resetSections() {
-    selectAllSections();
+    enabledSections = defaultEnabledSections();
+    renderSectionCheckboxes();
+    renderTestGrid();
+    updateSummary();
+    scheduleCompatibilityRefresh();
+    try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
   function renderSectionCheckboxes() {
@@ -294,14 +415,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     sectionCheckboxGroup.innerHTML = availableSections.map((sec) => {
-      const isChecked = enabledSections.has(sec.name);
+      const isDisabled = DISABLED_SECTIONS.has(sec.name);
+      const isChecked = !isDisabled && enabledSections.has(sec.name);
+      const compat = sectionCompatibility[sec.name];
+      // A selected section with no compatible browser/platform combination is skipped; a
+      // partially compatible one runs only on its supported combinations.
+      const isIncompatible = isChecked && compat && compat.compatible === false;
+      const isPartial = isChecked && compat && compat.compatible === true
+        && Array.isArray(compat.skippedTargets) && compat.skippedTargets.length > 0;
+      const compatClass = isIncompatible ? ' incompatible' : (isPartial ? ' partial' : '');
+      const compatTitle = (isIncompatible || isPartial) && compat.reason ? ` — ${compat.reason}` : '';
+      const compatNote = isIncompatible
+        ? `<span class="section-pill-note">skipped</span>`
+        : (isPartial ? `<span class="section-pill-note">limited</span>` : '');
+      const baseTitle = isDisabled
+        ? 'This section is disabled and cannot be run'
+        : (isChecked ? 'Click to skip this section\'s test() blocks' : 'Click to run this section\'s test() blocks');
       return `
-        <label class="section-checkbox-pill ${isChecked ? 'active' : 'inactive'}" 
+        <label class="section-checkbox-pill ${isDisabled ? 'disabled' : (isChecked ? 'active' : 'inactive')}${compatClass}" 
                data-section="${escapeHtml(sec.name)}" 
-               title="${isChecked ? 'Click to skip this section\'s test() blocks' : 'Click to run this section\'s test() blocks'}">
-          <input type="checkbox" value="${escapeHtml(sec.name)}" ${isChecked ? 'checked' : ''}>
-          <span class="section-check-icon"><i class="fas ${isChecked ? 'fa-check' : 'fa-ban'}"></i></span>
+               title="${escapeHtml(baseTitle + compatTitle)}"
+               ${isDisabled ? 'aria-disabled="true" style="opacity:0.5;cursor:not-allowed;pointer-events:none;"' : ''}>
+          <input type="checkbox" value="${escapeHtml(sec.name)}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
+          <span class="section-check-icon"><i class="fas ${isDisabled ? 'fa-ban' : (isChecked ? (isIncompatible ? 'fa-forward' : 'fa-check') : 'fa-ban')}"></i></span>
           <span class="section-pill-label">${escapeHtml(sec.name)}</span>
+          ${compatNote}
           <span class="section-pill-count" title="${sec.count} test() blocks across ${sec.specCount} spec file(s)">${sec.count}</span>
         </label>
       `;
@@ -319,12 +457,61 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update status banner
     if (sectionStatusBanner && sectionStatusText) {
       const disabled = getDisabledSections();
-      if (disabled.length > 0) {
+      const mobileNote = getMobileOnlyNote();
+      const compatNotes = availableSections
+        .filter((sec) => enabledSections.has(sec.name))
+        .map((sec) => sectionCompatibility[sec.name])
+        .filter((info) => info && info.reason)
+        .map((info) => `${info.name}: ${info.reason}`);
+      if (disabled.length > 0 || mobileNote || compatNotes.length > 0) {
         sectionStatusBanner.classList.remove('hidden', 'all-active');
-        sectionStatusText.innerHTML = `<strong>Skipping ${disabled.length} Section${disabled.length === 1 ? '' : 's'}:</strong> ${escapeHtml(disabled.join(', '))} — its test() blocks are skipped; all remaining test() blocks run normally.`;
+        const skipPart = disabled.length > 0
+          ? `<strong>Skipping ${disabled.length} Section${disabled.length === 1 ? '' : 's'}:</strong> ${escapeHtml(disabled.join(', '))} — its test() blocks are skipped; all remaining test() blocks run normally.`
+          : '';
+        const compatPart = compatNotes.length > 0
+          ? `<strong>Browser/platform limits:</strong> ${escapeHtml(compatNotes.join(' '))}`
+          : '';
+        sectionStatusText.innerHTML = skipPart + compatPart + (mobileNote ? `<span class="section-mobile-note">${escapeHtml(mobileNote)}</span>` : '');
       } else {
         sectionStatusBanner.classList.add('hidden');
       }
+    }
+  }
+
+  // ── Traffic-light dots: pass / stale (code changed) / fail / incomplete / not run ──
+  // The ledger still records the finer reasons ("partial", "parked"), but the dashboard shows
+  // exactly five states: a partial run is an incomplete flow, a parked script is failing.
+  const STATUS_DOT_STATE = { partial: 'incomplete' };
+
+  function paintStatusDots() {
+    if (!testList) return;
+    testList.querySelectorAll('.test-card').forEach((card) => {
+      const testFile = card.getAttribute('data-file');
+      const statuses = specStatusMap[testFile] || {};
+      card.querySelectorAll('.test-section-tag').forEach((tag) => {
+        const sec = tag.getAttribute('data-section');
+        const status = statuses[sec] || { state: 'not-run', detail: 'Not run yet' };
+        const dot = tag.querySelector('.status-dot');
+        if (!dot) return;
+        const state = STATUS_DOT_STATE[status.state] || status.state;
+        dot.className = `status-dot status-dot-${state}`;
+        // Keep the browser/platform limit visible when the 20s status poll repaints the dots.
+        const compat = sectionCompatibility[sec];
+        const title = `${sec}: ${status.detail}${compat && compat.reason ? ` — ${compat.reason}` : ''}`;
+        dot.title = title;
+        tag.title = title;
+      });
+    });
+  }
+
+  async function refreshStatuses() {
+    try {
+      const res = await fetch('/api/tests');
+      const data = await res.json();
+      specStatusMap = data.statuses || {};
+      paintStatusDots();
+    } catch (err) {
+      /* keep the last known dots on a transient failure */
     }
   }
 
@@ -336,14 +523,27 @@ document.addEventListener('DOMContentLoaded', () => {
       allTests = data.tests || [];
       availableSections = data.sections || [];
       specSectionsMap = data.specMap || {};
-
-      // Initialize all sections as active by default if not set
-      if (enabledSections.size === 0 && availableSections.length > 0) {
-        availableSections.forEach((s) => enabledSections.add(s.name));
+      specStatusMap = data.statuses || {};
+      // Restore previously chosen sections from localStorage when still valid, otherwise default
+      // to Application Flow only.
+      let restored = false;
+      try {
+        const saved = JSON.parse(localStorage.getItem('enabledSections') || 'null');
+        if (Array.isArray(saved) && saved.length > 0 && availableSections.length > 0) {
+          const valid = saved.filter((name) => availableSections.some((s) => s.name === name));
+          if (valid.length > 0) {
+            valid.forEach((name) => enabledSections.add(name));
+            restored = true;
+          }
+        }
+      } catch (_) {}
+      if (!restored && enabledSections.size === 0 && availableSections.length > 0) {
+        defaultEnabledSections().forEach((s) => enabledSections.add(s));
       } else {
-        // If new sections were discovered, activate them
+        // If new sections were discovered, activate only Application Flow (if not manually cleared)
         availableSections.forEach((s) => {
-          if (!enabledSections.has(s.name) && !getDisabledSections().includes(s.name)) {
+          if (!enabledSections.has(s.name) && !getDisabledSections().includes(s.name) && !DISABLED_SECTIONS.has(s.name) && /application/i.test(s.name)) {
+            // only auto-enable if user hasn't explicitly disabled Application Flow
             enabledSections.add(s.name);
           }
         });
@@ -352,6 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderSectionCheckboxes();
       renderTestGrid();
       updateSummary();
+      refreshCompatibility();
     } catch (err) {
       console.error('Failed to load tests:', err);
       if (testList) {
@@ -426,14 +627,44 @@ document.addEventListener('DOMContentLoaded', () => {
       // Distinct sections inside this spec file
       const specTests = specSectionsMap[test] || [];
       const distinctSections = Array.from(new Set(specTests.map(t => t.section)));
+      // Only the enabled sections' test blocks run. A spec with none of them has nothing to
+      // run, so its card says that instead of looking like a normal runnable script.
+      const runnableSections = distinctSections.filter((sec) => enabledSections.has(sec)
+        && !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false));
+      const nothingToRun = distinctSections.length > 0 && runnableSections.length === 0;
+      const enabledSectionNames = availableSections
+        .filter((sec) => enabledSections.has(sec.name))
+        .map((sec) => sec.name);
       let sectionBadgesHtml = '';
       if (distinctSections.length > 0) {
         sectionBadgesHtml = `
           <div class="section-badges-container">
             ${distinctSections.map(sec => {
               const isEnabled = enabledSections.has(sec);
-              return `<span class="test-section-tag ${isEnabled ? 'active' : 'skipped'}" title="Section: ${escapeHtml(sec)}${isEnabled ? ' (Active)' : ' (Skipped)'}">
-                <i class="fas ${isEnabled ? 'fa-check' : 'fa-ban'}"></i> ${escapeHtml(sec)}${isEnabled ? '' : ' (Skipped)'}
+              const info = sectionCompatibility[sec];
+              // Selected but no selected browser/platform can run it: skip with the reason.
+              const isIncompatible = isEnabled && info && info.compatible === false;
+              const isLimited = isEnabled && !isIncompatible && info && info.reason;
+              const status = (specStatusMap[test] || {})[sec] || { state: 'not-run', detail: 'Not run yet' };
+              // Five states only: pass / stale (code changed) / fail / incomplete / not run.
+              const state = STATUS_DOT_STATE[status.state] || status.state;
+              const compatNote = (isIncompatible || isLimited) && info.reason ? ` — ${info.reason}` : '';
+              const statusTitle = `${sec}: ${isIncompatible ? `Skipped — ${info.reason}` : status.detail}${compatNote && !isIncompatible ? compatNote : ''}`;
+              const isGrey = state === 'incomplete';
+              // The icon describes the section's state, not merely that it is enabled:
+              // a tick used to be printed for unrun/failing sections, which read as "passed".
+              const stateIcon = !isEnabled || isIncompatible
+                ? 'fa-forward'
+                : state === 'pass'
+                  ? 'fa-check'
+                  : state === 'fail'
+                    ? 'fa-xmark'
+                    : state === 'stale'
+                      ? 'fa-clock-rotate-left'
+                      : 'fa-minus';
+              return `<span class="test-section-tag ${isEnabled && !isIncompatible ? 'active' : 'skipped'}${isGrey ? ' incomplete' : ''}" data-section="${escapeHtml(sec)}" title="${escapeHtml(statusTitle)}">
+                <span class="status-dot status-dot-${state}" title="${escapeHtml(statusTitle)}"></span>
+                <i class="fas ${stateIcon}"></i> ${escapeHtml(sec)}${isEnabled && !isIncompatible ? '' : ' (Skipped)'}
               </span>`;
             }).join('')}
           </div>
@@ -441,7 +672,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       return `
-        <div class="test-card ${isSelected ? 'selected' : ''}" 
+        <div class="test-card ${isSelected ? 'selected' : ''}${nothingToRun ? ' no-runnable' : ''}" 
              data-file="${escapeHtml(test)}" 
              role="checkbox" 
              aria-checked="${isSelected}" 
@@ -454,6 +685,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="test-card-title">${titleHighlighted}</div>
             <div class="test-card-filename"><i class="far fa-file-code"></i> ${filenameHighlighted}</div>
             ${sectionBadgesHtml}
+            ${nothingToRun
+              ? `<div class="test-card-note"><i class="fas fa-circle-info"></i> No ${escapeHtml(enabledSectionNames.join(' / ') || 'enabled')} block — skipped when a run starts</div>`
+              : ''}
           </div>
         </div>
       `;
@@ -538,7 +772,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Listen to configuration checkboxes
   document.querySelectorAll('.browser-checkbox, .device-checkbox').forEach(cb => {
-    cb.addEventListener('change', updateSummary);
+    cb.addEventListener('change', () => {
+      updateSummary();
+      scheduleCompatibilityRefresh();
+    });
   });
 
   function getSelectedBrowsers() {
@@ -558,11 +795,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (summaryBrowsers) summaryBrowsers.textContent = `${browsers.length} (${browsers.join(', ') || 'None'})`;
     if (summaryDevices) summaryDevices.textContent = `${devices.length} (${devices.join(', ') || 'None'})`;
 
-    const totalExecs = testCountNum * browsers.length * devices.length;
+    // Count only executions with a compatible browser/platform for each section, so the
+    // equation never promises Contact Us runs on Firefox/Android.
+    const totalExecs = getPlannedExecutionCount();
     const disabledList = getDisabledSections();
     if (summaryEquation) {
-      const skipNote = disabledList.length > 0 ? ` (${disabledList.length} section${disabledList.length === 1 ? '' : 's'} skipped)` : '';
-      summaryEquation.textContent = `${testCountNum} Tests × ${browsers.length} Engine${browsers.length === 1 ? '' : 's'} × ${devices.length} Platform${devices.length === 1 ? '' : 's'} = ${totalExecs} Executions${skipNote}`;
+      const disabledNote = disabledList.length > 0 ? ` (${disabledList.length} section${disabledList.length === 1 ? '' : 's'} off)` : '';
+      const incompatibleNames = availableSections
+        .filter((sec) => enabledSections.has(sec.name) && sectionCompatibility[sec.name] && sectionCompatibility[sec.name].compatible === false)
+        .map((sec) => sec.name);
+      const compatNote = incompatibleNames.length > 0
+        ? ` — skipped: ${incompatibleNames.join(', ')} (not supported on the selected browsers)`
+        : '';
+      summaryEquation.textContent = `${testCountNum} Tests × ${browsers.length} Engine${browsers.length === 1 ? '' : 's'} × ${devices.length} Platform${devices.length === 1 ? '' : 's'} = ${totalExecs} Executions${disabledNote}${compatNote}`;
     }
 
     updateButtonStates();
@@ -572,12 +817,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function getTimeoutSettings() {
     // 1. Test Timeout
     const testPreset = document.getElementById('testTimeoutPreset')?.value;
-    let testTimeout = 60000;
+    let testTimeout = 300000;
     if (testPreset === 'custom') {
-      const customSec = parseFloat(document.getElementById('testTimeoutCustom')?.value || '60');
-      testTimeout = Math.max(5000, isNaN(customSec) ? 60000 : Math.round(customSec * 1000));
+      const customSec = parseFloat(document.getElementById('testTimeoutCustom')?.value || '300');
+      testTimeout = Math.max(5000, isNaN(customSec) ? 300000 : Math.round(customSec * 1000));
     } else if (testPreset) {
-      testTimeout = parseInt(testPreset, 10) || 60000;
+      testTimeout = parseInt(testPreset, 10) || 300000;
     }
 
     // 2. Action Timeout
@@ -709,11 +954,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const browsers = getSelectedBrowsers();
     const devices = getSelectedDevices();
-    const retries = parseInt(document.getElementById('retryCount')?.value || '2', 10);
+    const retries = parseInt(document.getElementById('retryCount')?.value || '1', 10);
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
     const batchSize = isNaN(rawBatchSize) ? 5 : Math.min(10, Math.max(1, rawBatchSize));
     const headless = document.getElementById('headlessMode')?.checked ?? true;
-    const contactUsEnabled = document.getElementById('contactUsMode')?.checked ?? false;
+    // Contact Us is a run section ("Test Sections" -> Contact Us), not a config switch: the
+    // inline after-run submission this flag used to trigger is gone.
+    const contactUsEnabled = false;
     const timeouts = getTimeoutSettings();
 
     try {
@@ -740,6 +987,22 @@ document.addEventListener('DOMContentLoaded', () => {
         isStartingRun = false;
         updateButtonStates();
         return;
+      }
+
+      const sectionSkips = Array.isArray(data.sectionSkips) ? data.sectionSkips : [];
+      if (sectionSkips.length > 0) {
+        showToast(
+          sectionSkips.map((s) => `Skipped: ${s.reason}`).join(' '),
+          'warning'
+        );
+      }
+
+      const skippedScripts = Array.isArray(data.skipped) ? data.skipped : [];
+      if (skippedScripts.length > 0) {
+        showToast(
+          `${skippedScripts.length} script${skippedScripts.length === 1 ? '' : 's'} skipped: ${skippedScripts.map((s) => s.testScript).join(', ')}`,
+          'info'
+        );
       }
 
       currentSessionId = data.sessionId;
@@ -778,15 +1041,17 @@ document.addEventListener('DOMContentLoaded', () => {
   function getCurrentUiSettings() {
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
     const batchSize = isNaN(rawBatchSize) ? 5 : Math.min(10, Math.max(1, rawBatchSize));
-    const retries = parseInt(document.getElementById('retryCount')?.value || '2', 10);
+    const retries = parseInt(document.getElementById('retryCount')?.value || '1', 10);
     const headless = document.getElementById('headlessMode')?.checked ?? true;
-    const contactUsEnabled = document.getElementById('contactUsMode')?.checked ?? false;
+    // Contact Us is a run section ("Test Sections" -> Contact Us), not a config switch: the
+    // inline after-run submission this flag used to trigger is gone.
+    const contactUsEnabled = false;
     const timeouts = getTimeoutSettings();
     return {
       headless: !!headless,
       contactUsEnabled: !!contactUsEnabled,
       batchSize: isNaN(batchSize) ? 5 : batchSize,
-      retries: isNaN(retries) ? 2 : retries,
+      retries: isNaN(retries) ? 1 : retries,
       timeouts,
     };
   }
@@ -977,7 +1242,7 @@ document.addEventListener('DOMContentLoaded', () => {
             origSettings = {
               headless: data.session.options.headless !== undefined ? !!data.session.options.headless : true,
               batchSize: data.session.options.batchSize ? parseInt(data.session.options.batchSize, 10) : 5,
-              retries: data.session.options.retries !== undefined ? parseInt(data.session.options.retries, 10) : 2,
+              retries: data.session.options.retries !== undefined ? parseInt(data.session.options.retries, 10) : 1,
             };
             currentSessionOptions = origSettings;
           }
@@ -1021,7 +1286,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const failedTestFiles = Array.from(new Set(failedExecs.map((e) => e.testScript)));
       if (failedTestFiles.length > 0) {
         selectedTests = new Set(failedTestFiles);
-        renderTestList();
+        renderTestGrid();
         updateSummary();
         updateButtonStates();
       }
@@ -1087,14 +1352,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (totalCombinationsCount) totalCombinationsCount.textContent = totalExecs.toString();
     if (resultsList) resultsList.innerHTML = '';
-    updateProgressUI(0, 0, totalExecs, 0, totalExecs);
+    updateProgressUI(0, 0, totalExecs, 0, totalExecs, 0);
   }
 
-  function updateProgressUI(passed, failed, pending, completed, total) {
+  function updateProgressUI(passed, failed, pending, completed, total, skipped = 0) {
     if (passCount) passCount.textContent = passed.toString();
     if (failCount) failCount.textContent = failed.toString();
     if (pendingCount) pendingCount.textContent = pending.toString();
     if (completedCount) completedCount.textContent = completed.toString();
+    const skippedCountEl = document.getElementById('skippedCount');
+    if (skippedCountEl) skippedCountEl.textContent = skipped.toString();
 
     const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
     if (progressFill) progressFill.style.width = `${pct}%`;
@@ -1103,12 +1370,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── SSE Connection ──
   function connectSse(sessionId) {
+    if (sseRetryTimer) { clearTimeout(sseRetryTimer); sseRetryTimer = null; }
     if (sseSource) sseSource.close();
 
     sseSource = new EventSource(`/api/sessions/${sessionId}/events`);
 
     sseSource.onmessage = (event) => {
       try {
+        sseRetryCount = 0;
         const data = JSON.parse(event.data);
         handleSseEvent(data);
       } catch (err) {
@@ -1116,8 +1385,21 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
+    // A dropped stream used to leave the dashboard frozen mid-run (no updates, no completion).
+    // Reconnect with a small capped backoff while the run is still active.
     sseSource.onerror = (err) => {
-      console.warn('SSE connection error:', err);
+      console.warn('SSE connection error (will retry):', err);
+      if (sseSource) {
+        sseSource.close();
+        sseSource = null;
+      }
+      if (!isRunActive || sseRetryTimer) return;
+      sseRetryCount += 1;
+      const delay = Math.min(15000, 1000 * sseRetryCount);
+      sseRetryTimer = setTimeout(() => {
+        sseRetryTimer = null;
+        connectSse(sessionId);
+      }, delay);
     };
   }
 
@@ -1127,6 +1409,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (data.type === 'executionUpdate') {
       upsertExecutionItem(data.execution);
     } else if (data.type === 'sessionDone') {
+      if (sseRetryTimer) { clearTimeout(sseRetryTimer); sseRetryTimer = null; }
       if (sseSource) sseSource.close();
       isRunActive = false;
       updateButtonStates();
@@ -1140,17 +1423,19 @@ document.addEventListener('DOMContentLoaded', () => {
     let passed = 0, failed = 0, pending = 0, completed = 0;
     let hasActive = false;
 
+    let skipped = 0;
     for (const exec of executions) {
       executionMap.set(exec.id, exec);
       if (exec.status === 'PASS' || exec.status === 'RETRY_PASS') passed++;
       else if (exec.status === 'FAIL') failed++;
+      else if (exec.status === 'SKIPPED') skipped++;
       else if (exec.status === 'PENDING') pending++;
 
       if (['RUNNING', 'PENDING'].includes(exec.status)) {
         hasActive = true;
       }
 
-      if (['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS'].includes(exec.status)) {
+      if (['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS', 'SKIPPED'].includes(exec.status)) {
         completed++;
       }
 
@@ -1159,33 +1444,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
     isRunActive = hasActive;
     updateButtonStates();
-    updateProgressUI(passed, failed, pending, completed, executions.length);
+    updateProgressUI(passed, failed, pending, completed, executions.length, skipped);
   }
 
   function upsertExecutionItem(exec) {
     executionMap.set(exec.id, exec);
     appendOrUpdateExecRow(exec);
 
-    let passed = 0, failed = 0, pending = 0, completed = 0;
+    let passed = 0, failed = 0, pending = 0, completed = 0, skipped = 0;
     let hasActive = false;
 
     for (const e of executionMap.values()) {
       if (e.status === 'PASS' || e.status === 'RETRY_PASS') passed++;
       else if (e.status === 'FAIL') failed++;
+      else if (e.status === 'SKIPPED') skipped++;
       else if (e.status === 'PENDING') pending++;
 
       if (['RUNNING', 'PENDING'].includes(e.status)) {
         hasActive = true;
       }
 
-      if (['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS'].includes(e.status)) {
+      if (['PASS', 'FAIL', 'CANCELLED', 'STOPPED', 'RETRY_PASS', 'SKIPPED'].includes(e.status)) {
         completed++;
       }
     }
 
     isRunActive = hasActive;
     updateButtonStates();
-    updateProgressUI(passed, failed, pending, completed, executionMap.size);
+    updateProgressUI(passed, failed, pending, completed, executionMap.size, skipped);
   }
 
   function getStatusBadgeHtml(status) {
@@ -1204,6 +1490,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return `<span class="status-badge status-CANCELLED"><i class="fas fa-ban"></i> CANCELLED</span>`;
       case 'STOPPED':
         return `<span class="status-badge status-STOPPED"><i class="fas fa-stop-circle"></i> STOPPED</span>`;
+      case 'SKIPPED':
+        return `<span class="status-badge status-SKIPPED"><i class="fas fa-forward"></i> SKIPPED</span>`;
       default:
         return `<span class="status-badge status-PENDING">${escapeHtml(status || 'UNKNOWN')}</span>`;
     }
@@ -1229,7 +1517,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const errorModalCloseBtn = document.getElementById('errorModalCloseBtn');
   const errorModalOkBtn = document.getElementById('errorModalOkBtn');
   const errorModalCopyBtn = document.getElementById('errorModalCopyBtn');
-
   const executionErrorStore = new Map();
 
   window.openErrorModal = function(execId) {
@@ -1382,9 +1669,6 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" class="btn-table btn-table-icon" onclick="copySingleUrl('${escapeHtml(h.url)}', this)" title="Copy URL">
                 <i class="fas fa-copy"></i> Copy
               </button>
-              <a href="${escapeHtml(h.url)}" target="_blank" class="btn-table btn-table-url">
-                <i class="fas fa-external-link-alt"></i> Open URL
-              </a>
             </div>
           </div>
         `;
@@ -1540,27 +1824,43 @@ document.addEventListener('DOMContentLoaded', () => {
     const attempts = exec.retries != null ? (exec.retries + 1) : 1;
     const attemptBadge = `<span class="exec-attempts">Attempt #${attempts}</span>`;
 
-    // Extract all captured URLs (supports array or legacy paymentUrl)
-    const capturedList = [];
+    // Journey URLs only: unique, without the entry (application/apply) form and Contact Us pages
+    const isContactPageUrl = (u) => /\/contact(?:-?us)?\//i.test(u);
+    const isEntryFormUrl = (u) => /\/(?:application|apply|apply-now|apply-visa)\/?$/i.test(u);
+    const isPaymentPageUrl = (u) => /\/(?:visa-)?payment\//i.test(u);
+
+    const rawCapturedUrls = [];
     if (Array.isArray(exec.capturedUrls) && exec.capturedUrls.length > 0) {
       for (const u of exec.capturedUrls) {
         const uStr = typeof u === 'string' ? u : (u && u.url);
-        if (uStr && uStr !== 'N/A' && !capturedList.includes(uStr)) {
-          capturedList.push(uStr);
-        }
+        if (uStr && uStr !== 'N/A') rawCapturedUrls.push(uStr);
       }
     }
-    if (capturedList.length === 0 && exec.paymentUrl && exec.paymentUrl !== 'N/A') {
-      capturedList.push(exec.paymentUrl);
+    if (rawCapturedUrls.length === 0 && exec.paymentUrl && exec.paymentUrl !== 'N/A') {
+      rawCapturedUrls.push(exec.paymentUrl);
     }
 
+    const capturedList = [];
+    const seenCapturedUrls = new Set();
+    for (const u of rawCapturedUrls) {
+      if (seenCapturedUrls.has(u)) continue;
+      seenCapturedUrls.add(u);
+      if (isContactPageUrl(u) || isEntryFormUrl(u)) continue;
+      capturedList.push(u);
+    }
+
+    // Latest is always the payment page URL when the run reached it
+    const paymentPageUrl = capturedList.slice().reverse().find((u) => isPaymentPageUrl(u)) || '';
+    const latestJourneyUrl = paymentPageUrl || capturedList[capturedList.length - 1] || '';
+
     if (capturedList.length > 0) {
+      const shownUrlSet = new Set(capturedList);
       executionUrlsStore.set(exec.id, {
         title: formattedTitle || exec.testScript,
         device: exec.device,
         browser: exec.browser,
         urls: capturedList,
-        history: Array.isArray(exec.urlHistory) ? exec.urlHistory : []
+        history: (() => { const seen = new Set(); return (Array.isArray(exec.urlHistory) ? exec.urlHistory : []).filter((h) => h && shownUrlSet.has(h.url) && !seen.has(h.url) && seen.add(h.url)); })()
       });
     }
 
@@ -1584,30 +1884,58 @@ document.addEventListener('DOMContentLoaded', () => {
           <button type="button" class="btn-table btn-table-url-single" onclick="openUrlsModal('${exec.id}')" title="View captured URL details">
             <i class="fas fa-link"></i> 1 URL
           </button>
-          <a href="${escapeHtml(singleUrl)}" target="_blank" class="btn-table btn-table-url" title="${escapeHtml(singleUrl)}">
-            <i class="fas fa-external-link-alt"></i> Open
-          </a>
           <button type="button" class="btn-table-icon" onclick="copySingleUrl('${escapeHtml(singleUrl)}', this)" title="Copy URL">
             <i class="fas fa-copy"></i>
           </button>
         </div>
       `;
     } else if (capturedList.length > 1) {
-      const latestUrl = capturedList[capturedList.length - 1];
+      const latestUrl = latestJourneyUrl;
       payUrlHtml = `
         <div class="url-cell-wrapper">
           <button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal('${exec.id}')" title="View all ${capturedList.length} captured URLs during application">
             <i class="fas fa-layer-group"></i> ${capturedList.length} URLs
           </button>
-          <a href="${escapeHtml(latestUrl)}" target="_blank" class="btn-table btn-table-url-latest" title="Open latest: ${escapeHtml(latestUrl)}">
-            <i class="fas fa-external-link-alt"></i> Latest
-          </a>
+
         </div>
       `;
     }
 
-    const screenshotHtml = (exec.screenshotPath && exec.screenshotPath !== 'N/A')
-      ? `<a href="${escapeHtml(exec.screenshotPath)}" target="_blank" class="btn-table btn-table-screenshot"><i class="fas fa-image"></i> View Screenshot</a>`
+    // The screenshot column shows the page that actually ran: the payment page for a full
+    // application flow, Contact Us or Watch Page when only that section ran.
+    const allShots = [];
+    const pushShot = (shot) => {
+      if (!shot || shot === 'N/A') return;
+      const value = String(shot);
+      if (!allShots.includes(value)) allShots.push(value);
+    };
+    if (Array.isArray(exec.screenshots)) exec.screenshots.forEach(pushShot);
+    for (const block of (Array.isArray(exec.testBlocks) ? exec.testBlocks : [])) {
+      if (Array.isArray(block.screenshots)) block.screenshots.forEach(pushShot);
+      pushShot(block.screenshotPath);
+    }
+    pushShot(exec.contactUsScreenshot);
+    pushShot(exec.screenshotPath);
+
+    const shotKinds = [
+      { label: 'Payment Page', test: /payment/i },
+      { label: 'Contact Us', test: /contact/i },
+      { label: 'Watch Page', test: /watch|comment/i },
+    ];
+    let shotPath = '';
+    let shotLabel = 'Screenshot';
+    for (const kind of shotKinds) {
+      const hit = allShots.find((shot) => kind.test.test(shot));
+      if (hit) {
+        shotPath = hit;
+        shotLabel = kind.label;
+        break;
+      }
+    }
+    if (!shotPath && allShots.length > 0) shotPath = allShots[allShots.length - 1];
+
+    const screenshotHtml = shotPath
+      ? `<a href="${escapeHtml(shotPath)}" target="_blank" class="btn-table btn-table-screenshot" title="Open the ${escapeHtml(shotLabel)} screenshot"><i class="fas fa-image"></i> ${escapeHtml(shotLabel)}</a>`
       : '<span class="empty-cell">—</span>';
 
     const statusBadge = getStatusBadgeHtml(exec.status);
@@ -1651,8 +1979,9 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
+    // Contact Us pass/fail is intentionally not shown in the execution session row
     let contactUsBadge = '';
-    if (exec.contactUsEnabled && exec.contactUsStatus && exec.contactUsStatus !== 'SKIPPED') {
+    if (false && exec.contactUsEnabled && exec.contactUsStatus && exec.contactUsStatus !== 'SKIPPED') {
       const cuPass = exec.contactUsStatus === 'PASS';
       const cuBlocked = exec.contactUsStatus === 'CAPTCHA_BLOCKED';
       const cuColor = cuPass ? '#16a34a' : cuBlocked ? '#d97706' : '#dc2626';
@@ -1727,7 +2056,7 @@ document.addEventListener('DOMContentLoaded', () => {
       currentSessionOptions = latest.options ? {
         headless: latest.options.headless !== undefined ? !!latest.options.headless : true,
         batchSize: latest.options.batchSize ? parseInt(latest.options.batchSize, 10) : 5,
-        retries: latest.options.retries !== undefined ? parseInt(latest.options.retries, 10) : 2,
+        retries: latest.options.retries !== undefined ? parseInt(latest.options.retries, 10) : 1,
       } : null;
       showProgressPanel(
         latest.id,
@@ -1754,22 +2083,21 @@ document.addEventListener('DOMContentLoaded', () => {
       if (reportPanel) {
         reportPanel.style.display = 'block';
       }
-      const iframe = document.getElementById('reportFrame');
-      if (iframe && data.path) {
-        iframe.src = data.path + '?t=' + Date.now();
-      }
+      // The report body is never rendered inline: the hub only shows numbers and opens
+      // each session report in its own tab.
+      loadReportHub();
 
       // Check session history to properly manage action button states
       try {
         const sessRes = await fetch('/api/sessions');
         const sessData = await sessRes.json();
         const hasData = Array.isArray(sessData.sessions) && sessData.sessions.length > 0;
-        if (openHtmlReportBtn) openHtmlReportBtn.disabled = !hasData;
+        if (openLatestSessionBtn) openLatestSessionBtn.disabled = !hasData;
         if (openFolderBtn) openFolderBtn.disabled = !hasData;
         if (openExcelReportBtn) openExcelReportBtn.disabled = !hasData;
         if (resetDataBtn) resetDataBtn.disabled = !hasData || isRunActive || isStartingRun || isResettingData;
       } catch (e) {
-        if (openHtmlReportBtn) openHtmlReportBtn.disabled = !data.exists;
+        if (openLatestSessionBtn) openLatestSessionBtn.disabled = !data.exists;
         if (openFolderBtn) openFolderBtn.disabled = !data.exists;
       }
     } catch (err) {
@@ -1777,9 +2105,243 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  if (openHtmlReportBtn) {
-    openHtmlReportBtn.addEventListener('click', () => {
-      window.open('/reports/execution-report.html', '_blank');
+  // ── Report hub ─────────────────────────────────────────────────────
+  // Tiles + the newest sessions, each with a button that opens the rich report page in a
+  // new tab (/reports/session/<id>). Nothing is embedded in the dashboard itself.
+  let reportHubData = null;
+
+  // ── Report rows ────────────────────────────────────────────────────
+  // The layout is the familiar session table (script / environment / status / attempts /
+  // captured URLs / screenshot / duration / error). Rows are read-only: the full detail lives in
+  // the session report, opened from "Full report" or from a row's "Open report" button.
+  function fmtDur(ms) {
+    const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    if (s < 60) return s + 's';
+    const m = Math.floor(s / 60);
+    return m + 'm ' + String(s % 60).padStart(2, '0') + 's';
+  }
+
+  function envPill(icon, label) {
+    if (!label) return '';
+    return `<span class="rs-env-pill"><i class="${icon}"></i> ${escapeHtml(label)}</span>`;
+  }
+
+  function scriptTitle(script) {
+    return String(script || '')
+      .replace(/\.spec\.ts$/, '')
+      .replace(/[-_]/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function renderReportSession(s) {
+    const when = s.createdAt ? new Date(s.createdAt).toLocaleString() : '';
+    const rows = (Array.isArray(s.scripts) ? s.scripts : [])
+      .map((r) => {
+        const state = String(r.status || '').toUpperCase();
+        const stateClass = /PASS|COMPLETED/.test(state) ? 'ok' : /FAIL|ERROR/.test(state) ? 'bad' : '';
+        return `<tr class="rs-row">
+          <td class="rs-script">
+            <strong>${escapeHtml(scriptTitle(r.script))}</strong>
+            <div class="rs-file">${escapeHtml(r.script)}</div>
+            <div class="rs-tests">
+              <span class="rs-pill info"><i class="fas fa-list-check"></i> ${r.tests} Test${r.tests === 1 ? '' : 's'}${r.pass ? ` · <span class="rs-inline-ok">✓ ${r.pass} passed</span>` : ''}${r.fail ? ` · <span class="rs-inline-bad">✗ ${r.fail} failed</span>` : ''}</span>
+            </div>
+          </td>
+          <td class="rs-env">${envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')}${envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')}</td>
+          <td><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span></td>
+          <td><span class="rs-attempt">Attempt #${escapeHtml(r.attempts || 1)}</span></td>
+          <td class="rs-pay">${r.paymentUrl
+            ? `<a href="${escapeHtml(r.paymentUrl)}" target="_blank" rel="noopener" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
+            : '<span class="rs-dash">—</span>'}</td>
+          <td class="rs-shots">${r.shot
+            ? `<a class="rs-shot-link" href="${escapeHtml(r.shot)}" target="_blank" rel="noopener" title="Open the ${escapeHtml(r.shotKind || 'screenshot')} screenshot"><i class="fas fa-image"></i> ${escapeHtml(r.shotKind || 'Screenshot')}</a>`
+            : `<span class="rs-shots"><i class="fas fa-image"></i> ${r.screenshots} capture${r.screenshots === 1 ? '' : 's'}</span>`}</td>
+          <td class="rs-dur">${r.durationMs ? fmtDur(r.durationMs) : '—'}</td>
+          <td class="rs-err">${r.error ? '<span class="rs-err-badge">View error</span>' : '—'}</td>
+          <td class="rs-chev">
+            <a class="btn-table btn-table-report" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener" title="Open this script's section in the session report (reuses one tab)">
+              <i class="fas fa-file-lines"></i> Open report
+            </a>
+          </td>
+        </tr>`;
+      })
+      .join('');
+
+    return `<div class="rs-card">
+      <div class="rs-card-head">
+        <div class="rs-card-title"><i class="fas fa-layer-group"></i> Execution Session #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
+        <div class="rs-card-meta">
+          <span><i class="far fa-clock"></i> ${escapeHtml(when)}</span>
+          <span><i class="fas fa-list-ul"></i> Total Executions: ${s.tests}</span>
+          <span>Status: <b>${escapeHtml(s.status || 'UNKNOWN')}</b></span>
+          <a class="rs-open" href="/reports/session/${encodeURIComponent(s.id)}" target="_blank" rel="noopener">Full report ↗</a>
+        </div>
+      </div>
+      <div class="rs-table-wrap">
+        <table class="rs-table">
+          <thead><tr>
+            <th>Test Script</th><th>Environment</th><th>Status</th><th>Attempts</th>
+            <th>Payment Page URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>
+          </tr></thead>
+          <tbody>${rows || '<tr><td colspan="9" class="muted">No executions in this session.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  function wireReportRows(container) {
+    // Row "Open report" is now a real anchor that reuses one named tab per session and jumps
+    // to that script's section (#exec-<id>) in the session report. Nothing to wire here.
+  }
+
+  // ── Date tabs (Today / Yesterday / older days) ──────────────────────
+  function localDateKey(value) {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function dateTabLabel(key) {
+    const parts = String(key || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !n)) return key;
+    const [y, m, d] = parts;
+    const dt = new Date(y, m - 1, d);
+    const now = new Date();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const month = dt.toLocaleString('en-US', { month: 'short' });
+    if (key === localDateKey(now)) return `Today (${month} ${d})`;
+    if (key === localDateKey(yesterday)) return `Yesterday (${month} ${d})`;
+    return `${month} ${d}, ${y}`;
+  }
+
+  function updateTabScrollButtons() {
+    const container = document.getElementById('dateTabsContainer');
+    if (!container) return;
+    const hasOverflow = container.scrollWidth > container.clientWidth + 2;
+    const left = document.getElementById('tabScrollLeft');
+    const right = document.getElementById('tabScrollRight');
+    if (left) left.style.display = hasOverflow ? 'flex' : 'none';
+    if (right) right.style.display = hasOverflow ? 'flex' : 'none';
+  }
+
+  function renderDateTabs(dates, activeDate) {
+    const container = document.getElementById('dateTabsContainer');
+    if (!container) return;
+    container.innerHTML = dates
+      .map((key) => `<button type="button" class="date-tab${key === activeDate ? ' active' : ''}" data-date-key="${escapeHtml(key)}"><i class="far fa-calendar-check"></i> ${escapeHtml(dateTabLabel(key))}</button>`)
+      .join('');
+    container.querySelectorAll('.date-tab').forEach((btn) => {
+      btn.addEventListener('click', () => loadReportHub(btn.dataset.dateKey));
+    });
+    const active = container.querySelector('.date-tab.active');
+    if (active) active.scrollIntoView({ block: 'nearest', inline: 'center' });
+    updateTabScrollButtons();
+  }
+
+  async function loadReportHub(date = '') {
+    const tiles = {
+      sessions: document.getElementById('tileSessions'),
+      executions: document.getElementById('tileExecutions'),
+      pass: document.getElementById('tilePass'),
+      fail: document.getElementById('tileFail'),
+      shots: document.getElementById('tileShots'),
+      urls: document.getElementById('tileUrls'),
+    };
+    const list = document.getElementById('reportSessions');
+    const updated = document.getElementById('reportUpdatedAt');
+    try {
+      const res = await fetch('/api/report/hub' + (date ? '?date=' + encodeURIComponent(date) : ''));
+      if (!res.ok) throw new Error('hub ' + res.status);
+      const hub = await res.json();
+      reportHubData = hub;
+      const sessionDates = Array.isArray(hub.availableDates) ? hub.availableDates : [];
+      const todayKey = localDateKey(new Date());
+      // First load: open the newest day that actually has runs (never an empty panel), and fall
+      // back to today when the archive is empty.
+      if (!date) {
+        return loadReportHub(sessionDates[0] || todayKey);
+      }
+      // Today is always a tab, even before the first run of the day, so the strip never looks
+      // like it is stuck on yesterday.
+      const dates = [...new Set([todayKey, ...sessionDates])].sort().reverse();
+      renderDateTabs(dates, date);
+      const t = hub.totals || {};
+      if (tiles.sessions) tiles.sessions.textContent = t.sessions ?? 0;
+      if (tiles.executions) tiles.executions.textContent = t.executions ?? 0;
+      if (tiles.pass) tiles.pass.textContent = t.pass ?? 0;
+      if (tiles.fail) tiles.fail.textContent = t.fail ?? 0;
+      if (tiles.shots) tiles.shots.textContent = t.screenshots ?? 0;
+      if (tiles.urls) tiles.urls.textContent = t.urls ?? 0;
+      if (openLatestSessionBtn) openLatestSessionBtn.disabled = !t.latestSessionId;
+      if (updated) {
+        updated.textContent = hub.reportUpdatedAt
+          ? 'archive updated ' + new Date(hub.reportUpdatedAt).toLocaleString()
+          : '';
+      }
+
+      const recent = Array.isArray(hub.recent) ? hub.recent : [];
+      const picker = document.getElementById('reportDatePicker');
+      const clearBtn = document.getElementById('clearReportDateBtn');
+      const hint = document.getElementById('reportFilterHint');
+      if (picker && picker.value !== date) picker.value = date;
+      if (clearBtn) clearBtn.classList.toggle('is-visible', !!date);
+      if (hint) {
+        hint.textContent = date
+          ? `${recent.length} session${recent.length === 1 ? '' : 's'} on ${escapeHtml(date)}`
+          : '';
+      }
+      if (!list) return;
+      if (!recent.length) {
+        list.innerHTML = date
+          ? `<div class="report-session-empty">No sessions recorded on ${escapeHtml(date)}.</div>`
+          : '<div class="report-session-empty">No sessions recorded yet — run a test to populate the reports.</div>';
+        return;
+      }
+      list.innerHTML = recent.map(renderReportSession).join('');
+      wireReportRows(list);
+    } catch (err) {
+      console.error('Failed to load report hub:', err);
+      if (list) list.innerHTML = '<div class="report-session-empty">Could not load the report hub.</div>';
+    }
+  }
+
+  // Date search + tab scrolling. Clearing the picker returns to the newest day, as before.
+  const reportDatePicker = document.getElementById('reportDatePicker');
+  if (reportDatePicker) {
+    reportDatePicker.addEventListener('change', () => loadReportHub(reportDatePicker.value || ''));
+  }
+  const clearReportDateBtn = document.getElementById('clearReportDateBtn');
+  if (clearReportDateBtn) {
+    clearReportDateBtn.addEventListener('click', () => {
+      if (reportDatePicker) reportDatePicker.value = '';
+      loadReportHub();
+    });
+  }
+  const tabScrollLeft = document.getElementById('tabScrollLeft');
+  if (tabScrollLeft) {
+    tabScrollLeft.addEventListener('click', () => {
+      const c = document.getElementById('dateTabsContainer');
+      if (c) c.scrollBy({ left: -220, behavior: 'smooth' });
+    });
+  }
+  const tabScrollRight = document.getElementById('tabScrollRight');
+  if (tabScrollRight) {
+    tabScrollRight.addEventListener('click', () => {
+      const c = document.getElementById('dateTabsContainer');
+      if (c) c.scrollBy({ left: 220, behavior: 'smooth' });
+    });
+  }
+  window.addEventListener('resize', updateTabScrollButtons);
+
+  // One report button: the newest session, in the current layout. The legacy all-dates file
+  // (reports/execution-report.html) is still on disk and still served, it just is not linked here.
+  if (openLatestSessionBtn) {
+    openLatestSessionBtn.addEventListener('click', () => {
+      const id = reportHubData && reportHubData.totals && reportHubData.totals.latestSessionId;
+      if (id) window.open('/reports/session/' + encodeURIComponent(id), '_blank');
+      else showToast('No session report yet — run a test first.', 'info');
     });
   }
 
@@ -1794,7 +2356,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!toastContainer) return;
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    const icon = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle';
+    const icon =
+      type === 'success' ? 'fa-check-circle'
+        : type === 'error' ? 'fa-exclamation-circle'
+        : type === 'warning' ? 'fa-exclamation-triangle'
+        : 'fa-info-circle';
     toast.innerHTML = `<i class="fas ${icon}"></i> <span>${escapeHtml(message)}</span>`;
     toastContainer.appendChild(toast);
     setTimeout(() => {
@@ -2131,19 +2697,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Initial load
-  loadSettings();
-  loadTests();
-  loadLatestSession();
-  checkReportAvailable();
-  checkSystemStatus(true);
-  updateButtonStates();
-
   // ── System Memory & Device Specs Status Check ──
   const memoryGuardBadge = document.getElementById('memoryGuardBadge');
   const memoryGuardHint = document.getElementById('memoryGuardHint');
   const batchSizeInput = document.getElementById('batchSize');
   let userHasManuallyChangedBatch = false;
+  // Initial load
+  loadSettings();
+  loadTests();
+  setInterval(refreshStatuses, 20000);
+  loadLatestSession();
+  checkReportAvailable();
+  checkSystemStatus(true);
+  updateButtonStates();
+
 
   async function checkSystemStatus(isInitial = false) {
     try {

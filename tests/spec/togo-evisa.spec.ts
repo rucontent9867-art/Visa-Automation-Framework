@@ -1,28 +1,47 @@
-/**
- * Togo Visa Application - E2E Test
- *
- * Refactored to use shared baseTest, captcha helper, and exact date methods.
- * Starts directly from the application page URL.
- */
-
-import { test, expect, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
 import {
     getArrivalDate,
+    getDepartureDate,
+    getDateOfBirth,
+    getPassportIssueDate,
     getPassportExpiryDate,
 } from '../../utils/date';
-import fs from 'fs';
-import path from 'path';
+import {
+    clickIfVisible,
+    continueToPayment,
+    fillIfPresent,
+    listUploadSections,
+    pickOption,
+    readOrderId,
+    repairNamedFields,
+    selectDateParts,
+    sweepEmptyRequiredFields,
+    uploadWithProof,
+    TEST_EMAIL,
+} from '../../utils/portalForm';
 
-test('Togo Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+// Verified without a browser (curl + the pages' own JS), 2026-11-30:
+//   /apply-now/           200  entry (linked lookups below); Register -> applicant block
+//   /application-status/  200  #application_id_status + #passport_no_status + #chk,
+//                              button[name=check_status] (no id) -> visastatus()
+//   /complete-partially/  200  #temporary_application_id + #chk -> get_data()
+//   /visa-status/, /track-application/, /check-status/, /application/  -> 404
+// NATIONALITY: the live list is the full country list and India is 30.
+const PORTAL = 'https://togo-evisa.com';
+const LOOKUP_URLS = [`${PORTAL}/application-status/`, `${PORTAL}/complete-partially/`];
+const NATIONALITY_VALUE = '30';
+const NATIONALITY_LABEL = /^india$/i;
+const PASSPORT = '111'; // the exact value typed into #pass_no_0 below
+
+test('togo-evisa.com — Togo Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+    test.setTimeout(300_000);
 
     // ── Captcha listener before nav ──
-
     const captchaPromise = waitForCaptcha(page);
 
-
-    // ── Open application page directly ──
-
-    await page.goto('https://togo-evisa.com/apply-now/');
+    const response = await page.goto(`${PORTAL}/apply-now/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -32,192 +51,185 @@ test('Togo Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── General details ──
 
-    await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+    await page.locator('#name').fill('Rupesh');
+    await page.locator('#email_id').fill(TEST_EMAIL);
 
-    await page.getByRole('textbox', { name: 'email' })
-        .fill('dm443790@gmail.com');
+    await page.getByRole('combobox', { name: 'Selected country' }).click();
+    await page.getByRole('combobox', { name: 'Search' }).fill('india');
+    await page.getByRole('option', { name: 'India +' }).first().click();
+    await page.getByRole('textbox', { name: /phone/i }).fill('98765 43214');
 
-    await page.getByRole('combobox', { name: 'Selected country' })
-        .click();
-    await page.getByRole('combobox', { name: 'Search' })
-        .fill('india');
-    await page.getByRole('option', { name: 'India +' })
-        .click();
+    await page.locator('#nationality_gen').selectOption(NATIONALITY_VALUE);
 
-    await page.getByRole('textbox', { name: 'phone' })
-        .fill('98765 43214');
+    // This portal's year lists can start later than the requested date, so the closest
+    // available year is used instead of failing on a missing option.
+    await selectDateParts(page, 'departure', getDepartureDate());
+    await selectDateParts(page, 'arrival', getArrivalDate());
 
-    await page.locator('#nationality_gen')
-        .selectOption('29');
+    const captcha = await captchaPromise;
+    console.log('Decoded CAPTCHA:', captcha);
+    await page.locator('#chk').fill(captcha);
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '01-registration-filled');
+    await page.getByRole('button', { name: 'Register' }).click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
+    }
 
-    // ── Date fields (Using exact date methods) ──
-
-    const arrival = getArrivalDate();
-    await page.getByLabel('Year')
-        .selectOption(arrival.year);
-    await page.getByLabel('Mon')
-        .selectOption(arrival.month);
-    await page.getByLabel('Day', { exact: true })
-        .selectOption(arrival.day);
-
-
-    // ── Fill captcha ──
-
-    const captchaText = await captchaPromise;
-    console.log('Decoded CAPTCHA:', captchaText);
-
-    await page.getByRole('textbox', { name: 'Captcha' })
-        .fill(captchaText);
-
-
-    // ── Register ──
-
-    await page.getByRole('button', { name: 'Register' })
-        .click();
-
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).waitFor();
+    await page.getByRole('textbox', { name: 'Name as per Passport', exact: true }).waitFor();
 
 
     // ── Applicant details ──
 
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).fill('testing');
+    await page.getByRole('textbox', { name: 'Name as per Passport', exact: true }).fill('Rupesh');
+    const surname = page.getByRole('textbox', { name: 'Surname as per Passport' });
+    if (await surname.count().catch(() => 0)) await surname.fill('testing');
 
-    await page.locator('#pass_no_0')
-        .fill('testing');
+    await page.locator('#pass_no_0').fill(PASSPORT);
 
-    // Passport Expiry Date (Auto-calculated: 5 years ahead)
-    const passExp = getPassportExpiryDate();
-    await page.locator('#yr_pass_exp_0')
-        .selectOption(passExp.year);
-    await page.locator('#mon_pass_exp_0')
-        .selectOption(passExp.month);
-    await page.locator('#day_pass_exp_0')
-        .selectOption(passExp.day);
+    // The applicant block's year lists can start later than the requested date, so every
+    // triple is set through the tolerant helper rather than a bare selectOption.
+    await selectDateParts(page, 'dob_0', getDateOfBirth());
+    await selectDateParts(page, 'pass_issue_0', getPassportIssueDate());
+    await selectDateParts(page, 'pass_exp_0', getPassportExpiryDate());
 
-    await page.getByRole('textbox', { name: 'Surname as per Passport' })
-        .fill('testing');
+    await fillIfPresent(page, '#address_0', 'testing');
 
-    await page.locator('#occupation_0')
-        .selectOption('COLLEGE-UNIVERSITY TEACHER');
+    // Selects are rendered from /api/ after Register: chosen by label, never by a number
+    // copied from a sibling portal.
+    await pickOption(page, '#gender_0', /^male$/i);
+    await pickOption(page, '#nationality_0', NATIONALITY_LABEL);
+    await pickOption(page, '#country_of_birth_0', NATIONALITY_LABEL);
+    await pickOption(page, '#occupation_0');
+    await pickOption(page, '#marital_status_0', /single|unmarried|never/i);
+    await pickOption(page, '#edu_qualification_0', /graduate|degree/i);
+    await pickOption(page, '#visa_type_0', /tourist|holiday|single|short/i);
+    await pickOption(page, '#travel_document_0', /ordinary|passport/i);
+    await pickOption(page, '#purpose_of_visit_0', /tourism|holiday|visit/i);
 
-    await page.locator('#address_0')
-        .fill('testing');
-    await page.locator('#mother_name_0')
-        .fill('testing');
-    await page.locator('#father_name_0')
-        .fill('testing');
-    await page.locator('#ref_add_in_0')
-        .fill('testing');
-    await page.locator('#ref_name_cn_0')
-        .fill('testing');
-    await page.locator('#your_contry_phone_0')
-        .fill('testing');
+
+    // ── Lookup helper ──
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+    const verifyWithRetry = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        let lastError = '';
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                await checkStage(stage);
+                return;
+            } catch (err) {
+                lastError = (err as Error).message || String(err);
+                if (!/landed on unknown|did not resolve/i.test(lastError)) throw err;
+                console.log(`Lookup retry ${attempt}/3 for ${stage}: ${lastError}`);
+                await page.waitForTimeout(20_000);
+            }
+        }
+        throw new Error(lastError);
+    };
 
 
     // ── Submit & Preview ──
 
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
+    await sweepEmptyRequiredFields(page, PASSPORT);
+
+    const submitPreview = async () => {
+        if (await clickIfVisible(page, '#register_data')) return;
+        await page.getByRole('button', { name: /Submit & Preview|Confirm & Submit/ }).click();
+    };
+
+    let previewReached = false;
+    for (let attempt = 1; attempt <= 3 && !previewReached; attempt++) {
+        await submitPreview();
+        try {
+            await page.waitForLoadState('networkidle', { timeout: 5000 });
+        } catch {
+            console.log('Network never went idle, continuing anyway');
+        }
+        orderId = await readOrderId(page);
+        previewReached = orderId !== '';
+        if (previewReached) break;
+        const named = await repairNamedFields(page, PASSPORT, '0');
+        if (!named) await sweepEmptyRequiredFields(page, PASSPORT);
+    }
+
+    await capturescreenshot(page, '03-preview-page');
+    expect(
+        previewReached,
+        'Submit & Preview was rejected: the portal never showed #order_id_p (no Order ID, so no lookup may run)'
+    ).toBe(true);
+
+    await page.waitForTimeout(3000);
+    await verifyWithRetry('preview');
 
 
-    // ── Confirm & Submit ──
+    // ── Confirm & Submit -> document page ──
 
-    await page.getByRole('button', { name: 'Confirm & Submit' })
-        .click();
+    await page.getByRole('button', { name: /Confirm & Submit|Submit & Preview/ }).click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
+    }
+    await expect(page.locator('[id^="passport_form_"]').first()).toBeVisible({ timeout: 30_000 });
 
+    // Final_submit() refuses to move while any #<name>_uplod_<id> is still 0, so every
+    // rendered slot has to be accepted — the list is discovered, never assumed.
+    const uploadFile = getUploadFile();
+    const sections = await listUploadSections(page);
+    expect(sections.length, 'The document page rendered no upload sections').toBeGreaterThan(0);
 
-    // ── Wait for dynamic upload page to load ──
-
-    await expect(page.locator('[id^="passport_form_"]'))
-        .toBeVisible({ timeout: 15000 });
-
-
-    // ── Resolve upload file path ──
-
-    const uploadCandidates = [
-        path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
-    ];
-
-    const uploadFilePath = uploadCandidates.find(
-        candidate => fs.existsSync(candidate)
+    let proven = 0;
+    for (const section of sections) {
+        if (await uploadWithProof(page, section, uploadFile)) proven++;
+    }
+    console.log(`Uploads proven: ${proven}/${sections.length} (${sections.join(', ')})`);
+    expect(proven, `${sections.length - proven} document slot(s) were not accepted by the portal`).toBe(
+        sections.length
     );
 
-    if (!uploadFilePath) {
-        throw new Error(
-            `No upload file found. Checked: ${uploadCandidates.join(', ')}`
-        );
-    }
+    await capturescreenshot(page, '06-document-uploaded');
+    await verifyWithRetry('document-upload');
 
 
-    // ── Upload files with validation ──
+    // ── Save & Continue -> payment ──
 
-    const uploadSections = [
-        'passport_form_',
-        'photo_form_',
-        'flight_itinerary_form_'
-    ];
+    const documentUrl = `${PORTAL}/document-upload/${Buffer.from(orderId).toString('base64')}/`;
+    const onPayment = await continueToPayment(page, documentUrl);
+    expect(onPayment, 'Save & Continue never reached the payment page').toBe(true);
 
-    for (const section of uploadSections) {
-        const sectionLocator = page.locator(`[id^="${section}"]`);
+    await capturescreenshot(page, '09-payment-page');
+    await verifyWithRetry('payment');
 
-        await sectionLocator
-            .locator('input[type="file"]')
-            .setInputFiles(uploadFilePath);
-
-        await expect(sectionLocator)
-            .toContainText('✓ Uploaded', { timeout: 15000 });
-
-        console.log(`Uploaded: ${section.replace(/_/g, ' ')}`);
-    }
-
-
-    // ── Save & Continue ──
-
-    await page.getByRole('button', { name: 'Save & Continue' })
-        .click();
-
-
-    // ── Final assertions ──
-
-    await expect(
-        page.getByRole('heading', { name: 'Pay Application Processing Fee' })
-    ).toBeVisible({ timeout: 30000 });
-
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
-
-    await expect(
-        page.getByText('dm443790@gmail.com')
-    ).toBeVisible();
-
-
-    // ── Payment URL auto-captured by baseTest afterEach ──
+    await expect(page.getByText(TEST_EMAIL)).toBeVisible();
 
     console.log(
         `\n================ PAYMENT PAGE URL ================\n` +
         `${page.url()}\n` +
         `====================================================\n`
     );
-
 });
 
 // =====================================

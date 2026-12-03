@@ -1,4 +1,4 @@
-import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getDepartureDate,
@@ -7,7 +7,19 @@ import {
     getPassportExpiryDate
 } from '../../utils/date';
 
-test('E-Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://cambodia-evisa.info';
+// /visa-status/ is a 404 on this portal. The two live lookup pages, linked from
+// /apply-evisa/ and checked without a browser (HTTP 200, forms present):
+//   /track-application/   -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-partially/  -> temporary_application_id + #chk (complete_partially_filled)
+const LOOKUP_URLS = [
+    `${PORTAL}/track-application/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('cambodia-evisa.info — E-Visa Application', async ({ page, waitForCaptcha }) => {
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -20,7 +32,8 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     // NAVIGATE
     // =====================================
 
-    await page.goto('https://cambodia-evisa.info/apply-evisa/');
+    const response = await page.goto(`${PORTAL}/apply-evisa/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -33,7 +46,7 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+        .fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'email' })
         .fill('dm443790@gmail.com');
@@ -82,7 +95,7 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -104,7 +117,7 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'Surname as per Passport' })
         .fill('testing');
@@ -135,7 +148,7 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
         .selectOption(expiry.day);
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#address_0')
         .fill('testing');
@@ -150,12 +163,36 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
         .fill('testing');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // =====================================
     // PREVIEW
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -164,20 +201,21 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
         console.log('Network never went idle, continuing anyway');
     }
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_p, #order_id_spn, #order_id')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(1000);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
 
     // =========================================================================
     // DIRECT URL VERIFICATION: PREVIEW STAGE
-    // Verify application status & partial resume on Preview screen
     // =========================================================================
-    let orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || '';
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'preview',
-        urls: ["/visa-status/","/complete-partially/"],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('preview');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -228,20 +266,12 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
+    await capturescreenshot(page, '06-document-uploaded');
 
     // =========================================================================
     // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
-    // Verify application status & partial resume on Document Upload screen
     // =========================================================================
-    orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || orderId;
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'document-upload',
-        urls: ["/visa-status/","/complete-partially/"],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('document-upload');
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -255,20 +285,12 @@ test('E-Visa Application', async ({ page, waitForCaptcha }) => {
     ).toBeVisible();
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     // =========================================================================
     // DIRECT URL VERIFICATION - PAYMENT STAGE
-    // Verify /visa-status/ and /complete-partially/ simultaneously
     // =========================================================================
-    orderId = (await page.locator('#order_id_spn, #order_id, [data-order-id]').textContent().catch(() => ''))?.trim() || orderId;
-    await verifyDirectUrls(page, {
-        orderId,
-        stageName: 'payment',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')

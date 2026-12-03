@@ -6,3 +6,26 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Generated artifacts
+reports/
+screenshots/
+test-results/
+.temp*
+.logs/
+data/
+*.png
+*.xlsx
+
+# Browser auth profiles (already above but explicit)
+.auth/
+
+# Third-party extension (restore via npm run captcha:extension)
+extensions/
+
+# Saved browser state (cookies incl. reCAPTCHA trust) - never commit
+.auth/
+
+# Side-loaded solver extension (80 MB unpacked + 56 MB .crx) - third-party code, kept locally.
+# Restore a lost copy with: npm run captcha:extension
+extensions/

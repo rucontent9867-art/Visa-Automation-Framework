@@ -82,6 +82,34 @@ function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** Human label for a capture, so the static report lists every stage, not just payment. */
+function shotLabel(shotPath) {
+  const base = String(shotPath || '')
+    .split('/')
+    .pop()
+    .replace(/\.(png|jpe?g|webp)$/i, '')
+    .toLowerCase();
+  const stage = base.startsWith('document-upload-')
+    ? 'Document upload'
+    : base.startsWith('payment-')
+      ? 'Payment'
+      : base.startsWith('preview-')
+        ? 'Preview'
+        : '';
+  const lookup = /(status|track)/.test(base)
+    ? 'Application Status'
+    : /(complete|partial)/.test(base)
+      ? 'Complete partially'
+      : '';
+  if (stage && lookup) return `${stage} · ${lookup}`;
+  if (/^0?1|registration/.test(base)) return '01 Application form';
+  if (/^0?2|applicant[-_]detail|application[-_]detail/.test(base)) return '02 Application details';
+  if (/^0?3|^preview$/.test(base)) return '03 Preview page';
+  if (/^0?[67]|document[-_]upload|doc[-_]page/.test(base)) return '06 Document upload';
+  if (/^0?[19]|payment[-_]page/.test(base)) return '09 Payment page';
+  return lookup || 'Capture';
+}
+
 function formatTestTitle(filename) {
   if (!filename) return '';
   let name = filename.replace(/\.(spec|test)\.(ts|js)$/i, '');
@@ -150,6 +178,8 @@ function getStatusBadgeHtml(status) {
       return '<span class="status-badge status-RUNNING"><i class="fas fa-spinner fa-spin"></i> RUNNING</span>';
     case 'PENDING':
       return '<span class="status-badge status-PENDING"><i class="fas fa-clock"></i> PENDING</span>';
+    case 'SKIPPED':
+      return '<span class="status-badge status-PENDING"><i class="fas fa-forward"></i> SKIPPED</span>';
     case 'CANCELLED':
       return '<span class="status-badge status-CANCELLED"><i class="fas fa-ban"></i> CANCELLED</span>';
     case 'STOPPED':
@@ -159,8 +189,24 @@ function getStatusBadgeHtml(status) {
   }
 }
 
+/**
+ * JSON that is safe to embed inside a `<script>` element.
+ * Escaping `<`, `>` and `&` stops `</script>` and `<!--` from closing or re-opening
+ * the tag, and the two line separators below are literal newlines to JS but not to JSON.
+ * Execution data (error traces, page titles, URLs) is untrusted, so every JSON island
+ * in this file goes through here.
+ */
+function safeJsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function generateReportHtml(data) {
-  const jsonStr = JSON.stringify(data).replace(/</g, '\\u003c');
+  const jsonStr = safeJsonForScript(data);
 
   let rawSessions = (data && data.sessions) ? data.sessions : [];
   let executionsById = (data && data.executionsById) ? data.executionsById : {};
@@ -239,7 +285,7 @@ function generateReportHtml(data) {
       let execs = execIds.map(id => executionsById[id]).filter(Boolean);
 
       if (settings.hideIncompleteTests) {
-        execs = execs.filter(exec => exec && (exec.status === 'PASS' || exec.status === 'FAIL' || exec.status === 'RETRY_PASS'));
+        execs = execs.filter(exec => exec && (exec.status === 'PASS' || exec.status === 'FAIL' || exec.status === 'RETRY_PASS' || exec.status === 'SKIPPED'));
       }
 
       cardsHtml += '<div class="session-card" data-session-date="' + sessionDateKey + '">' +
@@ -272,19 +318,36 @@ function generateReportHtml(data) {
       } else {
         for (const exec of execs) {
           const formattedTitle = formatTestTitle(exec.testScript);
-          // Extract all captured URLs (supports array or legacy paymentUrl)
-          const capturedList = [];
+          // Journey URLs only: unique, without the entry (application/apply) form and Contact Us pages
+          const isContactPageUrl = (u) => /\/contact(?:-?us)?\//i.test(u);
+          const isEntryFormUrl = (u) => /\/(?:application|apply|apply-now|apply-visa)\/?$/i.test(u);
+          const isPaymentPageUrl = (u) => /\/(?:visa-)?payment\//i.test(u);
+          const isVisaStatusUrl = (u) => /\/visa-status/i.test(u);
+          const isCompletePartialUrl = (u) => /\/complete-partially/i.test(u);
+
+          const rawCapturedUrls = [];
           if (Array.isArray(exec.capturedUrls) && exec.capturedUrls.length > 0) {
             for (const u of exec.capturedUrls) {
               const uStr = typeof u === 'string' ? u : (u && u.url);
-              if (uStr && uStr !== 'N/A' && !capturedList.includes(uStr)) {
-                capturedList.push(uStr);
-              }
+              if (uStr && uStr !== 'N/A') rawCapturedUrls.push(uStr);
             }
           }
-          if (capturedList.length === 0 && exec.paymentUrl && exec.paymentUrl !== 'N/A') {
-            capturedList.push(exec.paymentUrl);
+          if (rawCapturedUrls.length === 0 && exec.paymentUrl && exec.paymentUrl !== 'N/A') {
+            rawCapturedUrls.push(exec.paymentUrl);
           }
+
+          const capturedList = [];
+          const seenCapturedUrls = new Set();
+          for (const u of rawCapturedUrls) {
+            if (seenCapturedUrls.has(u)) continue;
+            seenCapturedUrls.add(u);
+                      if (isContactPageUrl(u) || isEntryFormUrl(u) || isVisaStatusUrl(u) || isCompletePartialUrl(u)) continue;
+            capturedList.push(u);
+          }
+
+          // Latest is always the payment page URL when the run reached it
+          const paymentPageUrl = capturedList.slice().reverse().find((u) => isPaymentPageUrl(u)) || '';
+          const latestJourneyUrl = paymentPageUrl || capturedList[capturedList.length - 1] || '';
 
           if (capturedList.length > 0) {
             urlsStoreObj[exec.id] = {
@@ -292,7 +355,7 @@ function generateReportHtml(data) {
               device: exec.device,
               browser: exec.browser,
               urls: capturedList,
-              history: Array.isArray(exec.urlHistory) ? exec.urlHistory : []
+              history: (() => { const seen = new Set(); return (Array.isArray(exec.urlHistory) ? exec.urlHistory : []).filter((entry) => entry && capturedList.includes(entry.url) && !isVisaStatusUrl(entry.url) && !isCompletePartialUrl(entry.url) && !seen.has(entry.url) && seen.add(entry.url)); })()
             };
           }
 
@@ -313,20 +376,46 @@ function generateReportHtml(data) {
             const singleUrl = capturedList[0];
             payUrl = '<div class="url-cell-wrapper">' +
               '<button type="button" class="btn-table btn-table-url-single" onclick="openUrlsModal(\'' + exec.id + '\')" title="View captured URL details"><i class="fas fa-link"></i> 1 URL</button>' +
-              '<a href="' + escapeHtml(singleUrl) + '" target="_blank" class="btn-table btn-table-url" title="' + escapeHtml(singleUrl) + '"><i class="fas fa-external-link-alt"></i> Open</a>' +
               '<button type="button" class="btn-table-icon" onclick="copySingleUrl(\'' + escapeHtml(singleUrl) + '\', this)" title="Copy URL"><i class="fas fa-copy"></i></button>' +
             '</div>';
           } else if (capturedList.length > 1) {
-            const latestUrl = capturedList[capturedList.length - 1];
+            const latestUrl = latestJourneyUrl;
             payUrl = '<div class="url-cell-wrapper">' +
               '<button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal(\'' + exec.id + '\')" title="View all ' + capturedList.length + ' URLs captured during application flow"><i class="fas fa-layer-group"></i> ' + capturedList.length + ' URLs</button>' +
-              '<a href="' + escapeHtml(latestUrl) + '" target="_blank" class="btn-table btn-table-url-latest" title="Open latest: ' + escapeHtml(latestUrl) + '"><i class="fas fa-external-link-alt"></i> Latest</a>' +
             '</div>';
           }
 
-          const screenshot = (exec.screenshotPath && exec.screenshotPath !== 'N/A')
-            ? '<a href="' + escapeHtml(exec.screenshotPath) + '" target="_blank" class="btn-table btn-table-screenshot"><i class="fas fa-image"></i> View Screenshot</a>'
-            : '<span class="empty-cell">—</span>';
+          // Screenshot shown for this row is the payment page capture only
+          const shotPaths = [];
+          if (Array.isArray(exec.screenshots)) {
+            for (const shot of exec.screenshots) {
+              if (shot && shot !== 'N/A' && !shotPaths.includes(shot)) shotPaths.push(shot);
+            }
+          }
+          if (exec.screenshotPath && exec.screenshotPath !== 'N/A' && !shotPaths.includes(exec.screenshotPath)) {
+            shotPaths.push(exec.screenshotPath);
+          }
+          const paymentShotPath = shotPaths.find((p) => /payment-page\.png$/i.test(p))
+            || shotPaths.find((p) => /payment/i.test(p))
+            || '';
+
+          // Every stage capture stays reachable: the payment shot is the primary button,
+          // the rest are listed (with stage labels) in an expandable "more captures" block.
+          const otherShots = shotPaths.filter((p) => p !== paymentShotPath);
+          const moreShots = otherShots.length
+            ? '<details class="shot-more"><summary>' + otherShots.length + ' more capture' + (otherShots.length === 1 ? '' : 's') + '</summary><div class="shot-list">' +
+              otherShots.map((p) => '<a href="' + escapeHtml(p) + '" target="_blank" title="' + escapeHtml(p) + '">' + escapeHtml(shotLabel(p)) + '</a>').join('') +
+              '</div></details>'
+            : '';
+          let screenshot = '<span class="empty-cell">—</span>';
+          if (paymentShotPath || moreShots) {
+            screenshot = '<div class="shot-cell">' +
+              (paymentShotPath
+                ? '<a href="' + escapeHtml(paymentShotPath) + '" target="_blank" class="btn-table btn-table-screenshot" title="Payment page screenshot"><i class="fas fa-image"></i> View Screenshot</a>'
+                : '') +
+              moreShots +
+            '</div>';
+          }
 
           const attempts = exec.retries != null ? (exec.retries + 1) : 1;
           const attemptBadge = '<span class="exec-attempts">Attempt #' + attempts + '</span>';
@@ -339,7 +428,9 @@ function generateReportHtml(data) {
               device: exec.device,
               browser: exec.browser,
               error: exec.error,
-              testBlocks: exec.testBlocks || []
+              testBlocks: exec.testBlocks || [],
+              failureUrl: exec.failureUrl || 'N/A',
+              failureDomPath: exec.failureDomPath || 'N/A'
             };
 
             const shortErr = exec.error.length > 35 ? exec.error.substring(0, 35) + '…' : exec.error;
@@ -377,7 +468,7 @@ function generateReportHtml(data) {
           }
 
           cardsHtml += '<tr>' +
-            '<td><div class="test-script-cell"><strong class="test-title">' + escapeHtml(formattedTitle) + '</strong><span class="test-file">' + escapeHtml(exec.testScript) + '</span>' + blocksBadgeHtml + contactUsBadgeHtml + '</div></td>' +
+            '<td><div class="test-script-cell"><strong class="test-title">' + escapeHtml(formattedTitle) + '</strong><span class="test-file">' + escapeHtml(exec.testScript) + '</span>' + blocksBadgeHtml + '</div></td>' +
             '<td><div class="env-cell">' +
               '<span class="platform-chip"><i class="' + (exec.device === 'Android' ? 'fab' : exec.device === 'iOS' ? 'fab' : 'fas') + ' ' + getDeviceIcon(exec.device) + '"></i> ' + escapeHtml(exec.device) + '</span>' +
               '<span class="engine-chip"><i class="fab ' + getBrowserIcon(exec.browser) + '"></i> ' + escapeHtml(exec.browser) + '</span>' +
@@ -404,6 +495,7 @@ function generateReportHtml(data) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'">
   <title>Playwright Automation Test Report</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -618,6 +710,13 @@ function generateReportHtml(data) {
     .btn-table { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 11.5px; font-weight: 600; text-decoration: none; cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent; white-space: nowrap; }
     .btn-table-url { background: #eff6ff; color: var(--accent); border-color: #bfdbfe; }
     .btn-table-url:hover { background: var(--accent); color: white; border-color: var(--accent); }
+    .shot-cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+    .shot-more summary { cursor: pointer; font-size: 10.5px; font-weight: 600; color: #7c3aed; list-style: none; }
+    .shot-more summary::-webkit-details-marker { display: none; }
+    .shot-more summary::before { content: '▸ '; }
+    .shot-more[open] summary::before { content: '▾ '; }
+    .shot-list { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; max-width: 160px; }
+    .shot-list a { font-size: 10px; color: #0284c7; text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .btn-table-screenshot { background: #fdf4ff; color: #c084fc; border-color: #f3e8ff; }
     .btn-table-screenshot:hover { background: #c084fc; color: white; border-color: #c084fc; }
     .btn-table-details { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
@@ -744,9 +843,9 @@ function generateReportHtml(data) {
   </script>
 
   <script>
-    const executionErrorStore = new Map(${JSON.stringify(Object.entries(errorStoreObj))});
-    const executionUrlsStore = new Map(${JSON.stringify(Object.entries(urlsStoreObj))});
-    const executionTestBlocksStore = new Map(${JSON.stringify(Object.entries(testBlocksStoreObj))});
+    const executionErrorStore = new Map(${safeJsonForScript(Object.entries(errorStoreObj))});
+    const executionUrlsStore = new Map(${safeJsonForScript(Object.entries(urlsStoreObj))});
+    const executionTestBlocksStore = new Map(${safeJsonForScript(Object.entries(testBlocksStoreObj))});
 
     function escapeHtml(str) {
       if (!str) return '';
@@ -779,8 +878,20 @@ function generateReportHtml(data) {
             '</tbody></table></div>';
         }
 
+        let failureContext = '';
+        if ((errorData.failureUrl && errorData.failureUrl !== 'N/A') || (errorData.failureDomPath && errorData.failureDomPath !== 'N/A')) {
+          failureContext = '<div style="margin-top:8px;font-size:11.5px;color:#475569;">' +
+            (errorData.failureUrl && errorData.failureUrl !== 'N/A'
+              ? '<div><strong>Failed at:</strong> <a href="' + escapeHtml(errorData.failureUrl) + '" target="_blank" style="color:#0284c7;text-decoration:underline;">' + escapeHtml(errorData.failureUrl) + '</a></div>'
+              : '') +
+            (errorData.failureDomPath && errorData.failureDomPath !== 'N/A'
+              ? '<div style="margin-top:2px;"><strong>DOM snapshot:</strong> <a href="' + escapeHtml(errorData.failureDomPath) + '" target="_blank" style="color:#0284c7;text-decoration:underline;">open HTML</a></div>'
+              : '') +
+            '</div>';
+        }
+
         errorModalMeta.innerHTML = '<strong>' + escapeHtml(errorData.title) + '</strong> &bull; ' +
-          '<span>' + escapeHtml(errorData.device) + ' / ' + escapeHtml(errorData.browser) + '</span>' + blocksTable;
+          '<span>' + escapeHtml(errorData.device) + ' / ' + escapeHtml(errorData.browser) + '</span>' + failureContext + blocksTable;
       }
       if (errorModalTrace) {
         errorModalTrace.textContent = errorData.error;
@@ -832,7 +943,7 @@ function generateReportHtml(data) {
             titleStr +
             '<div class="url-history-box">' + escapeHtml(h.url) + '</div>' +
             '<div class="url-history-actions">' +
-              '<button type="button" class="btn-table btn-table-icon" onclick="copySingleUrl(\'' + escapeHtml(h.url) + '\', this)" title="Copy URL"><i class="fas fa-copy"></i> Copy</button>' +
+              '<button type="button" class="btn-table btn-table-icon" onclick="copySingleUrl(\\'' + escapeHtml(h.url) + '\\', this)" title="Copy URL"><i class="fas fa-copy"></i> Copy</button>' +
               '<a href="' + escapeHtml(h.url) + '" target="_blank" class="btn-table btn-table-url"><i class="fas fa-external-link-alt"></i> Open URL</a>' +
             '</div>' +
           '</div>';

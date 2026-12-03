@@ -5,7 +5,7 @@
  * Starts directly from the application page URL.
  */
 
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getDepartureDate,
@@ -16,7 +16,20 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://indonesia-e-visa.com';
+// /visa-status/ is a 404 on this portal. The two live lookup pages, both linked from
+// /application/ and checked without a browser (HTTP 200, forms present):
+//   /application-status/  -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-partially/  -> temporary_application_id + #chk (complete_partially_filled)
+// Both redirect to /application/?a=edit&o=…, /document-upload/<id>/ and /visa-payment/<id>.
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('indonesia-e-visa.com — Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
 
@@ -25,7 +38,8 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Open application page directly ──
 
-    await page.goto('https://indonesia-e-visa.com/application/');
+    const response = await page.goto(`${PORTAL}/application/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -36,7 +50,7 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── General details ──
 
     await page.getByRole('textbox', { name: 'name' })
-        .fill('Abhijeet');
+        .fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'email' })
         .fill('dm443790@gmail.com');
@@ -89,7 +103,7 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Register ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -109,7 +123,7 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('Abhi');
+    }).fill('Rupesh');
 
     // Date of Birth (Auto-calculated: 25 years old)
     const dob = getDateOfBirth();
@@ -142,7 +156,7 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
         .selectOption(passExp.day);
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#mother_name_0')
         .fill('na');
@@ -160,10 +174,34 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
         .fill('na');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // ── Submit & Preview ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -171,6 +209,23 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     } catch {
         console.log('Network never went idle, continuing anyway');
     }
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_p, #order_id_spn, #order_id')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(1000);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
 
@@ -183,10 +238,14 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Resolve upload file path ──
 
+    // Order matters: the 1.8 KB placeholder PNG is refused by this portal's /api/ upload
+    // endpoint (it answers SUCCESS for tests/assets/10kb.jpg and leaves the slot empty for
+    // the placeholder), so the real JPEG is tried first.
     const uploadCandidates = [
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
+        path.resolve(__dirname, '..', '..', 'tests', 'assets', '10kb.jpg'),
         path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
         path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
     ];
 
     const uploadFilePath = uploadCandidates.find(
@@ -233,9 +292,21 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     // ── Save & Continue ──
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
-    await page.getByRole('button', { name: 'Save & Continue' })
-        .click();
+    await capturescreenshot(page, '06-document-uploaded');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
+    // =========================================================================
+    await checkStage('document-upload');
+
+    // This portal's document page has NO "Save & Continue" button: its continue control is
+    // <input type="submit" name="temporary_save" value="OK"> (onclick final_submit(0)).
+    const saveContinue = page.getByRole('button', { name: 'Save & Continue' });
+    if (await saveContinue.count()) {
+        await saveContinue.first().click();
+    } else {
+        await page.locator('input[name="temporary_save"]').first().click();
+    }
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -250,19 +321,12 @@ test('Indonesia Visa Application', async ({ page, waitForCaptcha }) => {
     ).toBeVisible({ timeout: 30000 });
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT STAGE
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')

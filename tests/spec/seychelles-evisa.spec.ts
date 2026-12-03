@@ -5,7 +5,7 @@
  * Starts directly from the application page URL.
  */
 
-import { test, expect, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
@@ -13,7 +13,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
+test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
 
@@ -22,7 +22,8 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Open application page directly ──
 
-    await page.goto('https://seychelles-evisa.com/apply-now/');
+    const response = await page.goto('https://seychelles-evisa.com/apply-now/');
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -74,6 +75,8 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Register ──
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
 
@@ -132,12 +135,16 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('button', { name: 'Next' })
         .click();
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
 
 
     // ── Confirm & Submit ──
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '03-preview-page');
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
 
@@ -150,10 +157,12 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Resolve upload file path ──
 
+    // This portal family's /api/ endpoint refuses the 1.8 KB placeholder PNG, so the real
+    // JPEG is tried first (same rule as the UK/Qatar specs on this upload layout).
     const uploadCandidates = [
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
         path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
         path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
-        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
     ];
 
     const uploadFilePath = uploadCandidates.find(
@@ -192,6 +201,8 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Save & Continue ──
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '06-document-uploaded');
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
 
@@ -206,6 +217,8 @@ test('Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
     // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
     // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
     // =========================================================================
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '09-payment-page');
     await verifyDirectUrls(page, {
         stageName: 'payment',
         orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',

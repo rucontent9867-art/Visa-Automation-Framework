@@ -51,13 +51,18 @@ export function extractCaptchaText(
   field: string = 'd',
   iterations: number = 3
 ): string {
-  if (!responseData || !responseData[field]) {
+  const candidates = [field, 'c', 'd'].filter((name, index, all) => all.indexOf(name) === index);
+  const selectedField = candidates.find(name =>
+    typeof responseData?.[name] === 'string' && !!responseData[name]
+  );
+
+  if (!responseData || !selectedField) {
     throw new Error(
-      `Captcha field "${field}" not found in response. ` +
+      `Captcha field "${field}" (or fallback c/d) not found in response. ` +
       `Available keys: ${Object.keys(responseData || {}).join(', ') || 'none'}`
     );
   }
 
-  const encodedValue = String(responseData[field]);
+  const encodedValue = String(responseData[selectedField]);
   return decodeBase64NTimes(encodedValue, iterations);
 }

@@ -101,7 +101,7 @@ The application is structured into four main layers:
 - **Hardware Concurrency Safety Guard**: Auto-detects system CPU cores and available RAM to calculate optimal worker batching and throttle execution under memory pressure.
 - **Configurable Retries & Headless Execution**: Toggle headless/headed browser windows and set retry limits (0 to 10 attempts) per test.
 - **Report Preferences**: Toggle settings to exclude stopped runs, hide incomplete tests, and control explicit screenshot capture.
-- **Interactive Offline HTML Reporting (`reports/execution-report.html`)**: Self-contained HTML report with date-wise tab navigation, date search picker, session accordions, status filters, screenshot links, and full stack trace modal viewers.
+- **Interactive Offline HTML Reporting (`reports/execution-report.html`)**: Self-contained HTML report with date-wise tab navigation, date search picker, independent expandable session cards (opening one does not collapse the others), status filters, screenshot links, and full stack trace modal viewers.
 - **Formatted Excel Reporting (`reports/test-reports.xlsx`)**: Auto-maintained Excel workbook with separate date sheets (`YYYY-MM-DD`), color-coded status cells, and screenshot hyperlinks.
 - **Shared Screenshots Artifacts (`/screenshots`)**: Single unified screenshot directory preventing file duplication across report formats.
 - **System Health Diagnostics**: Real-time modal checking backend API reachability, Playwright installation, browser binary availability, and available system RAM/vCPU metrics.
@@ -246,10 +246,27 @@ TEST_DIR=./tests/spec
 # Default: 3000
 PORT=3000
 
+# HOST: Network interface for the server
+# Default: 127.0.0.1 (local-only)
+HOST=127.0.0.1
+
+# API_KEY: At least 32 random bytes when HOST is not a loopback address.
+# Keep this secret out of source control. The dashboard prompts for Basic Auth
+# (username "dashboard", password API_KEY); API clients can use X-API-Key.
+API_KEY=
+
+# ALLOW_LIVE_PORTAL_TESTS: Explicit opt-in for the generator's live verification.
+# Keep false unless testing is authorized by the portal owner.
+ALLOW_LIVE_PORTAL_TESTS=false
+
 # CI: Set to true in continuous integration environments
 # Default: false
 CI=false
 ```
+
+For container deployment, the server binds to `0.0.0.0`, so provide `API_KEY` as a runtime secret. Put the dashboard behind HTTPS; do not expose it directly to the public internet without an authenticated proxy and network restrictions. Local runs remain bound to loopback by default.
+
+An execution interrupted by a server restart is marked stopped rather than replayed, since replaying a live application flow could create a duplicate application.
 
 ### Explaining `APP_TITLE` & `TEST_DIR`
 
@@ -280,12 +297,11 @@ npm run lint
 # Compile TypeScript files
 npm run build
 
-# Run Playwright tests directly from CLI in headless mode
-npm run test:dev
-
-# Run Playwright tests directly from CLI in headed mode
-npm run test:headed
+# List discovered Playwright tests without submitting portal forms
+npx playwright test --list
 ```
+
+The visa application specs target live services. Do not run them in general CI, with automatic retries, or against a portal without explicit authorization and a controlled test account.
 
 ---
 
@@ -323,20 +339,23 @@ A standalone, interactive report displaying session histories and test outcomes.
 
 - **Date-Wise Navigation Tabs**: Group run sessions by execution date (`YYYY-MM-DD`).
 - **Date Search Picker**: Search and filter test runs by calendar date.
-- **Embedded Snapshot Data (`__REPORT_DATA__`)**: Contains full JSON payload for client-side filtering and accordion interaction.
+- **Embedded Snapshot Data (`__REPORT_DATA__`)**: Contains full JSON payload for client-side filtering and card interaction.
 - **Error Trace Modal**: Click **View Details** on failed tests to open a popup with the complete stack trace and copy-to-clipboard functionality.
-- **Screenshot Links**: Click **View Screenshot** to view captured full-resolution image artifacts.
+- **Independent Spec Cards**: expanding one script card leaves the other cards open; the page no longer collapses sections above the one you clicked (which used to make the view jump upward).
+- **Numbered Flow Steps**: the session report (`/reports/session/<id>`) shows one block per capture, in the fixed 1–13 stage order — Application form, Application details, Preview page, Application Status + Complete partially lookups at preview/document-upload/payment, Document upload, Payment page, Contact Us (13 points).
+- **Screenshot Links**: each step links the full-resolution image and prints the exact page URL it was taken on (`captures.json`, falling back to `resolvedUrl`), never the lookup form URL.
 
 ### Excel Report (`reports/test-reports.xlsx`)
 
 An automated Excel workbook generated using `ExcelJS`.
 
-- **Date Worksheets**: Creates or appends rows to date sheets matching execution dates (`YYYY-MM-DD`).
+- **Date Worksheets**: Creates or appends rows to date sheets matching execution dates (`DD-MM-YYYY`, newest sheet leftmost).
 - **Color-Coded Statuses**:
   - `PASS` / `RETRY_PASS`: Soft green background with dark green text.
   - `FAIL`: Soft red background with dark red text.
   - `RUNNING`: Soft blue background with dark blue text.
 - **Direct Screenshot Links**: Hyperlinks pointing directly to captured images in `/screenshots`.
+- **Stage Evidence Columns**: the sheet carries 22 columns. Beyond the original 16 (run, date, script, environment, duration, attempts, error, Application Flow status, Payment URL/screenshot, Preview/Document order IDs, Contact Us status/screenshot, Watch Page status/screenshot) the last six are `Preview Status`, `Preview Complete`, `Document Status`, `Document Complete`, `Payment Status` and `Payment Complete` screenshot links — the same stage evidence the HTML report shows.
 
 ### Shared Screenshots Directory (`/screenshots`)
 
@@ -345,9 +364,18 @@ Screenshots captured during test execution are saved to a central `/screenshots`
 screenshots/
 └── <timestamp>/
     └── <spec-filename>/
-        └── <step-name>.png
+        ├── 01-registration-filled.png
+        ├── 02-application-detail-filled.png
+        ├── 03-preview-page.png
+        ├── 06-document-uploaded.png
+        ├── 09-payment-page.png
+        ├── preview-visa-status.png        # <stage>-<lookup-slug>, written by verifyDirectUrls
+        ├── document-upload-application-status.png
+        ├── payment-complete-partially.png
+        ├── captures.json                  # image name -> the URL it was taken on
+        └── dom/<capture-name>-png.html    # page source at capture time, for selector fixes
 ```
-Both the HTML report and Excel workbook reference this shared directory, eliminating redundant copies.
+Both the HTML report and Excel workbook reference this shared directory, eliminating redundant copies. A capture is only evidence when `captures.json` records the page the image shows; if it still names the lookup form, the lookup did not submit.
 
 ---
 

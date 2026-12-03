@@ -6,24 +6,105 @@
   "browser": "Chromium",
   "viewport": "1920 x 1080",
   "status": "FAIL",
-  "retries": 3,
-  "duration": 0.2,
-  "paymentUrl": "N/A",
-  "capturedUrls": [],
-  "urlHistory": [],
-  "screenshotPath": "/screenshots/2026-11-12_17-03-24/cameroon-visa/cameroon-visa-desktop-chromium-failed.png",
-  "error": "[Cameroon Visa Application] Error: page.goto: net::ERR_NAME_NOT_RESOLVED at https://cameroon-visa.info/application/\nCall log:\n\u001b[2m  - navigating to \"https://cameroon-visa.info/application/\", waiting until \"load\"\u001b[22m\n",
+  "retries": 0,
+  "duration": 105.3,
+  "paymentUrl": "https://visit-cameroon.info/application/",
+  "capturedUrls": [
+    "https://visit-cameroon.info/application/",
+    "https://visit-cameroon.info/application-status/",
+    "https://visit-cameroon.info/complete-ongoing/"
+  ],
+  "urlHistory": [
+    {
+      "url": "https://visit-cameroon.info/application/",
+      "timestamp": "2026-11-28 00:42:37",
+      "label": "Initial Navigation"
+    },
+    {
+      "url": "https://visit-cameroon.info/application-status/",
+      "timestamp": "2026-11-28 00:42:49",
+      "label": "Direct Verification (preview): application-status"
+    },
+    {
+      "url": "https://visit-cameroon.info/complete-ongoing/",
+      "timestamp": "2026-11-28 00:43:11",
+      "label": "Direct Verification (preview): complete-ongoing"
+    },
+    {
+      "url": "https://visit-cameroon.info/application/",
+      "timestamp": "2026-11-27 19:13:48",
+      "label": "Page URL at finish"
+    }
+  ],
+  "screenshotPath": "/screenshots/2026-11-28_00-48-22/cameroon-visa/cameroon-visa-cameroon-visa-application-desktop-chromium-failed.png",
+  "screenshots": [
+    "/screenshots/2026-11-28_00-42-42/cameroon-visa/registration-page.png",
+    "/screenshots/2026-11-28_00-42-45/cameroon-visa/applicant-detail.png",
+    "/screenshots/2026-11-28_00-42-46/cameroon-visa/preview.png",
+    "/screenshots/2026-11-28_00-43-09/cameroon-visa/preview-application-status-result.png",
+    "/screenshots/2026-11-28_00-43-47/cameroon-visa/preview-complete-ongoing-result.png",
+    "/screenshots/2026-11-28_00-43-48/cameroon-visa/cameroon-visa-cameroon-visa-application-desktop-chromium-failed.png",
+    "/screenshots/2026-11-28_00-46-43/cameroon-visa/registration-page.png",
+    "/screenshots/2026-11-28_00-46-47/cameroon-visa/applicant-detail.png",
+    "/screenshots/2026-11-28_00-46-48/cameroon-visa/preview.png",
+    "/screenshots/2026-11-28_00-47-30/cameroon-visa/preview-application-status-result.png",
+    "/screenshots/2026-11-28_00-48-22/cameroon-visa/preview-complete-ongoing-result.png",
+    "/screenshots/2026-11-28_00-48-22/cameroon-visa/cameroon-visa-cameroon-visa-application-desktop-chromium-failed.png"
+  ],
+  "failureUrl": "https://visit-cameroon.info/application/",
+  "failureDomPath": "/screenshots/2026-11-28_00-48-23/cameroon-visa/dom/cameroon-visa-desktop-chromium-failed.html",
+  "contactUsEnabled": false,
+  "contactUsStatus": "SKIPPED",
+  "contactUsScreenshot": "N/A",
+  "contactUsReason": "",
+  "visaStatusUrl": "N/A",
+  "visaStatusScreenshot": "N/A",
+  "completePartiallyUrl": "N/A",
+  "completePartiallyScreenshot": "N/A",
+  "directUrlVerifications": [
+    {
+      "stage": "preview",
+      "slug": "application-status",
+      "url": "https://visit-cameroon.info/application-status/",
+      "resolvedUrl": "https://visit-cameroon.info/application-status/",
+      "resolvedStagePage": "preview",
+      "expectedStagePage": "preview",
+      "success": false,
+      "error": "Lookup did not resolve: still on the lookup form after submit",
+      "screenshot": "screenshots/2026-11-28_00-47-30/cameroon-visa/preview-application-status-result.png"
+    },
+    {
+      "stage": "preview",
+      "slug": "complete-ongoing",
+      "url": "https://visit-cameroon.info/complete-ongoing/",
+      "resolvedUrl": "https://visit-cameroon.info/complete-ongoing/",
+      "resolvedStagePage": "unknown",
+      "expectedStagePage": "preview",
+      "success": false,
+      "error": "Lookup did not resolve: still on the lookup form after submit",
+      "screenshot": "screenshots/2026-11-28_00-48-22/cameroon-visa/preview-complete-ongoing-result.png"
+    }
+  ],
+  "error": "[Cameroon Visa Application] Error: preview | application-status: Lookup did not resolve: still on the lookup form after submit (landed on https://visit-cameroon.info/application-status/)\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
   "failedStep": "Unknown",
-  "startTime": "2026-11-12 17:03:24",
-  "endTime": "2026-11-12 17:03:24",
+  "startTime": "2026-11-27 19:16:37",
+  "endTime": "2026-11-27 19:18:22",
   "testBlocks": [
     {
       "title": "Cameroon Visa Application",
       "status": "FAIL",
-      "duration": 0.2,
-      "error": "Error: page.goto: net::ERR_NAME_NOT_RESOLVED at https://cameroon-visa.info/application/\nCall log:\n\u001b[2m  - navigating to \"https://cameroon-visa.info/application/\", waiting until \"load\"\u001b[22m\n",
+      "duration": 105.3,
+      "error": "Error: preview | application-status: Lookup did not resolve: still on the lookup form after submit (landed on https://visit-cameroon.info/application-status/)\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
       "failedStep": "Unknown",
-      "screenshotPath": "/screenshots/2026-11-12_17-03-24/cameroon-visa/cameroon-visa-desktop-chromium-failed.png"
+      "screenshotPath": "/screenshots/2026-11-28_00-48-22/cameroon-visa/cameroon-visa-cameroon-visa-application-desktop-chromium-failed.png",
+      "screenshots": [
+        "/screenshots/2026-11-28_00-46-43/cameroon-visa/registration-page.png",
+        "/screenshots/2026-11-28_00-46-47/cameroon-visa/applicant-detail.png",
+        "/screenshots/2026-11-28_00-46-48/cameroon-visa/preview.png",
+        "/screenshots/2026-11-28_00-47-30/cameroon-visa/preview-application-status-result.png",
+        "/screenshots/2026-11-28_00-48-22/cameroon-visa/preview-complete-ongoing-result.png",
+        "/screenshots/2026-11-28_00-48-22/cameroon-visa/cameroon-visa-cameroon-visa-application-desktop-chromium-failed.png"
+      ]
     }
   ],
   "passCount": 0,

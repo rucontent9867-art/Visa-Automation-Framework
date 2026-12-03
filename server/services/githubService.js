@@ -5,7 +5,7 @@
  * branches/tags listing, and repository configuration using Git CLI and GitHub REST API.
  */
 
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -40,19 +40,69 @@ function saveConfig(newConfig) {
   return updated;
 }
 
-function runGit(command) {
-  let cmd = command;
-  if (cmd.startsWith('git ') && !cmd.includes('safe.directory')) {
-    cmd = cmd.replace(/^git\s+/, 'git -c safe.directory=* ');
+// Git refs are passed straight to the git binary, so they must not be able to turn into
+// an option (`-f`) or a path traversal (`../`).
+const SAFE_GIT_REF = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
+
+function assertSafeRef(value, label = 'ref') {
+  const ref = String(value == null ? '' : value).trim();
+  if (!ref || !SAFE_GIT_REF.test(ref) || ref.includes('..')) {
+    throw new Error(`Invalid git ${label}: ${JSON.stringify(String(value))}`);
   }
+  return ref;
+}
+
+/**
+ * Run git WITHOUT a shell. Arguments are passed as an argv array, so `|`, `>`, `&&`,
+ * `$(...)` and newlines inside a commit message or URL are inert data rather than syntax.
+ * (The previous implementation built a shell string and only blocklisted a few characters.)
+ */
+function runGitArgs(args) {
+  if (!Array.isArray(args) || args.length === 0) {
+    return Promise.reject(new Error('Empty git command rejected'));
+  }
+  const argv = args.map((a) => String(a));
+  if (argv.some((a) => a.startsWith('--upload-pack') || a.startsWith('--exec') || a === '-c' || a === '--config')) {
+    return Promise.reject(new Error('Unsafe git command rejected'));
+  }
+  const fullArgs = ['-c', 'safe.directory=*', ...argv];
   return new Promise((resolve, reject) => {
-    exec(cmd, { cwd: process.cwd(), maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
+    execFile('git', fullArgs, { cwd: process.cwd(), maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
       if (error) {
         return reject(new Error(stderr || error.message));
       }
       resolve(stdout ? stdout.trim() : '');
     });
   });
+}
+
+/**
+ * Backwards-compatible string form: tokenises into argv (honouring single/double quotes)
+ * and delegates to runGitArgs, so no shell ever parses the command.
+ */
+function runGit(command) {
+  if (typeof command !== 'string' || !command.trim()) {
+    return Promise.reject(new Error('Empty git command rejected'));
+  }
+  if (/[\0\r\n]/.test(command)) {
+    return Promise.reject(new Error('Unsafe git command rejected'));
+  }
+  const tokens = [];
+  const re = /"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g;
+  let match;
+  while ((match = re.exec(command)) !== null) {
+    if (match[1] !== undefined) {
+      tokens.push(match[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+    } else if (match[2] !== undefined) {
+      tokens.push(match[2]);
+    } else {
+      tokens.push(match[3]);
+    }
+  }
+  if (tokens[0] !== 'git') {
+    return Promise.reject(new Error('Only git commands are allowed'));
+  }
+  return runGitArgs(tokens.slice(1));
 }
 
 async function ensureGitRepo() {
@@ -72,8 +122,8 @@ async function ensureGitRepo() {
   const config = getConfig();
   if (config.authorName && config.authorEmail) {
     try {
-      await runGit(`git config user.name "${config.authorName}"`);
-      await runGit(`git config user.email "${config.authorEmail}"`);
+      await runGitArgs(['config', 'user.name', String(config.authorName)]);
+      await runGitArgs(['config', 'user.email', String(config.authorEmail)]);
     } catch (e) {
       // ignore
     }
@@ -95,7 +145,7 @@ async function getStatus() {
     
     let commitLog = [];
     try {
-      const logStr = await runGit('git log -n 10 --format="%h|%an|%ar|%s"');
+      const logStr = await runGitArgs(['log', '-n', '10', '--format=%h|%an|%ar|%s']);
       if (logStr) {
         commitLog = logStr.split('\n').map(line => {
           const [hash, author, time, message] = line.split('|');
@@ -165,10 +215,10 @@ async function configureRemote() {
     // Ignore if origin didn't exist
   }
 
-  await runGit(`git remote add origin "${remoteUrl}"`);
+  await runGitArgs(['remote', 'add', 'origin', String(remoteUrl)]);
   if (config.authorName && config.authorEmail) {
-    await runGit(`git config user.name "${config.authorName.replace(/"/g, '')}"`);
-    await runGit(`git config user.email "${config.authorEmail.replace(/"/g, '')}"`);
+    await runGitArgs(['config', 'user.name', String(config.authorName)]);
+    await runGitArgs(['config', 'user.email', String(config.authorEmail)]);
   }
 }
 
@@ -179,7 +229,7 @@ async function pushChanges(commitMessage, targetBranch) {
   const config = getConfig();
   await configureRemote();
 
-  const finalBranch = (targetBranch && targetBranch.trim()) ? targetBranch.trim() : (config.branch || 'main');
+  const finalBranch = assertSafeRef((targetBranch && targetBranch.trim()) ? targetBranch : (config.branch || 'main'), 'branch');
 
   // If targetBranch is provided and differs from current branch, checkout -B targetBranch
   let currentBranch = '';
@@ -190,7 +240,7 @@ async function pushChanges(commitMessage, targetBranch) {
   }
 
   if (targetBranch && targetBranch.trim() && targetBranch.trim() !== currentBranch) {
-    await runGit(`git checkout -B ${finalBranch}`);
+    await runGitArgs(['checkout', '-B', finalBranch]);
   }
 
   // Stage changes
@@ -199,26 +249,26 @@ async function pushChanges(commitMessage, targetBranch) {
   // Check if anything to commit
   const status = await runGit('git status --porcelain');
   if (status) {
-    const escapedMsg = commitMessage.replace(/"/g, '\\"');
-    await runGit(`git commit -m "${escapedMsg}"`);
+    // Passed as a single argv entry: quotes, `|`, `$(...)` are literal text.
+    await runGitArgs(['commit', '-m', String(commitMessage)]);
   }
 
   try {
-    await runGit(`git push -u origin ${finalBranch}`);
+    await runGitArgs(['push', '-u', 'origin', finalBranch]);
   } catch (pushErr) {
     // If push is rejected due to workflow scope, auto-untrack .github and retry
     if (pushErr.message && pushErr.message.includes("without 'workflow' scope")) {
       console.log('[githubService] Token lacks workflow scope. Automatically untracking .github/workflows and retrying push...');
       try {
-        await runGit('git rm --cached -r .github/workflows 2>/dev/null || true');
+        await runGitArgs(['rm', '--cached', '-r', '.github/workflows']).catch(() => {});
         let gitignore = fs.existsSync('.gitignore') ? fs.readFileSync('.gitignore', 'utf8') : '';
         if (!gitignore.includes('.github/')) {
           gitignore += '\n.github/\n';
           fs.writeFileSync('.gitignore', gitignore, 'utf8');
           await runGit('git add .gitignore');
         }
-        await runGit('git commit --amend --no-edit || true');
-        await runGit(`git push -u origin ${finalBranch}`);
+        await runGitArgs(['commit', '--amend', '--no-edit']).catch(() => {});
+        await runGitArgs(['push', '-u', 'origin', finalBranch]);
         return {
           ok: true,
           success: true,
@@ -386,7 +436,7 @@ async function getRemoteVersions() {
 }
 
 async function pullVersion(versionName) {
-  const targetRef = versionName || 'main';
+  const targetRef = assertSafeRef(versionName || 'main', 'ref');
   const config = getConfig();
   await configureRemote();
 
@@ -400,8 +450,8 @@ async function pullVersion(versionName) {
   }
 
   if (isTag) {
-    await runGit('git fetch origin --tags --prune');
-    await runGit(`git checkout ${targetRef}`);
+    await runGitArgs(['fetch', 'origin', '--tags', '--prune']);
+    await runGitArgs(['checkout', targetRef]);
     return {
       ok: true,
       success: true,
@@ -412,13 +462,13 @@ async function pullVersion(versionName) {
   }
 
   // Otherwise, branch pull
-  await runGit('git fetch origin --prune');
+  await runGitArgs(['fetch', 'origin', '--prune']);
   try {
-    await runGit(`git checkout ${targetRef}`);
+    await runGitArgs(['checkout', targetRef]);
   } catch (e) {
-    await runGit(`git checkout -b ${targetRef} origin/${targetRef}`);
+    await runGitArgs(['checkout', '-b', targetRef, `origin/${targetRef}`]);
   }
-  await runGit(`git pull origin ${targetRef}`);
+  await runGitArgs(['pull', 'origin', targetRef]);
 
   return { ok: true, success: true, detached: false, ref: targetRef, message: `Successfully updated framework to version '${targetRef}'!` };
 }
@@ -466,7 +516,7 @@ async function rollbackToTag(tag) {
   if (!tag || !tag.trim()) {
     throw new Error('Tag name is required for rollback.');
   }
-  const targetTag = tag.trim();
+  const targetTag = assertSafeRef(tag.trim(), 'tag');
   const config = getConfig();
   if (!config.repoUrl) {
     throw new Error('Repository URL not configured.');
@@ -492,8 +542,8 @@ async function rollbackToTag(tag) {
   }
 
   await configureRemote();
-  await runGit('git fetch origin --tags --prune');
-  await runGit(`git checkout ${targetTag}`);
+  await runGitArgs(['fetch', 'origin', '--tags', '--prune']);
+  await runGitArgs(['checkout', targetTag]);
 
   return {
     ok: true,

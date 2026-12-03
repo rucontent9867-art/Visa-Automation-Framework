@@ -1,0 +1,20 @@
+{
+  "folderName": "backup-pre-bahrain-benin-clean",
+  "relativePath": "backups/backup-pre-bahrain-benin-clean",
+  "createdAt": "2026-11-30T21:59:32.953Z",
+  "timestamp": "2026-12-01_03-29-27",
+  "sessionsCount": 33,
+  "executionsCount": 46,
+  "screenshotsCount": 1160,
+  "totalFilesCount": 3189,
+  "totalSizeBytes": 1170148695,
+  "totalSizeFormatted": "1115.94 MB",
+  "filesIncluded": [
+    "data/store.json",
+    "reports/execution-report.html",
+    "reports/screenshots",
+    "reports/test-reports.xlsx",
+    "reports/~$test-reports.xlsx",
+    "screenshots/ (1160 images)"
+  ]
+}

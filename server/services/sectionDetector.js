@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 // Canonical section metadata & recognition patterns
 const CANONICAL_PATTERNS = [
@@ -203,6 +204,34 @@ function detectTestSection(title, precedingCode = '', blockCode = '', describeCo
  * @param {string} content Full spec file text
  * @returns {Array<{ title: string, section: string, sectionId: string, line: number, tags: string[] }>}
  */
+/**
+ * A test() block ends at the first line that closes it at column 0 (`});`). Everything in
+ * this repo follows that shape, so the span is unambiguous without a full parser.
+ */
+function blockSpan(lines, startIdx) {
+  let end = lines.length - 1;
+  for (let k = startIdx; k < lines.length; k++) {
+    if (/^\}\);?\s*$/.test(lines[k])) {
+      end = k;
+      break;
+    }
+  }
+  return lines.slice(startIdx, end + 1);
+}
+
+/**
+ * Fingerprint of one test block. Blank lines and trailing spaces are normalised so that
+ * formatting churn does not invalidate a run, while any real code change does.
+ */
+function hashBlock(lines, startIdx) {
+  const text = blockSpan(lines, startIdx)
+    .map((l) => l.replace(/\s+$/, ''))
+    .join('\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+  return crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
+}
+
 function parseSpecContent(content) {
   const lines = content.split('\n');
   const results = [];
@@ -245,6 +274,9 @@ function parseSpecContent(content) {
         sectionId,
         line: lineNum,
         tags,
+        // Per-block fingerprint: status is tracked per section, so the fingerprint of the
+        // block(s) in that section decides whether its evidence is still valid.
+        hash: hashBlock(lines, i),
       });
     }
   }
@@ -368,12 +400,40 @@ function getDisabledTestTitles(specFileName, disabledSections) {
  * @param {string[]|string} disabledSections
  * @returns {string[]|null} Array of exact test title regex strings or null if none
  */
+/**
+ * Fingerprints of every section in a spec file, taken as the file is right now.
+ * Sections with more than one test block are combined so the result stays one hash per
+ * section (changing any of its blocks changes it).
+ *
+ * @param {string} specFileName
+ * @returns {Object} section name -> hash
+ */
+function hashesForSpec(specFileName) {
+  const out = {};
+  const groups = {};
+  for (const block of getTestsForSpec(specFileName)) {
+    if (!block.section || !block.hash) continue;
+    (groups[block.section] = groups[block.section] || []).push(block.hash);
+  }
+  for (const [section, list] of Object.entries(groups)) {
+    out[section] = list.length === 1
+      ? list[0]
+      : crypto.createHash('sha1').update(list.slice().sort().join('|')).digest('hex').slice(0, 12);
+  }
+  return out;
+}
+
 function getGrepInvertPatterns(specFileName, disabledSections) {
   const titlesToSkip = getDisabledTestTitles(specFileName, disabledSections);
   if (titlesToSkip.length === 0) return null;
 
   return titlesToSkip.map((title) => {
-    return title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Anchored at the END of the full title, with an optional describe prefix.
+    // An unanchored pattern made "X Visa Application" also match
+    // "X Visa Application (resume existing order)", so disabling the Application Flow
+    // section silently skipped the Resume section that was still enabled.
+    return `^.*${escaped}\\s*$`;
   });
 }
 
@@ -384,6 +444,7 @@ module.exports = {
   scanAllSections,
   getDisabledTestTitles,
   getGrepInvertPatterns,
+  hashesForSpec,
   normalizeSectionName,
   getSectionId,
 };

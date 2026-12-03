@@ -10,6 +10,17 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const { generateSingleExecutionConfig, writeConfig, cleanupConfig } = require('./configGenerator');
+const sectionPolicy = require('./sectionPolicy');
+
+// Track spawned child processes for graceful shutdown
+const _children = new Set();
+function killAllChildren() {
+  for (const c of _children) {
+    try { c.kill('SIGTERM'); } catch (e) {}
+  }
+  _children.clear();
+}
+module.exports.killAllChildren = killAllChildren;
 
 function cleanTempResultForExecution(testKey, device, browser) {
   const tempDir = path.join(process.cwd(), '.temp-results');
@@ -37,11 +48,56 @@ function readResultJsonForExecution(testKey, device, browser) {
   }
 }
 
-async function runSingleExecution({ testFile, browser, device, retries = 2, headless = true, enableScreenshotCapture = false, contactUsEnabled = false, sessionTimestamp, timeouts, disabledSections, enabledSections }, onEvent) {
+async function runSingleExecution({ testFile, executionId, browser, device, retries = 0, headless = true, enableScreenshotCapture = false, contactUsEnabled = false, sessionTimestamp, timeouts, disabledSections, enabledSections }, onEvent) {
   const testKey = path.basename(testFile).replace(/\.(spec|test)\.(ts|js)$/, '');
   cleanTempResultForExecution(testKey, device, browser);
 
-  const configStr = generateSingleExecutionConfig({ testFile, browser, device, retries, headless, timeouts, disabledSections, enabledSections });
+  // Resolve the sections once through the shared policy. Application Flow runs on every
+  // browser/device; Contact Us and Watch Page are Chromium Desktop only. There is no
+  // fallback to another section when the user's selection leaves nothing runnable.
+  const resolved = sectionPolicy.resolveSections({
+    specFile: testFile,
+    device,
+    browser,
+    enabledSections,
+    disabledSections,
+  });
+  const effectiveDisabledSections = resolved.effectiveDisabled;
+  const effectiveEnabledSections = resolved.effectiveEnabled;
+
+  if (effectiveEnabledSections.length === 0) {
+    // The API should have filtered this execution out; keep a defensive skip so a stale
+    // queued execution can never be recorded as an empty pass.
+    const ts = new Date().toISOString().replace('T', ' ').substring(0, 19);
+    return {
+      exitCode: 0,
+      stdout: '',
+      stderr: '',
+      resultJson: {
+        testScript: path.basename(testFile),
+        testName: path.basename(testFile).replace(/\.(spec|test)\.(ts|js)$/, ''),
+        device,
+        deviceType: sectionPolicy.isDesktopDevice(device) ? 'Desktop' : 'Mobile',
+        browser,
+        status: 'SKIPPED',
+        duration: 0,
+        error: `No runnable section for ${device}/${browser}: Contact Us and Watch Page are supported only on Chromium Desktop.`,
+        startTime: ts,
+        endTime: ts,
+        testBlocks: [],
+      },
+    };
+  }
+
+  // A run whose only enabled section is "Contact Us" is a reCAPTCHA run: it needs a real
+  // visible Chrome and enough time to solve a challenge, or Google rejects it instantly.
+  const CONTACT_US_SECTION_RE = /contact\s*us/i;
+  const isContactRun = !!contactUsEnabled || effectiveEnabledSections.some((section) => CONTACT_US_SECTION_RE.test(String(section)));
+  // The solver extension works in headless Chromium, so the dashboard's headless setting is
+  // honoured as-is.
+  const effectiveHeadless = headless;
+
+  const configStr = generateSingleExecutionConfig({ testFile, browser, device, retries, headless: effectiveHeadless, timeouts, disabledSections: effectiveDisabledSections, enabledSections: effectiveEnabledSections, contactUs: isContactRun });
   const configFilename = `.temp-run-${Date.now()}-${Math.floor(Math.random() * 10000)}.mjs`;
   const configPath = writeConfig(configStr, configFilename);
 
@@ -75,6 +131,13 @@ async function runSingleExecution({ testFile, browser, device, retries = 2, head
       useShell = true;
     }
 
+    // Section skips are applied as grepInvert inside the generated config. When the skipped
+    // sections cover every test in the file (e.g. a watch-page-only spec with its only
+    // section disabled), Playwright exits non-zero with "No tests found" and the dashboard
+    // reports a failure for a run that was simply asked to do nothing.
+    const hasDisabledSections = effectiveDisabledSections.length > 0;
+    if (hasDisabledSections) args.push('--pass-with-no-tests');
+
     console.log(`[testRunner] Spawning single execution for ${testFile} [${device}-${browser}]...`);
 
     let child;
@@ -91,14 +154,21 @@ async function runSingleExecution({ testFile, browser, device, retries = 2, head
           CONTACT_US_ENABLED: contactUsEnabled ? 'true' : 'false',
           SESSION_TIMESTAMP: sessionTimestamp || new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19),
           CURRENT_SPEC_KEY: testKey,
-          DISABLED_SECTIONS: Array.isArray(disabledSections) ? disabledSections.join('|||') : (disabledSections || ''),
-          ENABLED_SECTIONS: Array.isArray(enabledSections) ? enabledSections.join('|||') : (enabledSections || ''),
-          PLAYWRIGHT_TEST_TIMEOUT: String(timeouts?.testTimeout || 60000),
+          // baseTest launches the browser itself (persistent Chromium + solver extension).
+          // The Chrome profile must be unique per execution, otherwise two concurrent
+          // Playwright processes fight over the same user-data dir and the second one
+          // dies with "Target page, context or browser has been closed".
+          PLAYWRIGHT_PROFILE_ID: String(executionId || `${testKey}-${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, '-'),
+          PLAYWRIGHT_HEADLESS: effectiveHeadless ? 'true' : 'false',
+          DISABLED_SECTIONS: effectiveDisabledSections.join('|||'),
+          ENABLED_SECTIONS: effectiveEnabledSections.join('|||'),
+          PLAYWRIGHT_TEST_TIMEOUT: String(timeouts?.testTimeout || 300000),
           PLAYWRIGHT_ACTION_TIMEOUT: String(timeouts?.actionTimeout || 15000),
           PLAYWRIGHT_NAVIGATION_TIMEOUT: String(timeouts?.navigationTimeout || 30000),
           PLAYWRIGHT_ASSERTION_TIMEOUT: String(timeouts?.assertionTimeout || 15000),
         },
       });
+      if (child) _children.add(child);
     } catch (spawnErr) {
       console.error(`[testRunner] Synchronous spawn error for ${testKey}:`, spawnErr.message);
       cleanupConfig(configPath);
@@ -130,6 +200,7 @@ async function runSingleExecution({ testFile, browser, device, retries = 2, head
     });
 
     child.on('close', (code) => {
+      if (child) _children.delete(child);
       cleanupConfig(configPath);
       const resultJson = readResultJsonForExecution(testKey, device, browser);
       resolve({

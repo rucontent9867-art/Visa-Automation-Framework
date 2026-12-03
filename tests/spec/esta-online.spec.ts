@@ -1,4 +1,4 @@
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getDepartureDate,
@@ -7,8 +7,25 @@ import {
     getPassportExpiryDate,
 } from '../../utils/date';
 import { waitForUploadApi } from '../../utils/apiUpload';
+import fs from 'fs';
+import path from 'path';
 
-test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://esta-online.it.com';
+// /visa-status/ is a 404 on this portal. The two live lookup pages, both linked from
+// /apply-now/ and checked without a browser (HTTP 200, forms present):
+//   /track-application/   -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-partially/  -> temporary_application_id + #chk (complete_partially_filled)
+// Both redirect to /apply-now/?a=edit&o=…, /document-upload/<b64>/ and /visa-payment/<b64>.
+const LOOKUP_URLS = [
+    `${PORTAL}/track-application/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('esta-online.it.com — ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+    // Three lookups plus a Save & Continue retry loop do not fit the 120s global budget.
+    test.setTimeout(300_000);
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -21,7 +38,8 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // NAVIGATE
     // =====================================
 
-    await page.goto('https://esta-online.it.com/apply-now/');
+    const response = await page.goto(`${PORTAL}/apply-now/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -34,7 +52,7 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // =====================================
 
     await page.getByRole('textbox', { name: 'name' })
-        .fill('testing');
+        .fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'email' })
         .fill('dm443790@gmail.com');
@@ -84,7 +102,7 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -106,7 +124,7 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'Surname as per Passport' })
         .fill('testing');
@@ -136,7 +154,7 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
         .selectOption(passExp.day);
 
     await page.locator('#pass_no_0')
-        .fill('testing');
+        .fill(PASSPORT);
     await page.locator('#city_of_birth_0')
         .fill('testing');
     await page.locator('#address_0')
@@ -172,6 +190,29 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
         .fill('dm443790@gmail.com');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
     // =====================================
     // PREVIEW
     // =====================================
@@ -179,7 +220,7 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     await page.getByRole('button', { name: 'Next' })
         .click();
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -187,6 +228,22 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     } catch {
         console.log('Network never went idle, continuing anyway');
     }
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_spn')
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(500);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, #or, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
 
@@ -199,28 +256,75 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     await expect(page.locator('[id^="passport_form_"]'))
         .toBeVisible({ timeout: 15000 });
 
-    const uploadFile = getUploadFile();
+    // Order matters on this portal family: the 1.8 KB placeholder PNG is refused by the
+    // upload endpoint, so the real JPEG is tried first.
+    const uploadCandidates = [
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
+        path.resolve(__dirname, '..', '..', 'tests', 'assets', '10kb.jpg'),
+        getUploadFile(),
+    ];
+    const uploadFile = uploadCandidates.find(candidate => candidate && fs.existsSync(candidate));
+    if (!uploadFile) {
+        throw new Error(`No upload file found. Checked: ${uploadCandidates.join(', ')}`);
+    }
 
-    // Dynamic locators match any applicant ID without hardcoding
-    const passportContainer = page.locator('[id^="passport_form_"]').first();
-    const photoContainer = page.locator('[id^="photo_form_"]').first();
+    // The portal renders bare document inputs (id="passport_<applicationId>" / "photo_<id>")
+    // instead of the old passport_form_* containers - match either shape.
+    const passportContainer = page
+        .locator('[id^="passport_form_"], input[name="passport"][type="file"]')
+        .first();
+    const photoContainer = page
+        .locator('[id^="photo_form_"], input[name="photo"][type="file"]')
+        .first();
 
-    // Helper function to upload with API verification
+    // Helper function to upload ONE slot and prove it was accepted.
+    // The API event alone is not proof: this portal answers the upload request even when it
+    // refuses the image, leaving the slot empty and failing Save & Continue with "Please
+    // upload a file!". So the slot's own filled state (`.file-info`, shown only on success)
+    // is what is awaited, with one re-upload.
     async function uploadWithApiVerification(containerLocator: any, uploadFilePath: string, apiAction: string) {
-        const fileInput = containerLocator.locator('input[type="file"]');
-        
+        // The locator may be the container OR the file input itself
+        const nestedInput = containerLocator.locator('input[type="file"]');
+        const fileInput =
+            (await nestedInput.count().catch(() => 0)) > 0 ? nestedInput.first() : containerLocator;
+
         // Wait for file input to be attached
         await fileInput.waitFor({ state: 'attached', timeout: 10000 });
 
-        // Start listening for API response BEFORE setting file
-        const apiPromise = waitForUploadApi(page, [apiAction], 15000);
+        const name = await fileInput.getAttribute('name');
+        const src = await fileInput.getAttribute('data-src');
+        const slotInfo = page.locator(`#${name}_form_${src} .file-info`);
 
-        // Set the file
-        await fileInput.setInputFiles(uploadFilePath);
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const apiPromise = waitForUploadApi(page, [apiAction], 15000).catch(() => null);
+            await fileInput.setInputFiles(uploadFilePath);
+            await apiPromise;
 
-        // Wait for API response
-        await apiPromise;
-        console.log(`[VERIFIED] Uploaded via API: ${apiAction}`);
+            const filled = await slotInfo
+                .first()
+                .waitFor({ state: 'visible', timeout: 20000 })
+                .then(() => true)
+                .catch(() => false);
+
+            if (filled) {
+                // The page's own submit-time validation reads the hidden #{name}_uplod_<id>
+                // flag, so that — not the thumbnail — is the proof the document was stored.
+                const flagged = await page
+                    .locator(`#${name}_uplod_${src}`)
+                    .first()
+                    .evaluate((el: any) => (el as HTMLInputElement).value)
+                    .catch(() => '');
+                if (flagged === '1') {
+                    console.log(`[VERIFIED] Uploaded ${name} (slot filled, ${name}_uplod = 1)`);
+                    return;
+                }
+                console.log(`[retry] ${name} thumbnail shown but ${name}_uplod = "${flagged}"`);
+                continue;
+            }
+            console.log(`[retry] ${name} slot still empty after upload attempt ${attempt}`);
+        }
+
+        throw new Error(`Document slot "${name}" never accepted ${uploadFilePath}`);
     }
 
     // Upload Passport Bio Page
@@ -246,13 +350,50 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'doc-page');
-    await page.getByRole('button', { name: 'Save & Continue' })
-        .click();
-    try {
-        await page.waitForLoadState('networkidle', { timeout: 5000 });
-    } catch {
-        console.log('Network never went idle, continuing anyway');
+    await capturescreenshot(page, '06-document-uploaded');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE (while still on this page)
+    // =========================================================================
+    await checkStage('document-upload');
+
+    // Save & Continue is answered in one of two ways here: a straight redirect through a
+    // "Please note down your Temporary Order ID" interstitial, or a modal whose OK
+    // (input[name="temporary_save"]) is what actually commits the documents. Neither is
+    // assumed — the payment heading decides, with the doc page reopened on a retry.
+    const saveContinue = page.getByRole('button', { name: 'Save & Continue' });
+    const paymentHeading = page.getByRole('heading', { name: /Pay Application Processing/ });
+    const modalOk = page.locator('#temporary_popup input[name="temporary_save"], input[name="temporary_save"]');
+    const docPageUrl = `${PORTAL}/document-upload/${Buffer.from(orderId).toString('base64')}/`;
+
+    let onPaymentPage = false;
+    for (let attempt = 1; attempt <= 3 && !onPaymentPage; attempt++) {
+        if (attempt > 1) {
+            console.log(`[retry] Save & Continue attempt ${attempt}: reopening ${docPageUrl}`);
+            const reopenResponse = await page.goto(docPageUrl, { waitUntil: 'domcontentloaded' }).catch(() => null);
+            if (reopenResponse) expect(reopenResponse.status()).toBe(200);
+            await page.waitForTimeout(2500);
+        }
+        await saveContinue.first().click({ timeout: 15000 }).catch(err => console.log(`[retry] click failed: ${err.message}`));
+        await page.waitForTimeout(2500);
+        if (await modalOk.first().isVisible().catch(() => false)) {
+            await modalOk.first().click({ force: true }).catch(() => {});
+        }
+        onPaymentPage = await paymentHeading
+            .waitFor({ state: 'visible', timeout: 30000 })
+            .then(() => true)
+            .catch(() => false);
+    }
+
+    if (!onPaymentPage) {
+        await capturescreenshot(page, 'doc-continue-failed');
+        const msgs = await page
+            .locator('[role="alert"], .alert, .invalid-feedback, .text-danger')
+            .allTextContents()
+            .catch(() => [] as string[]);
+        throw new Error(
+            `Save & Continue never reached the payment page (url: ${page.url()}). Page said: ${msgs.map(m => m.trim()).filter(Boolean).join(' | ') || '(nothing)'}`
+        );
     }
 
 
@@ -265,19 +406,12 @@ test('ESTA Online Application', async ({ page, waitForCaptcha, getUploadFile }) 
     ).toBeVisible({ timeout: 30000 });
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     // =========================================================================
     // DIRECT URL VERIFICATION - PAYMENT STAGE
-    // Verify /visa-status/ and /complete-partially/ simultaneously
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')

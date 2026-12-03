@@ -56,17 +56,9 @@ const DEVICE_MAP = {
   },
 };
 
-function isContainerEnvironment() {
-  if (process.platform !== 'linux') return false;
-  return true;
-}
-
-function getLaunchArgs() {
-  if (process.platform === 'linux' || isContainerEnvironment()) {
-    return ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
-  }
-  return [];
-}
+// A Contact Us challenge plus the portal round-trip needs more than the dashboard's
+// 60s default; the reCAPTCHA extension usually clears a grid in well under a minute.
+const CONTACT_US_MIN_TEST_TIMEOUT = 180_000;
 
 /**
  * Build the Playwright config source for a single execution.
@@ -76,13 +68,36 @@ function getLaunchArgs() {
  * @param {string} options.browser - One of BROWSER_MAP keys
  * @param {string} options.device - One of DEVICE_MAP keys
  * @param {number} options.retries - Max retries for this execution
- * @param {boolean} options.headless - Headless mode
+ * @param {boolean} options.headless - Headless mode (also exported as PLAYWRIGHT_HEADLESS;
+ *   the browser itself is launched by the baseTest context fixture so the reCAPTCHA
+ *   extension can be side-loaded, which requires a persistent context)
  * @param {Object} [options.timeouts] - Configurable timeouts (testTimeout, actionTimeout, navigationTimeout, assertionTimeout)
  * @param {string[]|string} [options.disabledSections] - List of section names whose test blocks should be skipped
  * @param {string[]|string} [options.enabledSections] - List of section names that are enabled
  * @returns {string} Config file source
  */
-function generateSingleExecutionConfig({ testFile, browser, device, retries, headless, timeouts, disabledSections, enabledSections }) {
+/**
+ * A spec file name is interpolated into generated config source, so it must not be able
+ * to close the string literal / inject extra config keys. Only plain file names (optionally
+ * with a relative sub-directory) are accepted; traversal and quote/backtick characters are not.
+ */
+const SAFE_SPEC_FILE = /^[A-Za-z0-9][A-Za-z0-9 ._\/-]*$/;
+
+function assertSafeSpecFile(testFile) {
+  const normalized = String(testFile).trim().replace(/\\/g, '/');
+  if (!normalized || !SAFE_SPEC_FILE.test(normalized) || normalized.includes('..')) {
+    throw new Error(`Invalid test file name: ${JSON.stringify(String(testFile))}`);
+  }
+  return normalized;
+}
+
+function clampRetries(value) {
+  const parsed = parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.min(5, parsed);
+}
+
+function generateSingleExecutionConfig({ testFile, browser, device, retries, headless, timeouts, disabledSections, enabledSections, contactUs = false }) {
   const browserCfg = BROWSER_MAP[browser];
   const deviceCfg = DEVICE_MAP[device];
 
@@ -90,15 +105,20 @@ function generateSingleExecutionConfig({ testFile, browser, device, retries, hea
   if (!deviceCfg) throw new Error(`Unknown device: ${device}`);
   if (!testFile) throw new Error('testFile is required');
 
-  const testTimeout = typeof timeouts?.testTimeout === 'number' && timeouts.testTimeout > 0 ? timeouts.testTimeout : 60000;
+  // Reject anything that could break out of the generated string literals below.
+  const safeTestFile = assertSafeSpecFile(testFile);
+  const safeRetries = clampRetries(retries);
+
+  const configuredTestTimeout = typeof timeouts?.testTimeout === 'number' && timeouts.testTimeout > 0 ? timeouts.testTimeout : 300000;
+  const testTimeout = contactUs ? Math.max(configuredTestTimeout, CONTACT_US_MIN_TEST_TIMEOUT) : configuredTestTimeout;
   const actionTimeout = typeof timeouts?.actionTimeout === 'number' && timeouts.actionTimeout > 0 ? timeouts.actionTimeout : 15000;
   const navigationTimeout = typeof timeouts?.navigationTimeout === 'number' && timeouts.navigationTimeout > 0 ? timeouts.navigationTimeout : 30000;
   const assertionTimeout = typeof timeouts?.assertionTimeout === 'number' && timeouts.assertionTimeout > 0 ? timeouts.assertionTimeout : 15000;
 
   const projectName = `${device}-${browser}`;
   const testDir = process.env.TEST_DIR || './tests/spec';
-  const normalizedTestDir = testDir.replace(/\\/g, '/');
-  const normalizedTestFile = testFile.replace(/\\/g, '/');
+  const normalizedTestDir = testDir.replace(/\\/g, '/').replace(/'/g, '');
+  const normalizedTestFile = safeTestFile;
 
   // Compute Playwright grepInvert patterns for test blocks in disabled sections
   let grepInvertCode = '';
@@ -116,18 +136,9 @@ function generateSingleExecutionConfig({ testFile, browser, device, retries, hea
     useLines.push(`viewport: { width: ${deviceCfg.viewport.width}, height: ${deviceCfg.viewport.height} },`);
   }
   useLines.push(`browserName: '${browserCfg.browserName}',`);
-  if (browserCfg.channel) {
-    useLines.push(`channel: '${browserCfg.channel}',`);
-  }
   useLines.push(`actionTimeout: ${actionTimeout},`);
   useLines.push(`navigationTimeout: ${navigationTimeout},`);
   useLines.push(`screenshot: { mode: 'only-on-failure', fullPage: true },`);
-
-  const launchArgs = getLaunchArgs();
-  useLines.push(`launchOptions: {
-        headless: ${headless},
-        args: ${JSON.stringify(launchArgs)},
-      },`);
 
   return `/**
  * Auto-generated single-execution Playwright config
@@ -148,7 +159,7 @@ export default defineConfig({
   testMatch: '**/${normalizedTestFile}',${grepInvertCode}
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: ${retries},
+  retries: ${safeRetries},
   workers: 1,
   reporter: 'list',
   timeout: ${testTimeout},

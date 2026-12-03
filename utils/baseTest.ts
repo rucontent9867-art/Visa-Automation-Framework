@@ -15,14 +15,19 @@
 import {
   test as base,
   expect,
+  chromium,
   Page,
   TestInfo,
 } from '@playwright/test';
 import { waitForCaptcha } from './captcha/captchaHelper';
-import { solveRecaptchaAudio, RecaptchaAudioOptions } from './captcha/recaptchaAudio';
 import { waitForPageLoad, WaitForPageLoadOptions } from './pageLoad';
 import { submitContactUsForm } from './contactUs';
-import { captureScreenshot, getCapturedScreenshots, clearCapturedScreenshots } from './screenshot';
+import {
+  captureScreenshot,
+  captureDom,
+  getCapturedScreenshots,
+  clearCapturedScreenshots,
+} from './screenshot';
 import {
   setupUrlTracker,
   trackUrl,
@@ -35,6 +40,8 @@ import {
 import {
   verifyDirectUrls,
   extractOrderId,
+  drainVerificationResults,
+  VerificationRecord,
   DirectUrlVerificationOptions,
   DirectUrlVerificationResult,
 } from './directUrlVerifier';
@@ -71,6 +78,9 @@ export interface TestResultData {
   capturedUrls: string[];
   urlHistory: TrackedUrlRecord[];
   screenshotPath: string;
+  screenshots: string[];
+  failureUrl: string;
+  failureDomPath: string;
   contactUsEnabled: boolean;
   contactUsStatus: string;
   contactUsScreenshot: string;
@@ -79,6 +89,7 @@ export interface TestResultData {
   visaStatusScreenshot: string;
   completePartiallyUrl: string;
   completePartiallyScreenshot: string;
+  directUrlVerifications: VerificationRecord[];
   error: string;
   failedStep: string;
   startTime: string;
@@ -111,8 +122,6 @@ type MyFixtures = {
   page: Page;
   /** Re-exported captcha helper for convenient import */
   waitForCaptcha: typeof waitForCaptcha;
-  /** Solves Google reCAPTCHA v2 challenges (audio via Gemini, with visual grid fallback) */
-  solveRecaptchaAudio: (options?: RecaptchaAudioOptions) => Promise<boolean>;
   /** Wait until the page is fully loaded (non-throwing) */
   waitForPageLoad: (options?: WaitForPageLoadOptions) => Promise<void>;
   getUploadFile: typeof getUploadFile;
@@ -124,9 +133,49 @@ type MyFixtures = {
   getTrackedUrls: () => TrackedUrlRecord[];
 };
 
+// ─── Chromium profile with the reCAPTCHA solver extension ───
+
+/**
+ * Google reCAPTCHA is cleared by the free "Free AI ReCaptcha Solver" extension, which is
+ * shipped unpacked in extensions/free-ai-recaptcha (restore with `npm run captcha:extension`).
+ *
+ * Extensions only load through a persistent context AND only in the Chromium build bundled
+ * with Playwright - branded Chrome ignores --load-extension from Chrome 137 on.
+ */
+const CAPTCHA_EXTENSION_DIR =
+  process.env.CAPTCHA_EXTENSION_DIR || path.resolve(process.cwd(), 'extensions', 'free-ai-recaptcha');
+
+const REAL_CHROME_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
 // ─── Extend test ───
 
 export const test = base.extend<MyFixtures>({
+  context: async ({}, use, workerInfo) => {
+    // One profile per execution (the dashboard passes the spec key); worker index alone is
+    // not enough because every dashboard execution runs in its own process.
+    const profileId =
+      process.env.PLAYWRIGHT_PROFILE_ID || `w${workerInfo.workerIndex}`;
+    const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
+    fs.mkdirSync(userDataDir, { recursive: true });
+
+    const context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
+      viewport: { width: 1920, height: 1080 },
+      locale: 'en-US',
+      userAgent: process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
+      args: [
+        `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
+        `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
+        // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
+        '--disable-blink-features=AutomationControlled',
+      ],
+    });
+
+    await use(context);
+    await context.close();
+  },
   page: async ({ page }, use) => {
     // Automatically setup URL tracker to capture all navigations & redirects
     setupUrlTracker(page);
@@ -144,9 +193,6 @@ export const test = base.extend<MyFixtures>({
   },
   waitForCaptcha: async ({}, use) => {
     await use(waitForCaptcha);
-  },
-  solveRecaptchaAudio: async ({ page }, use) => {
-    await use((options?: RecaptchaAudioOptions) => solveRecaptchaAudio(page, options));
   },
   waitForPageLoad: async ({ page }, use) => {
     await use((options?: WaitForPageLoadOptions) => waitForPageLoad(page, options));
@@ -170,6 +216,15 @@ export { expect };
 
 // ─── BeforeEach: Auto-skip test blocks belonging to disabled sections ───
 test.beforeEach(async ({}, testInfo: TestInfo) => {
+  // Direct CLI runs do not get CURRENT_SPEC_KEY from the dashboard runner, which used to
+  // file verifier screenshots under screenshots/<timestamp>/general/. Derive it here so
+  // evidence always lands under the spec's own folder.
+  if (!process.env.CURRENT_SPEC_KEY && testInfo.file) {
+    process.env.CURRENT_SPEC_KEY = path
+      .basename(testInfo.file)
+      .replace(/.(spec|test).(ts|js)$/i, '');
+  }
+
   const disabledSectionsEnv = process.env.DISABLED_SECTIONS;
   if (!disabledSectionsEnv) return;
 
@@ -276,11 +331,19 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
 
   let capturedUrlScreenshot: string | null = null;
   let failureScreenshotPath: string | null = null;
+  let failureUrl = 'N/A';
+  let failureDomPath = 'N/A';
 
   const sessionTimestamp = process.env.SESSION_TIMESTAMP || getFallbackTimestamp();
   const testKey = scriptName.replace(/\.(spec|test)\.(ts|js)$/, '');
 
-  if (isPassed) {
+  // Guide §3.5: the payment/final stage shot already shows this page. Shoot a trailing
+  // "final landing" image only when the run never produced one (flow stopped earlier).
+  const alreadyCapturedFinalPage = getCapturedScreenshots().some((p) =>
+    /09-payment-page|payment-page|09b-final-landing/i.test(p)
+  );
+
+  if (isPassed && !alreadyCapturedFinalPage) {
     try {
       if (page && !page.isClosed()) {
         paymentUrl = page.url();
@@ -288,7 +351,7 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
         // Automatically capture screenshot of the page whose URL was captured
         try {
           const sanitizedTestName = testName.toLowerCase().replace(/[^a-z0-9\-_.]/g, '-');
-          const cleanName = `${testKey}-${sanitizedTestName}-${device}-${browser}-captured-url.png`
+          const cleanName = `${testKey}-${sanitizedTestName}-${device}-${browser}-09b-final-landing.png`
             .toLowerCase()
             .replace(/[^a-z0-9\-_.]/g, '-');
 
@@ -323,8 +386,10 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
         }
       }
     } catch {}
-  } else {
+  } else if (!isPassed) {
     // ─── GUARANTEED FAILURE SCREENSHOT CAPTURE (Locator errors, timeouts, network, assertions, etc.) ───
+    // Only a real failure gets a `-failed.png`. A PASS that already captured the payment page
+    // used to fall into this branch and be labelled/illustrated as a failure.
     try {
       const sanitizedTestName = testName.toLowerCase().replace(/[^a-z0-9\-_.]/g, '-');
       const cleanFailureName = `${testKey}-${sanitizedTestName}-${device}-${browser}-failed.png`
@@ -389,6 +454,13 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
         } catch (_) {}
         failureScreenshotPath = relativePath;
       }
+
+      // DOM of the exact failure state + the URL it happened on. Both are what the fix is
+      // written against, so no new live application is needed just to inspect the page.
+      if (page && !page.isClosed()) {
+        failureUrl = page.url();
+        failureDomPath = (await captureDom(page, `${testKey}-${device}-${browser}-failed`)) || 'N/A';
+      }
     } catch (failErr: any) {
       console.warn(`[baseTest] Failed to capture failure screenshot for ${scriptName}:`, failErr?.message || failErr);
     }
@@ -397,6 +469,9 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   // Evaluate captured screenshots
   let finalScreenshotPath = 'N/A';
   const isScreenshotEnabled = process.env.ENABLE_SCREENSHOT_CAPTURE === 'true';
+  // Every named screenshot of this execution (stages, direct-URL checks, failure) - the
+  // reports link all of them, not just the last one.
+  const capturedShotList = isScreenshotEnabled ? [...getCapturedScreenshots()] : [];
 
   if (failureScreenshotPath) {
     finalScreenshotPath = failureScreenshotPath;
@@ -411,6 +486,13 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
       }
     }
   }
+  const screenshots = Array.from(
+    new Set(
+      [...capturedShotList, ...(finalScreenshotPath !== 'N/A' ? [finalScreenshotPath] : [])]
+        .filter(Boolean)
+        .map((shot) => (shot.startsWith('/') ? shot : '/' + shot))
+    )
+  );
   clearCapturedScreenshots();
 
   // Extract error info
@@ -418,13 +500,22 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   let failedStep = '';
   if (!isPassed && testInfo.error) {
     errorMessage = testInfo.error.message || '';
-    // Try to extract a meaningful step name from error
-    const stepMatch = errorMessage.match(/waiting for.*?["'](.+?)["']/i);
-    if (stepMatch) {
-      failedStep = stepMatch[1];
-    } else {
-      failedStep = 'Unknown';
-    }
+    // Extract a readable failing step from Playwright's locator message, e.g.
+    // `getByRole('link', { name: '4' })` -> `link "4"`, `locator('[id^="x"]')` -> `locator [id^="x"]`.
+    // The previous single regex returned only the locator kind ("link", "heading", "[id^=").
+    const describeFailedStep = (message: string): string => {
+      const role = message.match(/getByRole\(\s*['"]([^'"]+)['"]\s*,\s*\{\s*name:\s*(?:\/)?['"]([^'"]+)['"]/i);
+      if (role) return `${role[1]} "${role[2]}"`;
+      const byText = message.match(/getBy(?:Text|Label|Placeholder|AltText|Title)\(\s*(?:\/)?['"]([^'"]+)['"]/i);
+      if (byText) return byText[1];
+      const locator = message.match(/locator\(\s*(['"])(.*?)\1\s*\)/i);
+      if (locator) return `locator ${locator[2].replace(/\\(['"])/g, '$1')}`;
+      const waiting = message.match(/waiting for (.+?)(?:\s+to be visible|\s*$)/im);
+      if (waiting) return waiting[1].trim().slice(0, 120);
+      const firstLine = message.split('\n')[0].trim();
+      return firstLine ? firstLine.slice(0, 120) : 'Unknown';
+    };
+    failedStep = describeFailedStep(errorMessage);
     // Truncate very long errors
     if (errorMessage.length > 500) {
       errorMessage = errorMessage.substring(0, 500) + '... (truncated)';
@@ -436,6 +527,8 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   const visaStatusScreenshot = process.env.VISA_STATUS_SCREENSHOT || 'N/A';
   const completePartiallyUrl = process.env.COMPLETE_PARTIALLY_URL || 'N/A';
   const completePartiallyScreenshot = process.env.COMPLETE_PARTIALLY_SCREENSHOT || 'N/A';
+  // Every /visa-status/ and /complete-partially/ check this test performed (verdict + proof)
+  const directUrlVerifications = drainVerificationResults();
   if (process.env.PAYMENT_PAGE_URL) paymentUrl = process.env.PAYMENT_PAGE_URL;
   delete process.env.PAYMENT_PAGE_URL;
   delete process.env.VISA_STATUS_PAGE_URL;
@@ -455,7 +548,19 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     /contact\s*(us|form)/i.test(testInfo.titlePath.join(' '));
 
   if (isInlineContactBlock) {
-    contactUsStatus = (status === 'PASS' || status === 'RETRY_PASS') ? 'PASS' : (status === 'SKIPPED' ? 'SKIPPED' : 'FAIL');
+    // A network-level reCAPTCHA block is not a broken form: classify it separately so the
+    // dashboard shows "blocked" instead of another red failure to chase.
+    const captchaBlockedMessage = /reCAPTCHA hard-blocked|CAPTCHA_BLOCKED|reCAPTCHA challenge could not be bypassed/i.test(
+      errorMessage
+    );
+    contactUsStatus =
+      status === 'PASS' || status === 'RETRY_PASS'
+        ? 'PASS'
+        : status === 'SKIPPED'
+          ? 'SKIPPED'
+          : captchaBlockedMessage
+            ? 'CAPTCHA_BLOCKED'
+            : 'FAIL';
     contactUsScreenshot = finalScreenshotPath;
     contactUsReason = isPassed ? '' : errorMessage;
   } else if (contactUsEnabled && testInfo.status !== 'skipped') {
@@ -493,6 +598,9 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     capturedUrls: capturedUrls,
     urlHistory: trackedUrlRecords,
     screenshotPath: finalScreenshotPath,
+    screenshots,
+    failureUrl,
+    failureDomPath,
     contactUsEnabled,
     contactUsStatus,
     contactUsScreenshot,
@@ -501,6 +609,7 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     visaStatusScreenshot,
     completePartiallyUrl,
     completePartiallyScreenshot,
+    directUrlVerifications,
     error: errorMessage,
     failedStep: failedStep,
     startTime: startTime,
@@ -544,6 +653,7 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     error: errorMessage,
     failedStep: failedStep,
     screenshotPath: finalScreenshotPath,
+    screenshots,
   };
 
   // Upsert current test block
@@ -625,8 +735,15 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     finalContactUsReason = existingResult.contactUsReason || '';
   }
 
+  // The Contact Us block is a separate test in the same spec: it must not overwrite the
+  // application flow's final URL, which is the evidence of where the visa application ended.
+  const isContactBlock = /contact/i.test(testName);
+  const flowPaymentUrl =
+    isContactBlock && existingResult?.paymentUrl ? existingResult.paymentUrl : paymentUrl;
+
   const finalResult: TestResultData & { testBlocks: any[]; passCount: number; failCount: number; skipCount: number } = {
     ...result,
+    paymentUrl: flowPaymentUrl,
     status: compositeStatus,
     duration: parseFloat(totalDuration.toFixed(1)),
     error: compositeError,
@@ -637,6 +754,37 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     contactUsReason: finalContactUsReason,
     capturedUrls: allCapturedUrls,
     urlHistory: allUrlHistory,
+    directUrlVerifications: (() => {
+      // A stage that was re-verified in this run replaces its older evidence entirely:
+      // stale entries from a previous (wrong-URL) attempt must not keep failing in the report.
+      const stagesThisRun = new Set(directUrlVerifications.map((v) => v.stage));
+      const previous = (existingResult?.directUrlVerifications || []).filter(
+        (v: VerificationRecord) => !stagesThisRun.has(v.stage)
+      );
+      const merged = [...previous, ...directUrlVerifications];
+      const seen = new Set<string>();
+      const out: VerificationRecord[] = [];
+      for (let i = merged.length - 1; i >= 0; i--) {
+        const v = merged[i];
+        if (!v || !v.url) continue;
+        const key = `${v.stage}|${v.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.unshift(v);
+      }
+      return out;
+    })(),
+    // Keep the failing block's evidence: a later passing block (e.g. Contact Us) must not
+    // overwrite the URL/DOM where the run actually died, and every shot stays in the report.
+    failureUrl:
+      failureUrl !== 'N/A' ? failureUrl : (existingResult?.failureUrl && existingResult.failureUrl !== 'N/A' ? existingResult.failureUrl : 'N/A'),
+    failureDomPath:
+      failureDomPath !== 'N/A'
+        ? failureDomPath
+        : (existingResult?.failureDomPath && existingResult.failureDomPath !== 'N/A' ? existingResult.failureDomPath : 'N/A'),
+    screenshots: Array.from(
+      new Set([...(existingResult?.screenshots || []), ...screenshots])
+    ),
     testBlocks: existingBlocks,
     passCount: existingBlocks.filter((b: any) => b.status === 'PASS' || b.status === 'RETRY_PASS').length,
     failCount: existingBlocks.filter((b: any) => b.status === 'FAIL').length,

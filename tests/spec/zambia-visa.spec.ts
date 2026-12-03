@@ -1,10 +1,19 @@
-import { test, expect, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, verifyDirectUrls, extractOrderId, capturescreenshot } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
 } from '../../utils/date';
 
-test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://zambia-visa.com';
+// Both pages are linked from the portal footer and answer 200 (verified without a browser).
+const LOOKUP_URLS = [
+    `${PORTAL}/application-status/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('zambia-visa.com — Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // 1. CAPTCHA LISTENER
@@ -17,7 +26,8 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // 2. NAVIGATION
     // =====================================
 
-    await page.goto('https://zambia-visa.com/application/');
+    const response = await page.goto(`${PORTAL}/application/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch (e) {
@@ -30,7 +40,7 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // =====================================
 
     await page.locator('#name')
-        .fill('Abhijeet');
+        .fill('Rupesh');
 
     await page.locator('#email_id')
         .fill('dm443790@gmail.com');
@@ -76,6 +86,8 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
     // 6. REGISTER
     // =====================================
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
 
@@ -92,10 +104,10 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('Abhi');
+    }).fill('Rupesh');
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     const passExp = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
@@ -113,14 +125,70 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
         .fill('na');
 
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // Both forms are submitted with Order ID + passport + captcha, and the page
+    // they land on must match the stage the application is actually on.
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
+
     // =====================================
     // 8. SUBMIT & PREVIEW
     // =====================================
 
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
-    await page.getByRole('button', { name: 'Submit & Preview' })
-        .click();
+    try {
+        await page.waitForLoadState('networkidle', { timeout: 5000 });
+    } catch {
+        console.log('Network never went idle, continuing anyway');
+    }
+    await page.waitForTimeout(1000);
+
+    // The preview may paint as its own page (Order ID visible) or go straight to the
+    // upload page; wait for either, then read the Order ID once and reuse it.
+    await page.locator('#order_id_spn, [id^="passport_form_"]')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID — stopping before any lookup').not.toBe('');
+
+    const onPreviewPage = await page.locator('#order_id_spn').isVisible().catch(() => false);
+    if (onPreviewPage) {
+        await capturescreenshot(page, '03-preview-page');
+        await checkStage('preview');
+
+        // Preview -> documents
+        await page.getByRole('button', { name: 'Submit & Preview' })
+            .click();
+        try {
+            await page.waitForLoadState('networkidle', { timeout: 5000 });
+        } catch {
+            console.log('Network never went idle, continuing anyway');
+        }
+    }
 
 
     // =====================================
@@ -148,6 +216,16 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
     }
 
 
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
+    // The Order ID is captured once, on the preview page, and reused: the payment
+    // page no longer prints it, so re-reading it there would corrupt it.
+    // =========================================================================
+    expect(orderId, 'Order ID lost before the document checkpoint').not.toBe('');
+    await capturescreenshot(page, '06-document-uploaded');
+    await checkStage('document-upload');
+
+
     // =====================================
     // 10. SAVE & CONTINUE
     // =====================================
@@ -164,21 +242,13 @@ test('Zambia Visa Application', async ({ page, waitForCaptcha, getUploadFile }) 
         page.getByRole('heading', { name: 'Pay Application Processing Fee' })
     ).toBeVisible({ timeout: 30000 });
 
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await capturescreenshot(page, '09-payment-page');
 
-    await expect(
-        page.getByRole('heading', { name: 'Application Detail' })
-    ).toBeVisible();
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PAYMENT STAGE
+    // =========================================================================
+    expect(orderId, 'Order ID lost before the payment checkpoint').not.toBe('');
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')

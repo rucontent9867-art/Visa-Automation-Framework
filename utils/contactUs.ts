@@ -8,17 +8,18 @@
  *   - Enforces `dm443790@gmail.com` across all 60 configured portals and generic fallback.
  *   - Uses realistic valid phone (`9876543210`) & non-spam message so client-side validators pass.
  *   - Preserves `grecaptcha.execute()` + `save_detail(token)` instead of stripping `<script>` tags.
- *   - Solves post-submit invisible/v2 reCAPTCHA challenges via `solveRecaptchaChallenge(page)`.
+ *   - Leaves post-submit invisible/v2 reCAPTCHA challenges to the side-loaded solver
+ *     extension (extensions/free-ai-recaptcha) and waits for the challenge to close.
  *   - Solves PHP image/text captchas (`#chk` via `waitForCaptchaCustom`) on portals such as India eVisa.
  *   - Scopes error inspection to the target contact form (ignoring header search / login modals).
  *   - Filters out analytics beacons (`google-analytics`, `doubleclick`, `clarity.ms`, etc.) from POST tracking.
  */
 
-import { Page, expect, Locator, Response, Request } from '@playwright/test';
+import { Page, Locator, Response, Request } from '@playwright/test';
 import { captureScreenshot } from './screenshot';
 import { waitForPageLoad } from './pageLoad';
 import { waitForCaptchaCustom } from './captcha/captchaHelper';
-import { solveRecaptchaChallenge, isAudioRateLimited } from './captcha/recaptchaAudio';
+
 
 export const STANDARD_CONTACT_EMAIL = 'dm443790@gmail.com';
 const STANDARD_CONTACT_NAME = 'Rupesh Kumar';
@@ -102,10 +103,17 @@ const CONTACT_US_SITES: ContactUsSiteConfig[] = [
         optionLocator: (p) => p.getByRole('option', { name: 'India +' }),
       },
       { locator: (p) => p.locator('form#contact').getByRole('textbox', { name: 'phone', exact: true }), value: STANDARD_CONTACT_PHONE },
+      { locator: (p) => p.locator('form#contact #passport'), value: STANDARD_CONTACT_PASSPORT },
+      { locator: (p) => p.locator('form#contact #applicationId'), value: STANDARD_CONTACT_ORDER_ID },
+      { locator: (p) => p.locator('form#contact #reason'), value: STANDARD_CONTACT_SUBJECT },
       { locator: (p) => p.locator('form#contact').getByRole('textbox', { name: 'message', exact: true }), value: STANDARD_CONTACT_MESSAGE },
     ],
     submitButton: (p) => p.locator('form#contact').getByRole('button', { name: 'Send', exact: true }),
-    successMessage: (p) => p.getByText(/Successfully submitted!/i),
+    // Rendered into #message_successful by js/contact-logic.js only after /ajax_api/ returns status SUCCESS.
+    // The live page currently uses "Successfully submitted! Thank you for reaching out."; the older
+    // wording is kept so a portal redeploy does not break the check.
+    successMessage: (p) =>
+      p.getByText(/Successfully submitted!?\s*Thank you for reaching out|Thank you!\s*We['’]ll get back to you soon/i),
     screenshotName: 'contact-us-azerbaijan-success',
   },
   {
@@ -476,20 +484,17 @@ const CONTACT_US_SITES: ContactUsSiteConfig[] = [
     specKey: 'evisa-mongolia',
     name: 'E-Visa Mongolia',
     url: 'https://evisa-mongolia.com/contact/',
+    formSelector: 'form#contactForm',
     fields: [
-      { locator: (p) => p.getByRole('textbox', { name: 'Name *' }), value: STANDARD_CONTACT_NAME },
-      { locator: (p) => p.getByRole('textbox', { name: 'Email *' }), value: STANDARD_CONTACT_EMAIL },
-      {
-        locator: (p) => p.getByRole('combobox', { name: 'Selected country' }),
-        value: '',
-        isDropdown: true,
-        searchValue: 'india',
-        optionLocator: (p) => p.getByRole('option', { name: 'India +' }),
-      },
-      { locator: (p) => p.getByRole('textbox', { name: 'Phone Number *' }), value: STANDARD_CONTACT_PHONE },
-      { locator: (p) => p.getByRole('textbox', { name: 'Message *' }), value: STANDARD_CONTACT_MESSAGE },
+      { locator: (p) => p.locator('form#contactForm #name'), value: STANDARD_CONTACT_NAME },
+      { locator: (p) => p.locator('form#contactForm #email'), value: STANDARD_CONTACT_EMAIL },
+      { locator: (p) => p.locator('form#contactForm #phone'), value: STANDARD_CONTACT_PHONE },
+      { locator: (p) => p.locator('form#contactForm #passport_number'), value: STANDARD_CONTACT_PASSPORT },
+      { locator: (p) => p.locator('form#contactForm #applicationId'), value: STANDARD_CONTACT_ORDER_ID },
+      { locator: (p) => p.locator('form#contactForm #subject'), value: STANDARD_CONTACT_SUBJECT },
+      { locator: (p) => p.locator('form#contactForm #message'), value: STANDARD_CONTACT_MESSAGE },
     ],
-    submitButton: (p) => p.getByRole('button', { name: 'Send Message' }),
+    submitButton: (p) => p.locator('form#contactForm #contact_of'),
     successMessage: (p) => p.getByText(/Thank you! We will get back/i),
     screenshotName: 'contact-us-mongolia-success',
   },
@@ -497,24 +502,17 @@ const CONTACT_US_SITES: ContactUsSiteConfig[] = [
     specKey: 'evisa-myanmar',
     name: 'E-Visa Myanmar',
     url: 'https://evisa-myanmar.com/contact-us/',
+    formSelector: 'form#formCheckRe',
     fields: [
-      { locator: (p) => p.getByRole('textbox', { name: 'Enter your name: *' }), value: STANDARD_CONTACT_NAME },
-      { locator: (p) => p.getByRole('textbox', { name: 'Enter your Email: *' }), value: STANDARD_CONTACT_EMAIL },
-      {
-        locator: (p) => p.getByRole('combobox', { name: 'Selected country' }),
-        value: '',
-        isDropdown: true,
-        searchValue: 'india',
-        optionLocator: (p) => p.getByRole('option', { name: 'India +' }),
-      },
-      { locator: (p) => p.getByRole('textbox', { name: 'Enter your phone: *' }), value: STANDARD_CONTACT_PHONE },
-      {
-        locator: (p) => p.getByRole('textbox', { name: 'Message: *' }),
-        value: STANDARD_CONTACT_MESSAGE,
-        preClickLocator: (p) => p.locator('#formCheckRe div').filter({ hasText: 'Message: *' }).nth(2),
-      },
+      { locator: (p) => p.locator('form#formCheckRe #name'), value: STANDARD_CONTACT_NAME },
+      { locator: (p) => p.locator('form#formCheckRe #email'), value: STANDARD_CONTACT_EMAIL },
+      { locator: (p) => p.locator('form#formCheckRe #phone'), value: STANDARD_CONTACT_PHONE },
+      { locator: (p) => p.locator('form#formCheckRe #Passport_number'), value: STANDARD_CONTACT_PASSPORT },
+      { locator: (p) => p.locator('form#formCheckRe #ApplicationId'), value: STANDARD_CONTACT_ORDER_ID },
+      { locator: (p) => p.locator('form#formCheckRe #subject'), value: STANDARD_CONTACT_SUBJECT },
+      { locator: (p) => p.locator('form#formCheckRe #message'), value: STANDARD_CONTACT_MESSAGE },
     ],
-    submitButton: (p) => p.getByRole('button', { name: 'Get In touch' }),
+    submitButton: (p) => p.locator('form#formCheckRe').getByRole('button', { name: /Get In touch/i }).first(),
     successMessage: (p) => p.getByText(/Your message sent/i),
     screenshotName: 'contact-us-myanmar-success',
   },
@@ -715,7 +713,7 @@ CONTACT_US_SITES.push(
     successMessage: (p) =>
       p.getByText(/thank\s*you|your message sent|successfully|received|discussion/i).first(),
     screenshotName: 'contact-us-turkey-success',
-  }
+  },
 );
 
 const IGNORED_POST_HOST_PATTERN =
@@ -761,6 +759,55 @@ async function getVisibleContactFormError(page: Page, formSelector = 'form#conta
   );
 
   return Array.from(new Set(browserValidationMessages)).slice(0, 5).join(' | ');
+}
+
+const GENERIC_SUCCESS_TEXT =
+  /thank\s*you|we appreciate your message|message.{0,30}(sent|received)|query.{0,30}delivered|submitted successfully/i;
+
+const VISIBLE_RECAPTCHA_CHALLENGE = 'iframe[title*="recaptcha challenge" i]:visible';
+
+/**
+ * A form can only be reported as submitted when the site actually confirms it.
+ * Three independent confirmations are accepted:
+ *   1. The AJAX/JSON response body carries an explicit success flag (e.g. `{"status":"SUCCESS"}`).
+ *      This is the durable proof: portals such as azerbaijan-visa.info auto-hide the
+ *      on-page message after ~5s, so DOM-only checks miss it.
+ *   2. The portal-owned confirmation element `#message_successful` is visible.
+ *   3. The site-specific success text, or a generic thank-you/sent message, is visible.
+ */
+async function isSubmissionConfirmed(
+  page: Page,
+  site: ContactUsSiteConfig,
+  isAjaxConfirmed: () => boolean
+): Promise<boolean> {
+  if (isAjaxConfirmed()) return true;
+
+  if (await page.locator('#message_successful:visible').first().isVisible({ timeout: 250 }).catch(() => false)) {
+    return true;
+  }
+  if (await site.successMessage(page).first().isVisible({ timeout: 250 }).catch(() => false)) {
+    return true;
+  }
+  return page.getByText(GENERIC_SUCCESS_TEXT).first().isVisible({ timeout: 250 }).catch(() => false);
+}
+
+/**
+ * Polls for a submission confirmation while watching for an invisible-reCAPTCHA
+ * challenge that replaces the AJAX call entirely.
+ */
+async function waitForConfirmationOrChallenge(
+  page: Page,
+  site: ContactUsSiteConfig,
+  isAjaxConfirmed: () => boolean,
+  timeout: number
+): Promise<'confirmed' | 'challenge' | 'none'> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await isSubmissionConfirmed(page, site, isAjaxConfirmed)) return 'confirmed';
+    if ((await page.locator(VISIBLE_RECAPTCHA_CHALLENGE).count().catch(() => 0)) > 0) return 'challenge';
+    await page.waitForTimeout(250);
+  }
+  return 'none';
 }
 
 async function selectCountryOption(page: Page, field: ContactUsField): Promise<void> {
@@ -815,8 +862,46 @@ async function selectCountryOption(page: Page, field: ContactUsField): Promise<v
   }
 }
 
-async function fillAndSubmit(page: Page, site: ContactUsSiteConfig, isGridRetry = false): Promise<ContactUsResult> {
-  console.log(`[contactUs] Opening ${site.name} (${site.url}) with email ${STANDARD_CONTACT_EMAIL}${isGridRetry ? ' [visual-grid retry]' : ''}`);
+/**
+ * Report *why* reCAPTCHA stopped the submission. Google's hard block
+ * ("Your computer or network may be sending automated queries") is an
+ * environment/network verdict, not a defect in the portal or in this helper,
+ * so it must not be reported as a generic failure.
+ */
+async function describeCaptchaBlock(page: Page): Promise<string> {
+  const challenge = page.locator(VISIBLE_RECAPTCHA_CHALLENGE).first();
+  if (!(await challenge.isVisible({ timeout: 750 }).catch(() => false))) {
+    return 'Google reCAPTCHA issued no token, so the portal never received the submission.';
+  }
+  const inner = challenge.contentFrame();
+  const header =
+    (await inner
+      .locator('.rc-doscaptcha-header-text, .rc-imageselect-desc, .rc-imageselect-instructions')
+      .first()
+      .textContent({ timeout: 1_500 })
+      .catch(() => '')) || '';
+  const detail = header.replace(/\s+/g, ' ').trim();
+  return detail
+    ? `Google reCAPTCHA hard-blocked this network ("${detail}") - no token was issued, so the portal never received the submission.`
+    : 'Google reCAPTCHA challenge could not be bypassed automatically.';
+}
+
+/**
+ * The solver extension clears the challenge in-place, so the only thing left to do is wait
+ * for Google's overlay to disappear. Returns false if it is still blocking when time is up.
+ */
+async function waitForChallengeCleared(page: Page, timeoutMs: number): Promise<boolean> {
+  const challenge = page.locator(VISIBLE_RECAPTCHA_CHALLENGE).first();
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!(await challenge.isVisible({ timeout: 500 }).catch(() => false))) return true;
+    await page.waitForTimeout(1_000);
+  }
+  return !(await challenge.isVisible({ timeout: 500 }).catch(() => false));
+}
+
+async function fillAndSubmit(page: Page, site: ContactUsSiteConfig): Promise<ContactUsResult> {
+  console.log(`[contactUs] Opening ${site.name} (${site.url}) with email ${STANDARD_CONTACT_EMAIL}`);
 
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
@@ -916,7 +1001,11 @@ async function fillAndSubmit(page: Page, site: ContactUsSiteConfig, isGridRetry 
       submitResponsePath = responseUrl.pathname;
       if (responseUrl.origin === siteOrigin && response.status() >= 200 && response.status() < 300) {
         const text = await response.text().catch(() => '');
-        if (/"status"\s*:\s*"SUCCESS"|"success"\s*:\s*true/i.test(text)) {
+        if (
+          /"status"\s*:\s*"SUCCESS"|"success"\s*:\s*true|successfully submitted|thank you for (reaching|contacting)/i.test(
+            text
+          )
+        ) {
           ajaxConfirmedSuccess = true;
         }
       }
@@ -942,59 +1031,81 @@ async function fillAndSubmit(page: Page, site: ContactUsSiteConfig, isGridRetry 
 
   let captchaBlocked = false;
 
+  const ajaxConfirmed = () => ajaxConfirmedSuccess;
+
   try {
     await site.submitButton(page).first().click();
 
-    const genericSuccess = page
-      .getByText(
-        /thank\s*you|we appreciate your message|message.{0,30}(sent|received)|query.{0,30}delivered|submitted successfully/i
-      )
-      .first();
+    // Wait for the site's own confirmation OR an invisible reCAPTCHA challenge popup
+    const outcome = await waitForConfirmationOrChallenge(page, site, ajaxConfirmed, 20_000);
 
-    // Wait briefly for immediate success OR an invisible reCAPTCHA challenge popup
-    const immediateSuccess = await Promise.race([
-      expect(site.successMessage(page).first()).toBeVisible({ timeout: 5_000 }).then(() => true).catch(() => false),
-      expect(genericSuccess).toBeVisible({ timeout: 5_000 }).then(() => true).catch(() => false),
-    ]);
-
-    if (immediateSuccess) {
+    if (outcome === 'confirmed') {
       successVisible = true;
     } else {
-      const visibleChallenge = await page
-        .locator('iframe[title*="recaptcha challenge" i]:visible')
-        .isVisible({ timeout: 2_500 })
-        .catch(() => false);
+      const visibleChallenge =
+        outcome === 'challenge' ||
+        (await page.locator(VISIBLE_RECAPTCHA_CHALLENGE).isVisible({ timeout: 2_500 }).catch(() => false));
 
       if (visibleChallenge) {
-        console.log(`[contactUs] ${site.name} presented reCAPTCHA challenge — invoking solver...`);
-        const wasLimitedBefore = isAudioRateLimited();
-        const solved = await Promise.race([
-          solveRecaptchaChallenge(page, { dialogTimeout: 3_000, maxAttempts: 2 }),
-          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000)),
-        ]);
-        if (!solved) {
-          if (!wasLimitedBefore && isAudioRateLimited() && !isGridRetry) {
-            console.log(`[contactUs] ${site.name}: audio challenge rate-limited; retrying once with direct visual grid solver...`);
-            page.off('response', onContactResponse);
-            page.off('requestfailed', onContactRequestFailed);
-            return await fillAndSubmit(page, site, true);
-          }
+        // The side-loaded reCAPTCHA solver extension answers the challenge inside the page
+        // itself, so there is nothing to drive from here: wait for Google's overlay to
+        // close, then for the portal's own success confirmation.
+        console.log(`[contactUs] ${site.name} presented a reCAPTCHA challenge - waiting for the solver extension...`);
+        const cleared = await waitForChallengeCleared(
+          page,
+          Number(process.env.CONTACT_US_CAPTCHA_WAIT_MS ?? 120_000)
+        );
+        if (!cleared) {
           captchaBlocked = true;
         } else {
-          successVisible =
-            (await expect(site.successMessage(page).first()).toBeVisible({ timeout: 6_000 }).then(() => true).catch(() => false)) ||
-            (await expect(genericSuccess).toBeVisible({ timeout: 4_000 }).then(() => true).catch(() => false));
+          // Some portals paint the banner well after the challenge closes (Azerbaijan ~25-40s).
+          successVisible = await waitForConfirmationOrChallenge(page, site, ajaxConfirmed, 40_000).then(
+            (result) => result === 'confirmed'
+          );
         }
       } else {
-        // Give async AJAX a bit more time for DOM confirmation
-        successVisible =
-          (await expect(site.successMessage(page).first()).toBeVisible({ timeout: 5_000 }).then(() => true).catch(() => false)) ||
-          (await expect(genericSuccess).toBeVisible({ timeout: 3_000 }).then(() => true).catch(() => false));
+        // Slow async AJAX: portals can take 20s+ to paint their banner (Azerbaijan showed
+        // "✓ Successfully submitted" only after our old 22s budget had expired). Keep
+        // watching, and give the banner its own direct wait as a second chance.
+        successVisible = await waitForConfirmationOrChallenge(page, site, ajaxConfirmed, 35_000).then(
+          (result) => result === 'confirmed'
+        );
+        if (!successVisible) {
+          successVisible = await page
+            .locator('#message_successful:visible, .message_successful_div:visible')
+            .first()
+            .isVisible({ timeout: 10_000 })
+            .catch(() => false);
+        }
+        if (!successVisible) {
+          successVisible = await page
+            .getByText(/successfully submitted|thank you for (reaching|contacting)/i)
+            .first()
+            .isVisible({ timeout: 5_000 })
+            .catch(() => false);
+        }
       }
     }
   } finally {
     page.off('response', onContactResponse);
     page.off('requestfailed', onContactRequestFailed);
+  }
+
+  // Final sweep: a 2xx submit response plus the portal's own banner is a pass, even when
+  // the banner lands after every polling window above.
+  if (!successVisible && !captchaBlocked) {
+    successVisible = await page
+      .locator('#message_successful:visible, .message_successful_div:visible')
+      .first()
+      .isVisible({ timeout: 15_000 })
+      .catch(() => false);
+    if (!successVisible) {
+      successVisible = await page
+        .getByText(/successfully submitted|thank you for (reaching|contacting)/i)
+        .first()
+        .isVisible({ timeout: 5_000 })
+        .catch(() => false);
+    }
   }
 
   const screenshotBase = site.screenshotName || `contact-us-${site.specKey}`;
@@ -1004,7 +1115,7 @@ async function fillAndSubmit(page: Page, site: ContactUsSiteConfig, isGridRetry 
     return {
       status: 'CAPTCHA_BLOCKED',
       screenshotPath: captchaShot,
-      reason: 'Google reCAPTCHA challenge could not be bypassed automatically.',
+      reason: await describeCaptchaBlock(page),
     };
   }
 
@@ -1168,10 +1279,10 @@ async function fillAndSubmitGenericContactForm(page: Page, specKey: string): Pro
       .catch(() => false);
 
     if (visibleChallenge) {
-      const solved = await Promise.race([
-        solveRecaptchaChallenge(page, { dialogTimeout: 3_000, maxAttempts: 2 }),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 15_000)),
-      ]);
+      const solved = await waitForChallengeCleared(
+        page,
+        Number(process.env.CONTACT_US_CAPTCHA_WAIT_MS ?? 120_000)
+      );
       if (!solved) {
         const captchaShot = await captureScreenshot(page, `contact-us-${specKey}-captcha`).catch(() => null);
         return {

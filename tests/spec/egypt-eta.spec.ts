@@ -1,10 +1,19 @@
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate
 } from '../../utils/date';
 
-test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://egypt-eta.com';
+// Both pages are linked from the portal footer/header and answer 200 (checked without a browser).
+const LOOKUP_URLS = [
+    `${PORTAL}/visa-status/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('egypt-eta.com — Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 
     // =====================================
     // SET UP CAPTCHA LISTENER BEFORE NAV
@@ -17,7 +26,8 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     // NAVIGATE
     // =====================================
 
-    await page.goto('https://egypt-eta.com/application/');
+    const response = await page.goto(`${PORTAL}/application/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -71,7 +81,7 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' })
         .click();
     try {
@@ -93,7 +103,7 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     await page.getByRole('textbox', {
         name: 'Name as per Passport',
         exact: true
-    }).fill('testing');
+    }).fill('Rupesh');
 
     await page.getByRole('textbox', { name: 'Surname as per Passport' })
         .fill('testing');
@@ -107,7 +117,7 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
         .selectOption(expiry.day);
 
     await page.locator('#pass_no_0')
-        .fill('111');
+        .fill(PASSPORT);
 
     await page.locator('#occupation_0')
         .selectOption('LAWYER');
@@ -121,6 +131,8 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
 
     // =====================================
     // UPLOAD FILE
+    // The upload lives ON the applicant-detail page, so it is not a separate stage:
+    // this script therefore has two checkpoints (preview, payment), not three.
     // =====================================
 
     const uploadFile = getUploadFile();
@@ -128,18 +140,29 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     const fileInput = page.locator('input[type="file"]');
     await fileInput.first().setInputFiles(uploadFile);
 
-    // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 1: DOCUMENT UPLOAD
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before submit
-    // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'document-upload',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
 
 
     // =====================================
@@ -147,7 +170,7 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     // =====================================
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -156,7 +179,17 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
         console.log('Network never went idle, continuing anyway');
     }
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Submit & Preview' })
         .click();
     try {
@@ -175,19 +208,12 @@ test('Egypt ETA Application', async ({ page, waitForCaptcha, getUploadFile }) =>
     ).toBeVisible();
 
     // =========================================================================
-    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
-    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // DIRECT URL VERIFICATION: PAYMENT STAGE
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await page.waitForTimeout(1000);
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
 
     await expect(
         page.getByText('dm443790@gmail.com')

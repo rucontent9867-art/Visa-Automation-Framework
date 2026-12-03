@@ -89,6 +89,28 @@ export async function captureScreenshot(page: Page, screenshotName: string): Pro
       fs.copyFileSync(fullPath, reportsFullPath);
     }
 
+    // Record the page URL next to the images. The report prints "the URL of this capture"
+    // under each screenshot; without this the only URL available for a lookup step is the
+    // lookup form, which is not the page the screenshot shows.
+    try {
+      const sidecar = path.join(fullDir, 'captures.json');
+      let byName: Record<string, string> = {};
+      if (fs.existsSync(sidecar)) {
+        try {
+          byName = JSON.parse(fs.readFileSync(sidecar, 'utf8')) as Record<string, string>;
+        } catch {
+          byName = {};
+        }
+      }
+      byName[cleanName] = page.url();
+      fs.writeFileSync(sidecar, JSON.stringify(byName, null, 2), 'utf8');
+    } catch {
+      /* a missing sidecar only costs one URL in the report */
+    }
+
+    // DOM snapshot next to the image: the flow evidence used to fix selectors
+    await captureDom(page, cleanName);
+
     // Register captured screenshot in global list for baseTest fixture
     if (!globalThis.__capturedScreenshots__) {
       globalThis.__capturedScreenshots__ = [];
@@ -101,6 +123,41 @@ export async function captureScreenshot(page: Page, screenshotName: string): Pro
     return null;
   }
 }
+
+/**
+ * Saves the live DOM of the current page next to the screenshots.
+ *
+ * The HTML snapshot is what a failing selector has to be fixed against, so a failed run
+ * can be diagnosed (and the fix verified) without registering another live application.
+ */
+export async function captureDom(page: Page, domName: string): Promise<string | null> {
+  try {
+    if (!page || page.isClosed()) return null;
+
+    const sessionTimestamp = process.env.SESSION_TIMESTAMP || getFallbackTimestamp();
+    const specKey = process.env.CURRENT_SPEC_KEY || 'general';
+    let cleanName = domName.trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '-');
+    cleanName = cleanName.replace(/\.html$/i, '');
+
+    const relativeDir = path.join('screenshots', sessionTimestamp, specKey, 'dom');
+    const fullDir = path.join(process.cwd(), relativeDir);
+    fs.mkdirSync(fullDir, { recursive: true });
+
+    const fullPath = path.join(fullDir, `${cleanName}.html`);
+    const relativePath = `/screenshots/${sessionTimestamp}/${specKey}/dom/${cleanName}.html`.replace(/\\/g, '/');
+
+    const url = page.url();
+    const html = await page.content();
+    fs.writeFileSync(fullPath, `<!-- captured: ${new Date().toISOString()} -->\n<!-- url: ${url} -->\n${html}`, 'utf8');
+
+    return relativePath;
+  } catch (err: any) {
+    console.warn(`[captureDom] Failed/skipped DOM snapshot '${domName}':`, err?.message || err);
+    return null;
+  }
+}
+
+export const captureDOM = captureDom;
 
 /**
  * Clears recorded captured screenshots for fresh test execution.

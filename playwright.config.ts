@@ -34,23 +34,23 @@ export default defineConfig({
   // Match all spec files
   testMatch: '**/*.spec.{ts,js}',
 
-  // Run all tests in parallel
-  fullyParallel: true,
+  // Live application flows must run one at a time.
+  fullyParallel: false,
 
   // Don't allow test.only in CI
   forbidOnly: !!process.env.CI,
 
-  // Retry failed tests up to 3 times
-  retries: 3,
+  // Never replay a live application flow automatically.
+  retries: 0,
 
-  // Auto-detect workers based on CPU cores
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
 
   // Use list reporter for clean console output
   reporter: 'list',
 
-  // Global timeout per test (2 minutes default for multi-stage direct URL verifications)
-  timeout: 120_000,
+  // Global timeout per test (5 minutes: a full application flow plus the preview/document-upload/
+  // payment status lookups easily exceeds the old 2-minute budget)
+  timeout: 300_000,
 
   // Expect assertions timeout (15 seconds)
   expect: {
@@ -63,6 +63,15 @@ export default defineConfig({
     navigationTimeout: 30_000,
     screenshot: { mode: 'only-on-failure', fullPage: true },
     trace: 'retain-on-failure',
+    // Sit like a real person: an ordinary Chrome UA, no `webdriver` marker, and a
+    // realistic viewport/centre-click pattern. reCAPTCHA issues a token for a normal
+    // browser profile and only serves challenges for automation profiles.
+    userAgent:
+      process.env.PLAYWRIGHT_USER_AGENT ||
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    locale: 'en-US',
+    // A normal viewport matches the profile Google scores as a person sitting at a desk.
+    viewport: { width: 1920, height: 1080 },
   },
 
   // Don't fail on unhandled console errors (visa sites are noisy)
@@ -76,9 +85,8 @@ export default defineConfig({
       use: {
         viewport: { width: 1920, height: 1080 },
         browserName: 'chromium',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
+        // The browser is launched by the baseTest context fixture (a persistent bundled
+        // Chromium with the reCAPTCHA solver extension), so no channel/launchOptions here.
       },
     },
     {

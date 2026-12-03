@@ -1,492 +1,624 @@
 /**
  * excelReportGenerator.js
  *
- * Automatically maintains reports/test-reports.xlsx using sessionStore data as the single source of truth.
- * 
- * Key Features:
- * - Creates one worksheet per execution date (YYYY-MM-DD).
- * - Appends or updates rows for multiple executions on the same date.
- * - Never deletes previous execution history or rows.
- * - Adds "View Image" hyperlinks pointing directly to the original screenshot file without embedding images.
- * - Safely handles file lock / open file conditions so execution is never disrupted.
+ * Flat Excel report: 16 agreed columns, one sheet per run date (DD-MM-YYYY),
+ * newest sheet leftmost.
+ *
+ * Design:
+ *  - One worksheet ("Test Results"), one row per `test()` block.
+ *  - Rows are the union of planned blocks (sectionDetector.getTestsForSpec) and executed
+ *    blocks (exec.testBlocks), so a declared-but-unrun test appears as NOT RUN.
+ *  - Section-level columns (Application Flow / Contact Us / Watch Page) are filled on the
+ *    row belonging to that section. If a section produced no rows at all, its status is
+ *    surfaced on every row of the execution so it is never hidden.
+ *  - Execution-level evidence (payment URL/screenshot, Preview/Document order IDs) is
+ *    repeated on every row of that execution.
+ *  - Rebuilt from data/store.json on every write. No migrations, no header syncing,
+ *    no hidden columns.
  */
 
 const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const store = require('./sessionStore');
+const sectionDetector = require('./sectionDetector');
 
 const EXCEL_PATH = path.join(process.cwd(), 'reports', 'test-reports.xlsx');
 
-function formatDateKey(dateInput) {
-  if (!dateInput) return 'Unknown-Date';
-  const dt = new Date(dateInput);
-  if (isNaN(dt.getTime())) return 'Unknown-Date';
-  const yyyy = dt.getFullYear();
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+const APP = 'Application Flow';
+const CONTACT = 'Contact Us';
+const WATCH = 'Watch Page';
+const SECTIONS = [APP, CONTACT, WATCH];
+
+const COLUMNS = [
+  { header: 'Run #', key: 'run', width: 7 },
+  { header: 'Date & Time', key: 'date', width: 20 },
+  { header: 'Script', key: 'script', width: 26 },
+  { header: 'Environment', key: 'env', width: 19 },
+  { header: 'Duration (s)', key: 'duration', width: 11 },
+  { header: 'Attempts', key: 'attempts', width: 10 },
+  { header: 'Error', key: 'error', width: 36 },
+  { header: 'Application Flow Status', key: 'appStatus', width: 22 },
+  { header: 'Payment Page URL', key: 'paymentUrl', width: 44 },
+  { header: 'Payment Page Screenshot', key: 'paymentShot', width: 13 },
+  { header: 'Preview Page Order ID', key: 'previewOrder', width: 24 },
+  { header: 'Document Page Order ID', key: 'docOrder', width: 25 },
+  { header: 'Contact Us Status', key: 'contactStatus', width: 19 },
+  { header: 'Contact Us Screenshot', key: 'contactShot', width: 13 },
+  { header: 'Watch Page Status', key: 'watchStatus', width: 20 },
+  { header: 'Watch Page Screenshot', key: 'watchShot', width: 13 },
+  // The six lookup captures, one pair per stage, so the Excel report carries the same
+  // stage evidence the HTML report shows (no evidence lives only in the run folder).
+  { header: 'Preview Status Screenshot', key: 'previewStatusShot', width: 14 },
+  { header: 'Preview Complete Screenshot', key: 'previewCompleteShot', width: 14 },
+  { header: 'Document Status Screenshot', key: 'docStatusShot', width: 14 },
+  { header: 'Document Complete Screenshot', key: 'docCompleteShot', width: 14 },
+  { header: 'Payment Status Screenshot', key: 'paymentStatusShot', width: 14 },
+  { header: 'Payment Complete Screenshot', key: 'paymentCompleteShot', width: 14 },
+];
+
+// Columns that wrap their text; used to size each row so nothing spills over.
+const WRAP_COLS = [3, 7, 8, 13, 15];
+
+const STATUS_STYLE = {
+  PASS: { fill: 'FFE8F7EE', font: 'FF15803D', accent: 'FF22C55E' },
+  FAIL: { fill: 'FFFDECEC', font: 'FFB91C1C', accent: 'FFEF4444' },
+  SKIPPED: { fill: 'FFF1F5F9', font: 'FF475569', accent: 'FF94A3B8' },
+  'NOT RUN': { fill: 'FFFEF6E7', font: 'FFB45309', accent: 'FFF59E0B' },
+  'N/A': { fill: 'FFF8FAFC', font: 'FF94A3B8', accent: 'FFCBD5E1' },
+};
+
+const THEME = {
+  titleFrom: 'FF0F172A',
+  titleTo: 'FF3730A3',
+  header: 'FF0F172A',
+  headerAccent: 'FF4F46E5',
+  text: 'FF1E293B',
+  muted: 'FF64748B',
+  line: 'FFE2E8F0',
+  zebra: 'FFF8FAFC',
+  white: 'FFFFFFFF',
+  link: 'FF2563EB',
+};
+
+function stripAnsi(value) {
+  return String(value == null ? '' : value).replace(/\u001b\[[0-9;]*m/g, '').trim();
 }
 
-function formatTestTitle(filename) {
-  if (!filename) return '';
-  let name = filename.replace(/\.(spec|test)\.(ts|js)$/i, '');
-  name = name.replace(/[-_]/g, ' ');
-  return name.split(' ')
-    .map(word => word ? word.charAt(0).toUpperCase() + word.slice(1) : '')
-    .join(' ');
+function norm(value) {
+  return String(value == null ? '' : value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function baseStatus(label) {
+  const s = String(label || '').toUpperCase();
+  if (s.startsWith('PASS')) return 'PASS';
+  if (s.startsWith('FAIL')) return 'FAIL';
+  if (s.startsWith('SKIPPED')) return 'SKIPPED';
+  if (s.startsWith('NOT RUN')) return 'NOT RUN';
+  return 'N/A';
+}
+
+// Playwright failures carry a multi-line call log; the cell shows the message head and
+// the full text goes into a hover note so rows keep a predictable height.
+function condenseError(raw) {
+  const clean = stripAnsi(raw).replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const head = clean.split(/Call log:/i)[0].trim() || clean;
+  const limit = 120;
+  if (head.length <= limit) return head;
+  return head.slice(0, limit).replace(/[\s,;:.-]+$/, '') + '…';
+}
+
+function formatDateTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function formatDateKey(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '1970-01-01';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function relShot(shotPath) {
+  if (!shotPath) return '';
+  if (shotPath.startsWith('/screenshots/')) return '.' + shotPath;
+  if (shotPath.startsWith('screenshots/')) return './' + shotPath;
+  return shotPath;
+}
+
+function shotCell(shotPath) {
+  const rel = relShot(shotPath);
+  return rel ? { text: 'View', hyperlink: rel, tooltip: shotPath } : '—';
+}
+
+function urlCell(url) {
+  return url ? { text: url, hyperlink: url, tooltip: url } : '—';
+}
+
+function idCell(id, url) {
+  if (!id) return '—';
+  return url ? { text: id, hyperlink: url, tooltip: url } : id;
+}
+
+function normalizeSection(name) {
+  const n = norm(name);
+  if (!n) return '';
+  if (n.includes('application')) return APP;
+  if (n.includes('contact')) return CONTACT;
+  if (n.includes('watch')) return WATCH;
+  return String(name || '').trim();
+}
+
+function sectionOfTitle(title, plannedMap) {
+  const key = norm(title);
+  if (plannedMap.has(key)) return normalizeSection(plannedMap.get(key)) || APP;
+  for (const [plannedTitle, section] of plannedMap.entries()) {
+    if (plannedTitle && (key.includes(plannedTitle) || plannedTitle.includes(key))) {
+      return normalizeSection(section) || APP;
+    }
+  }
+  if (/watch|comment on the video/.test(key)) return WATCH;
+  if (/contact|enquiry|inquiry/.test(key)) return CONTACT;
+  return APP;
+}
+
+function extractOrderId(url, stage) {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    if (stage === 'preview') {
+      return parsed.searchParams.get('o') || parsed.searchParams.get('order') || '';
+    }
+    const match = parsed.pathname.match(/\/(?:document-upload|visa-payment|payment)\/([^/?#]+)/i);
+    return match ? decodeURIComponent(match[1]) : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function stageUrls(exec, stage) {
+  const urls = [];
+  if (Array.isArray(exec.directUrlVerifications)) {
+    for (const v of exec.directUrlVerifications) {
+      const s = v.resolvedStagePage || v.stage || '';
+      if (normalizeSection(s) === normalizeSection(stage) || s === stage) {
+        const url = v.resolvedUrl || v.url;
+        if (url && url !== 'N/A') urls.push(url);
+      }
+    }
+  }
+  return [...new Set(urls)];
+}
+
+/** The lookup captures per stage, preferring a "-result" capture over its lookup form. */
+function lookupShots(shots) {
+  const pick = (stage, kind) => {
+    const candidates = shots.filter((p) => {
+      const base = String(p).split('/').pop().toLowerCase();
+      if (!base.startsWith(`${stage}-`)) return false;
+      const rest = base.slice(stage.length + 1);
+      return kind === 'status' ? /(status|track)/.test(rest) : /(complete|partial)/.test(rest);
+    });
+    return candidates.find((p) => /result/.test(String(p).toLowerCase())) || candidates[0] || '';
+  };
+  return {
+    previewStatusShot: pick('preview', 'status'),
+    previewCompleteShot: pick('preview', 'complete'),
+    docStatusShot: pick('document-upload', 'status'),
+    docCompleteShot: pick('document-upload', 'complete'),
+    paymentStatusShot: pick('payment', 'status'),
+    paymentCompleteShot: pick('payment', 'complete'),
+  };
+}
+
+function executionEvidence(exec) {
+  const shots = (Array.isArray(exec.screenshots) ? exec.screenshots : [])
+    .filter((s) => typeof s === 'string' && s && s !== 'N/A');
+  if (exec.screenshotPath && exec.screenshotPath !== 'N/A') shots.push(exec.screenshotPath);
+
+  // Payment URL: stage metadata first, then path sniffing. exec.paymentUrl is unreliable
+  // (it often holds the Contact Us URL), so it is deliberately not used here.
+  let paymentUrl = stageUrls(exec, 'payment')[0] || '';
+  if (!paymentUrl && Array.isArray(exec.capturedUrls)) {
+    paymentUrl = exec.capturedUrls
+      .map((u) => (typeof u === 'string' ? u : u && u.url))
+      .filter(Boolean)
+      .find((u) => /visa-payment|payment-page|\/payment\//i.test(u)) || '';
+  }
+
+  const paymentShot = shots.find((p) => /payment-page\.png$/i.test(p)) || shots.find((p) => /payment/i.test(p)) || '';
+  const contactShot = (exec.contactUsScreenshot && exec.contactUsScreenshot !== 'N/A' ? exec.contactUsScreenshot : '')
+    || shots.find((p) => /contact-us.*success/i.test(p))
+    || shots.find((p) => /contact-us/i.test(p))
+    || '';
+  const watchShot = shots.find((p) => /watch/i.test(p)) || '';
+
+  const previewUrl = stageUrls(exec, 'preview')[0]
+    || (exec.completePartiallyUrl && exec.completePartiallyUrl !== 'N/A' ? exec.completePartiallyUrl : '')
+    || '';
+  const docUrl = stageUrls(exec, 'document-upload')[0] || '';
+
+  return {
+    paymentUrl,
+    paymentShot,
+    contactShot,
+    watchShot,
+    previewOrderId: extractOrderId(previewUrl, 'preview'),
+    previewOrderUrl: previewUrl,
+    docOrderId: extractOrderId(docUrl, 'document'),
+    docOrderUrl: docUrl,
+    ...lookupShots(shots),
+  };
+}
+
+function notRunReason(section, sessionOptions) {
+  const enabled = Array.isArray(sessionOptions.enabledSections) ? sessionOptions.enabledSections : [];
+  const disabled = Array.isArray(sessionOptions.disabledSections) ? sessionOptions.disabledSections : [];
+  const target = norm(section);
+  const matches = (list) => list.some((n) => {
+    const v = norm(n);
+    return v && (v === target || v.includes(target) || target.includes(v));
+  });
+  if (matches(disabled)) return 'disabled';
+  if (enabled.length > 0 && !matches(enabled)) return 'not selected';
+  return 'no block run';
+}
+
+function sectionStatus(section, executedBlocks, plannedBlocks, exec, sessionOptions) {
+  if (executedBlocks.length > 0) {
+    const total = executedBlocks.length;
+    const passed = executedBlocks.filter((b) => /^(PASS|RETRY_PASS)$/i.test(String(b.status || ''))).length;
+    const failed = executedBlocks.filter((b) => /^FAIL/i.test(String(b.status || ''))).length;
+    const skipped = executedBlocks.filter((b) => /SKIP/i.test(String(b.status || ''))).length;
+    if (failed > 0) return `FAIL (${failed}/${total})`;
+    if (skipped === total) return `SKIPPED (${total}/${total})`;
+    return `PASS (${passed}/${total})`;
+  }
+  if (plannedBlocks.length > 0) {
+    // Status-only Contact Us executions have no test block but still carry a result.
+    if (section === CONTACT && /^(PASS|FAIL)$/i.test(String(exec.contactUsStatus || '').toUpperCase())) {
+      return `${String(exec.contactUsStatus).toUpperCase()} (1/1)`;
+    }
+    return `NOT RUN — ${notRunReason(section, sessionOptions)}`;
+  }
+  return 'N/A — not in spec';
+}
+
+function buildRows() {
+  const data = store.getAllData();
+  const sessions = (data.sessions || []).slice().sort((a, b) => (a.runNumber || 0) - (b.runNumber || 0));
+  const planCache = new Map();
+  const rows = [];
+
+  for (const session of sessions) {
+    const executions = (store.getExecutionsForSession(session.id) || [])
+      .filter((e) => !isGhostExecution(e))
+      .slice()
+      .sort((a, b) => new Date(a.startTime || 0) - new Date(b.startTime || 0));
+
+    for (const exec of executions) {
+      const script = exec.testScript;
+      if (!planCache.has(script)) {
+        try {
+          planCache.set(script, sectionDetector.getTestsForSpec(script) || []);
+        } catch (e) {
+          planCache.set(script, []);
+        }
+      }
+      const planned = planCache.get(script);
+      const plannedMap = new Map(planned.map((b) => [norm(b.title), b.section]));
+      const executed = Array.isArray(exec.testBlocks) ? exec.testBlocks : [];
+      const executedWithSection = executed.map((block) => ({
+        block,
+        section: sectionOfTitle(block.title, plannedMap),
+      }));
+      const plannedWithSection = planned.map((block) => ({
+        block,
+        section: normalizeSection(block.section) || sectionOfTitle(block.title, plannedMap),
+      }));
+
+      const sectionStatuses = {};
+      for (const section of SECTIONS) {
+        const executedBlocks = executedWithSection.filter((x) => x.section === section).map((x) => x.block);
+        const plannedBlocks = plannedWithSection.filter((x) => x.section === section).map((x) => x.block);
+        sectionStatuses[section] = sectionStatus(section, executedBlocks, plannedBlocks, exec, session.options || {});
+      }
+
+      const evidence = executionEvidence(exec);
+      const attempts = exec.retries != null ? exec.retries + 1 : 1;
+      const dateStr = formatDateTime(exec.startTime || session.createdAt);
+      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
+      const isFailure = /^FAIL/i.test(String(exec.status || ''));
+      const rawError = isFailure ? stripAnsi(exec.error || exec.failedStep || '') : '';
+
+      rows.push({
+        run: session.runNumber != null ? session.runNumber : '—',
+        date: dateStr,
+        dateKey: formatDateKey(session.createdAt || exec.startTime),
+        script: script || '—',
+        env: envStr,
+        duration: exec.duration != null ? exec.duration : '—',
+        attempts,
+        error: isFailure ? (condenseError(rawError) || '—') : '—',
+        errorFull: rawError.replace(/\s+/g, ' ').trim(),
+        appStatus: sectionStatuses[APP],
+        paymentUrl: urlCell(evidence.paymentUrl),
+        paymentShot: shotCell(evidence.paymentShot),
+        previewOrder: idCell(evidence.previewOrderId, evidence.previewOrderUrl),
+        docOrder: idCell(evidence.docOrderId, evidence.docOrderUrl),
+        contactStatus: sectionStatuses[CONTACT],
+        contactShot: shotCell(evidence.contactShot),
+        watchStatus: sectionStatuses[WATCH],
+        watchShot: shotCell(evidence.watchShot),
+        previewStatusShot: shotCell(evidence.previewStatusShot),
+        previewCompleteShot: shotCell(evidence.previewCompleteShot),
+        docStatusShot: shotCell(evidence.docStatusShot),
+        docCompleteShot: shotCell(evidence.docCompleteShot),
+        paymentStatusShot: shotCell(evidence.paymentStatusShot),
+        paymentCompleteShot: shotCell(evidence.paymentCompleteShot),
+      });
+    }
+  }
+  return rows;
+}
+
+function isGhostExecution(exec) {
+  const blocks = Array.isArray(exec.testBlocks) ? exec.testBlocks.length : 0;
+  const pass = Number(exec.passCount) || 0;
+  const fail = Number(exec.failCount) || 0;
+  const status = String(exec.status || '').toUpperCase();
+  return (status === 'PASS' || status === 'RETRY_PASS') && blocks === 0 && pass === 0 && fail === 0;
+}
+
+function paint(cell, argb) {
+  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } };
+}
+
+function styleTitleBar(worksheet, titleText, meta) {
+  worksheet.mergeCells('A1:V1');
+  const title = worksheet.getCell('A1');
+  title.value = titleText;
+  title.font = { name: 'Segoe UI', size: 16, bold: true, color: { argb: THEME.white } };
+  title.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  title.fill = {
+    type: 'gradient',
+    gradient: 'angle',
+    degree: 0,
+    stops: [
+      { position: 0, color: { argb: THEME.titleFrom } },
+      { position: 1, color: { argb: THEME.titleTo } },
+    ],
+  };
+  worksheet.getRow(1).height = 42;
+
+  worksheet.mergeCells('A2:V2');
+  const subtitle = worksheet.getCell('A2');
+  subtitle.value = meta;
+  subtitle.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF475569' } };
+  subtitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  paint(subtitle, 'FFF1F5F9');
+  worksheet.getRow(2).height = 24;
+}
+
+function styleKpis(worksheet, cards) {
+  // Card widths are chosen so the merged blocks are roughly equal on screen.
+  const ranges = ['A3:E3', 'F3:I3', 'J3:M3', 'N3:R3', 'S3:V3'];
+  cards.forEach((card, index) => {
+    const range = ranges[index];
+    if (!range) return;
+    worksheet.mergeCells(range);
+    const cell = worksheet.getCell(range.split(':')[0]);
+    cell.value = {
+      richText: [
+        { text: card.label + '\n', font: { name: 'Segoe UI', size: 8, bold: true, color: { argb: THEME.muted } } },
+        { text: String(card.value), font: { name: 'Segoe UI', size: 18, bold: true, color: { argb: card.color } } },
+      ],
+    };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    paint(cell, card.fill);
+    cell.border = { bottom: { style: 'medium', color: { argb: card.color } } };
+  });
+  worksheet.getRow(3).height = 52;
+}
+
+function styleHeader(row) {
+  row.height = 34;
+  row.eachCell((cell) => {
+    cell.font = { name: 'Segoe UI', size: 9.5, bold: true, color: { argb: THEME.white } };
+    paint(cell, THEME.header);
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = { bottom: { style: 'medium', color: { argb: THEME.headerAccent } } };
+  });
+}
+
+function textOf(value) {
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    if (value.richText) return value.richText.map((t) => t.text).join('');
+    if (value.text != null) return String(value.text);
+    return '';
+  }
+  return String(value);
+}
+
+function wrappedLines(value, width) {
+  const text = textOf(value);
+  if (!text) return 1;
+  const perLine = Math.max(4, Math.floor(width * 1.05));
+  return text
+    .split('\n')
+    .reduce((total, part) => total + Math.max(1, Math.ceil(part.length / perLine)), 0);
+}
+
+function styleRow(row, values, index) {
+  const band = index % 2 === 1 ? THEME.zebra : THEME.white;
+  const statusCols = [8, 13, 15];
+  let lines = 1;
+
+  row.eachCell({ includeEmpty: true }, (cell, col) => {
+    if (typeof cell.value === 'object' && cell.value && cell.value.hyperlink) {
+      cell.font = { name: 'Segoe UI', size: 9.5, color: { argb: THEME.link }, underline: true };
+    } else {
+      cell.font = { name: 'Segoe UI', size: 9.5, color: { argb: THEME.text } };
+    }
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: [1, 5, 6].includes(col) ? 'center' : 'left',
+      wrapText: WRAP_COLS.includes(col),
+    };
+    cell.border = { bottom: { style: 'hair', color: { argb: THEME.line } } };
+    if (!statusCols.includes(col)) paint(cell, band);
+    if (WRAP_COLS.includes(col)) {
+      lines = Math.max(lines, wrappedLines(cell.value, COLUMNS[col - 1].width));
+    }
+  });
+
+  // Row height follows the tallest wrapped cell so text never overlaps the next row.
+  row.height = 12 * lines + 8;
+
+  if (values && values.errorFull) {
+    row.getCell(7).note = { texts: [{ text: values.errorFull.slice(0, 2000) }] };
+  }
+
+  const durationCell = row.getCell(5);
+  if (typeof durationCell.value === 'number') durationCell.numFmt = '0.0';
+  if (typeof row.getCell(1).value === 'number') row.getCell(1).numFmt = '0';
+  if (typeof row.getCell(6).value === 'number') row.getCell(6).numFmt = '0';
+
+  const statuses = [
+    { col: 8, value: values.appStatus },
+    { col: 13, value: values.contactStatus },
+    { col: 15, value: values.watchStatus },
+  ];
+  for (const { col, value } of statuses) {
+    if (!value) continue;
+    const key = baseStatus(value);
+    const style = STATUS_STYLE[key];
+    if (!style) continue;
+    const cell = row.getCell(col);
+    paint(cell, style.fill);
+    cell.font = { name: 'Segoe UI', size: 9.5, bold: key !== 'N/A', color: { argb: style.font } };
+    cell.border = {
+      left: { style: 'thick', color: { argb: style.accent } },
+      bottom: { style: 'hair', color: { argb: THEME.line } },
+    };
+  }
+}
+
+function styleFooter(worksheet, text) {
+  const row = worksheet.addRow([]);
+  worksheet.mergeCells(`A${row.number}:V${row.number}`);
+  const cell = worksheet.getCell(`A${row.number}`);
+  cell.value = text;
+  cell.font = { name: 'Segoe UI', size: 8.5, italic: true, color: { argb: 'FF94A3B8' } };
+  cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  cell.border = { top: { style: 'thin', color: { argb: THEME.line } } };
+  row.height = 24;
 }
 
 async function updateExcelReportDisk() {
   try {
-    const data = store.getAllData();
-    const sessions = data.sessions || [];
-    const executionsById = data.executionsById || {};
-    const settings = data.settings || {};
-
     const dir = path.dirname(EXCEL_PATH);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
+    const rows = buildRows();
     const workbook = new ExcelJS.Workbook();
-    let isNewFile = true;
+    workbook.creator = 'Visa Automation Framework';
+    workbook.created = new Date();
 
-    if (fs.existsSync(EXCEL_PATH)) {
-      try {
-        await workbook.xlsx.readFile(EXCEL_PATH);
-        isNewFile = false;
-      } catch (readErr) {
-        console.warn('[excelReportGenerator] Existing Excel file unreadable or locked, initializing fresh workbook:', readErr.message);
-      }
+    const grouped = new Map();
+    for (const row of rows) {
+      const key = row.dateKey || formatDateKey(new Date());
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(row);
     }
-
-    if (isNewFile) {
-      workbook.creator = process.env.APP_TITLE || 'Playwright Test Automation';
-      workbook.created = new Date();
+    if (grouped.size === 0) {
+      grouped.set(formatDateKey(new Date()), []);
     }
+    const dates = [...grouped.keys()].sort().reverse(); // newest day first (leftmost)
+    const generated = formatDateTime(new Date());
 
-    // Group executions by date key (YYYY-MM-DD)
-    const dateGroups = new Map();
+    dates.forEach((dateKey, dateIndex) => {
+      const dateRows = grouped.get(dateKey) || [];
+      const sheetName = dateKey.split('-').reverse().join('-'); // YYYY-MM-DD -> DD-MM-YYYY
 
-    for (const session of sessions) {
-      if (settings.excludeStoppedSessions && (session.status === 'STOPPED' || session.status === 'CANCELLED')) {
-        continue;
-      }
-
-      const execIds = session.executionIds || [];
-
-      for (const execId of execIds) {
-        const exec = executionsById[execId];
-        if (!exec) continue;
-
-        if (settings.hideIncompleteTests && (exec.status === 'PENDING' || exec.status === 'RUNNING')) {
-          continue;
-        }
-
-        const dateKey = formatDateKey(exec.startTime || exec.endTime || session.createdAt);
-        if (!dateGroups.has(dateKey)) {
-          dateGroups.set(dateKey, []);
-        }
-        dateGroups.get(dateKey).push({ session, exec });
-      }
-    }
-
-    // If no session data exists and this is a new file, create today's worksheet with headers
-    if (dateGroups.size === 0 && isNewFile) {
-      const todayKey = formatDateKey(new Date());
-      const ws = workbook.addWorksheet(todayKey);
-      setupWorksheetHeaders(ws);
-    }
-
-    for (const [dateKey, items] of dateGroups.entries()) {
-      let worksheet = workbook.getWorksheet(dateKey);
-      if (!worksheet) {
-        worksheet = workbook.addWorksheet(dateKey);
-        setupWorksheetHeaders(worksheet);
-      } else {
-        // Ensure headers if worksheet was created blank
-        if (worksheet.rowCount === 0) {
-          setupWorksheetHeaders(worksheet);
-        }
-      }
-
-      // Map existing exec IDs in this worksheet to row numbers (Exec ID is stored in hidden Column 11)
-      const existingRowMap = new Map();
-      worksheet.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return; // Header row
-        const execIdCell = row.getCell(11).value;
-        if (execIdCell) {
-          existingRowMap.set(String(execIdCell), rowNumber);
-        }
+      const worksheet = workbook.addWorksheet(sheetName, {
+            views: [{ state: 'frozen', xSplit: 0, ySplit: 5, zoomScale: 90 }],
       });
+      worksheet.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
+      worksheet.properties.tabColor = { argb: dateIndex === 0 ? 'FF4F46E5' : 'FF94A3B8' };
 
-      for (const { session, exec } of items) {
-        const attempts = exec.retries != null ? (exec.retries + 1) : 1;
-        const durationStr = exec.duration != null ? `${exec.duration}s` : '—';
-        const formattedTitle = formatTestTitle(exec.testScript) || exec.testScript;
-        const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
-        const dateTimeStr = exec.startTime ? new Date(exec.startTime).toLocaleString() : new Date(session.createdAt).toLocaleString();
+      const sectionValues = dateRows.flatMap((r) => [r.appStatus, r.contactStatus, r.watchStatus]);
+      const passSections = sectionValues.filter((v) => /^PASS/i.test(String(v))).length;
+      const failSections = sectionValues.filter((v) => /^FAIL/i.test(String(v))).length;
+      const notRunSections = sectionValues.filter((v) => /^NOT RUN/i.test(String(v))).length;
+      const runCount = new Set(dateRows.map((r) => String(r.run))).size;
 
-        // Format Test Script cell - if spec contains multiple test blocks, list them all clearly
-        let testScriptCell = `${formattedTitle} (${exec.testScript})`;
-        if (Array.isArray(exec.testBlocks) && exec.testBlocks.length > 1) {
-          const p = exec.passCount ?? exec.testBlocks.filter(b => b.status === 'PASS' || b.status === 'RETRY_PASS').length;
-          const f = exec.failCount ?? exec.testBlocks.filter(b => b.status === 'FAIL').length;
-          const s = exec.skipCount ?? exec.testBlocks.filter(b => b.status === 'SKIPPED').length;
-          const summaryParts = [];
-          if (p > 0) summaryParts.push(`${p} passed`);
-          if (f > 0) summaryParts.push(`${f} failed`);
-          if (s > 0) summaryParts.push(`${s} skipped`);
-          const summaryStr = summaryParts.join(', ') || `${exec.testBlocks.length} tests`;
+      styleTitleBar(
+        worksheet,
+        `VISA AUTOMATION   ·   TEST EXECUTION REPORT   ·   ${sheetName}`,
+        `Generated ${generated}   ·   ${runCount} runs   ·   ${dateRows.length} executions   ·   ${passSections} passing section results`,
+      );
+      styleKpis(worksheet, [
+        { label: 'EXECUTIONS', value: dateRows.length, color: 'FF0F172A', fill: 'FFF1F5F9' },
+        { label: 'RUNS', value: runCount, color: 'FF0F172A', fill: 'FFF1F5F9' },
+        { label: 'PASSING SECTIONS', value: passSections, color: 'FF15803D', fill: 'FFE8F7EE' },
+        { label: 'FAILING SECTIONS', value: failSections, color: 'FFB91C1C', fill: 'FFFDECEC' },
+        { label: 'NOT RUN', value: notRunSections, color: 'FFB45309', fill: 'FFFEF6E7' },
+      ]);
 
-          const blockLines = exec.testBlocks.map((b, idx) => {
-            const sym = (b.status === 'PASS' || b.status === 'RETRY_PASS') ? '✓' : (b.status === 'SKIPPED' ? '↷' : '✗');
-            const dur = b.duration != null ? ` (${b.duration}s)` : '';
-            return `  ${idx + 1}. [${sym} ${b.status}] ${b.title}${dur}`;
-          }).join('\n');
+      const spacer = worksheet.addRow([]);
+      spacer.height = 8;
 
-          testScriptCell = `${formattedTitle} (${exec.testScript})\n[${exec.testBlocks.length} Tests: ${summaryStr}]:\n${blockLines}`;
-        }
+      const headerRow = worksheet.addRow(COLUMNS.map((c) => c.header));
+      styleHeader(headerRow);
+      headerRow.height = 40;
 
-        // Build map of labels from urlHistory if available
-        const urlLabels = new Map();
-        if (Array.isArray(exec.urlHistory)) {
-          for (const h of exec.urlHistory) {
-            if (h && h.url && h.label && !urlLabels.has(h.url)) {
-              urlLabels.set(h.url, h.label);
-            }
-          }
-        }
-
-        // Prepare Captured URL(s)
-        const capturedUrlsList = [];
-        if (Array.isArray(exec.capturedUrls) && exec.capturedUrls.length > 0) {
-          for (const u of exec.capturedUrls) {
-            const uStr = typeof u === 'string' ? u : (u && u.url);
-            if (uStr && uStr !== 'N/A' && !capturedUrlsList.includes(uStr)) {
-              capturedUrlsList.push(uStr);
-            }
-          }
-        }
-        if (capturedUrlsList.length === 0 && exec.paymentUrl && exec.paymentUrl !== 'N/A') {
-          capturedUrlsList.push(exec.paymentUrl);
-        }
-
-        let paymentUrlObj = '—';
-        if (capturedUrlsList.length === 1) {
-          const singleUrl = capturedUrlsList[0];
-          const lbl = urlLabels.get(singleUrl);
-          const displayUrl = lbl ? `[${lbl}] ${singleUrl}` : singleUrl;
-          if (/^https?:\/\//i.test(singleUrl)) {
-            paymentUrlObj = { text: displayUrl, hyperlink: singleUrl, tooltip: displayUrl };
-          } else {
-            paymentUrlObj = displayUrl;
-          }
-        } else if (capturedUrlsList.length > 1) {
-          paymentUrlObj = `[${capturedUrlsList.length} URLs Captured]:\n` + capturedUrlsList.map((u, idx) => {
-            const lbl = urlLabels.get(u) || `Step ${idx + 1}`;
-            return `[${idx + 1}. ${lbl}] ${u}`;
-          }).join('\n');
-        }
-
-        // Prepare Screenshot hyperlink
-        let screenshotObj = '—';
-        if (exec.screenshotPath && exec.screenshotPath !== 'N/A') {
-          let targetUrl = exec.screenshotPath;
-          if (targetUrl.startsWith('/screenshots/')) {
-            targetUrl = '.' + targetUrl; // relative path from reports/ directory
-          } else if (targetUrl.startsWith('screenshots/')) {
-            targetUrl = './' + targetUrl;
-          }
-          screenshotObj = { text: 'View Image', hyperlink: targetUrl, tooltip: 'View Full Resolution Screenshot' };
-        }
-
-        // Contact Us cell & screenshot link
-        let contactUsCell = '—';
-        if (exec.contactUsEnabled || (exec.contactUsStatus && exec.contactUsStatus !== 'SKIPPED' && exec.contactUsStatus !== 'DISABLED')) {
-          contactUsCell = exec.contactUsReason
-            ? `${exec.contactUsStatus}: ${exec.contactUsReason}`
-            : (exec.contactUsStatus || 'SKIPPED');
-        }
-
-        let contactUsShotObj = '—';
-        if (exec.contactUsScreenshot && exec.contactUsScreenshot !== 'N/A') {
-          let cuUrl = exec.contactUsScreenshot;
-          if (cuUrl.startsWith('/screenshots/')) cuUrl = '.' + cuUrl;
-          else if (cuUrl.startsWith('screenshots/')) cuUrl = './' + cuUrl;
-          contactUsShotObj = { text: 'View Contact Us', hyperlink: cuUrl, tooltip: 'View Contact Us Screenshot' };
-        }
-
-        const visaStatusUrlObj = exec.visaStatusUrl && exec.visaStatusUrl !== 'N/A' && /^https?:\/\//i.test(exec.visaStatusUrl)
-          ? { text: exec.visaStatusUrl, hyperlink: exec.visaStatusUrl, tooltip: exec.visaStatusUrl }
-          : (exec.visaStatusUrl && exec.visaStatusUrl !== 'N/A' ? exec.visaStatusUrl : '—');
-
-        const completePartiallyUrlObj = exec.completePartiallyUrl && exec.completePartiallyUrl !== 'N/A' && /^https?:\/\//i.test(exec.completePartiallyUrl)
-          ? { text: exec.completePartiallyUrl, hyperlink: exec.completePartiallyUrl, tooltip: exec.completePartiallyUrl }
-          : (exec.completePartiallyUrl && exec.completePartiallyUrl !== 'N/A' ? exec.completePartiallyUrl : '—');
-
-        const rowValues = [
-          `Run #${session.runNumber}`,
-          dateTimeStr,
-          testScriptCell,
-          envStr,
-          exec.status || 'UNKNOWN',
-          `Attempt #${attempts}`,
-          paymentUrlObj,
-          screenshotObj,
-          durationStr,
-          exec.error || '—',
-          exec.id,
-          contactUsCell,
-          contactUsShotObj,
-          visaStatusUrlObj,
-          completePartiallyUrlObj,
-        ];
-
-        let targetRowNumber = existingRowMap.get(String(exec.id));
-        let row;
-
-        if (targetRowNumber) {
-          row = worksheet.getRow(targetRowNumber);
-          row.values = rowValues;
-        } else {
-          row = worksheet.addRow(rowValues);
-          existingRowMap.set(String(exec.id), row.number);
-        }
-
-        formatDataRow(row, exec.status);
+      dateRows.forEach((values, index) => {
+        styleRow(worksheet.addRow(values), values, index);
+      });
+      if (dateRows.length === 0) {
+        const empty = worksheet.addRow({ script: 'No test history yet', error: 'Run a test suite to populate this report.' });
+        styleRow(empty, {}, 0);
       }
-    }
 
-    // Populate / update dedicated "URL History" worksheet
-    updateUrlHistoryWorksheet(workbook, dateGroups);
+      const lastDataRow = worksheet.rowCount;
+      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `V${lastDataRow}` };
 
-    // Save workbook safely
+      styleFooter(
+        worksheet,
+        `Visa Automation Framework   ·   ${sheetName}   ·   ${dateRows.length} executions   ·   generated ${generated}   ·   statuses: PASS / FAIL / SKIPPED / NOT RUN / N/A`,
+      );
+
+      worksheet.pageSetup = {
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+      };
+      worksheet.headerFooter = {
+        oddFooter: '&LGenerated by Visa Automation Framework&RPage &P of &N',
+      };
+    });
+
     try {
       await workbook.xlsx.writeFile(EXCEL_PATH);
     } catch (writeErr) {
       console.warn('[excelReportGenerator] Unable to write reports/test-reports.xlsx (file may be open or locked):', writeErr.message);
     }
-
     return EXCEL_PATH;
   } catch (err) {
     console.error('[excelReportGenerator] Unexpected error generating Excel report:', err.message);
-    return null;
+    throw err;
   }
-}
-
-function updateUrlHistoryWorksheet(workbook, dateGroups) {
-  let urlSheet = workbook.getWorksheet('URL History');
-  if (!urlSheet) {
-    urlSheet = workbook.addWorksheet('URL History');
-    setupUrlHistoryHeaders(urlSheet);
-  } else if (urlSheet.rowCount === 0) {
-    setupUrlHistoryHeaders(urlSheet);
-  }
-
-  const existingRowMap = new Map();
-  urlSheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
-    const key = row.getCell(9).value; // Row unique key in Col 9
-    if (key) existingRowMap.set(String(key), rowNumber);
-  });
-
-  for (const items of dateGroups.values()) {
-    for (const { session, exec } of items) {
-      const dateTimeStr = exec.startTime ? new Date(exec.startTime).toLocaleString() : new Date(session.createdAt).toLocaleString();
-      const formattedTitle = formatTestTitle(exec.testScript) || exec.testScript;
-      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
-
-      let historyItems = [];
-      if (Array.isArray(exec.urlHistory) && exec.urlHistory.length > 0) {
-        historyItems = exec.urlHistory;
-      } else if (Array.isArray(exec.capturedUrls) && exec.capturedUrls.length > 0) {
-        historyItems = exec.capturedUrls.map((u, i) => ({
-          url: typeof u === 'string' ? u : u.url,
-          label: i === 0 ? 'Initial Navigation' : `Step ${i + 1}`,
-          timestamp: exec.startTime || '',
-        }));
-      } else if (exec.paymentUrl && exec.paymentUrl !== 'N/A') {
-        historyItems = [{
-          url: exec.paymentUrl,
-          label: 'Captured URL',
-          timestamp: exec.endTime || exec.startTime || '',
-        }];
-      }
-
-      historyItems.forEach((item, idx) => {
-        const stepNum = idx + 1;
-        const rowKey = `${exec.id}__step_${stepNum}`;
-        const targetUrl = item.url;
-        let urlCellObj = targetUrl;
-        if (/^https?:\/\//i.test(targetUrl)) {
-          urlCellObj = { text: targetUrl, hyperlink: targetUrl, tooltip: targetUrl };
-        }
-
-        const testScriptDisplayName = (Array.isArray(exec.testBlocks) && exec.testBlocks.length > 1)
-          ? `${formattedTitle} (${exec.testScript}) [${exec.testBlocks.length} Tests]`
-          : `${formattedTitle} (${exec.testScript})`;
-
-        const rowValues = [
-          `Run #${session.runNumber}`,
-          dateTimeStr,
-          testScriptDisplayName,
-          envStr,
-          stepNum,
-          item.label || `Step ${stepNum}`,
-          urlCellObj,
-          item.timestamp || dateTimeStr,
-          rowKey,
-        ];
-
-        let targetRowNumber = existingRowMap.get(rowKey);
-        let row;
-        if (targetRowNumber) {
-          row = urlSheet.getRow(targetRowNumber);
-          row.values = rowValues;
-        } else {
-          row = urlSheet.addRow(rowValues);
-          existingRowMap.set(rowKey, row.number);
-        }
-
-        row.height = 22;
-        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-          cell.font = cell.font || { name: 'Arial', size: 9.5 };
-          cell.alignment = {
-            vertical: 'middle',
-            horizontal: (colNumber === 1 || colNumber === 5 || colNumber === 8) ? 'center' : 'left',
-          };
-          cell.border = { bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } } };
-          if (colNumber === 7 && typeof cell.value === 'object' && cell.value !== null && cell.value.hyperlink) {
-            cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF0284C7' }, underline: true };
-          }
-        });
-      });
-    }
-  }
-}
-
-function setupUrlHistoryHeaders(worksheet) {
-  worksheet.columns = [
-    { header: 'Run #', key: 'runNumber', width: 12 },
-    { header: 'Date & Time', key: 'dateTime', width: 22 },
-    { header: 'Test Script', key: 'testScript', width: 34 },
-    { header: 'Environment', key: 'environment', width: 24 },
-    { header: 'Step #', key: 'stepNumber', width: 10 },
-    { header: 'Step Label / Event', key: 'label', width: 28 },
-    { header: 'Captured URL', key: 'url', width: 55 },
-    { header: 'Timestamp', key: 'timestamp', width: 22 },
-    { header: 'Key', key: 'rowKey', width: 36 },
-  ];
-
-  const col9 = worksheet.getColumn(9);
-  col9.hidden = true;
-
-  const headerRow = worksheet.getRow(1);
-  headerRow.height = 28;
-  headerRow.eachCell((cell) => {
-    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF312E81' }, // Indigo dark header
-    };
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    cell.border = { bottom: { style: 'medium', color: { argb: 'FF4338CA' } } };
-  });
-}
-
-function setupWorksheetHeaders(worksheet) {
-  worksheet.columns = [
-    { header: 'Run #', key: 'runNumber', width: 12 },
-    { header: 'Date & Time', key: 'dateTime', width: 22 },
-    { header: 'Test Script', key: 'testScript', width: 34 },
-    { header: 'Environment', key: 'environment', width: 24 },
-    { header: 'Status', key: 'status', width: 14 },
-    { header: 'Attempts', key: 'attempts', width: 14 },
-    { header: 'Captured URL(s)', key: 'paymentUrl', width: 48 },
-    { header: 'Screenshot', key: 'screenshot', width: 16 },
-    { header: 'Duration', key: 'duration', width: 12 },
-    { header: 'Error Details', key: 'error', width: 45 },
-    { header: 'Exec ID', key: 'execId', width: 36 },
-    { header: 'Contact Us', key: 'contactUs', width: 26 },
-    { header: 'Contact Us Screenshot', key: 'contactUsScreenshot', width: 22 },
-    { header: 'Visa Status URL', key: 'visaStatusUrl', width: 42 },
-    { header: 'Complete Partially URL', key: 'completePartiallyUrl', width: 42 },
-  ];
-
-  // Hide Exec ID column (Column 11)
-  const col11 = worksheet.getColumn(11);
-  col11.hidden = true;
-
-  const headerRow = worksheet.getRow(1);
-  headerRow.height = 28;
-
-  headerRow.eachCell((cell) => {
-    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF1E293B' }, // Slate dark header
-    };
-    cell.alignment = { vertical: 'middle', horizontal: 'center' };
-    cell.border = {
-      bottom: { style: 'medium', color: { argb: 'FF334155' } },
-    };
-  });
-}
-
-function formatDataRow(row, status) {
-  row.height = 22;
-
-  row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-    cell.font = cell.font || { name: 'Arial', size: 9.5 };
-    cell.alignment = {
-      vertical: 'middle',
-      horizontal: (colNumber === 1 || colNumber === 5 || colNumber === 6 || (colNumber === 7 && cell.value === '—') || colNumber === 8 || colNumber === 9) ? 'center' : 'left',
-    };
-    cell.border = {
-      bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-    };
-
-    // Multi-line Test Script wrapText (Col 3)
-    if (colNumber === 3 && typeof cell.value === 'string' && cell.value.includes('\n')) {
-      cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
-      const lineCount = cell.value.split('\n').length;
-      row.height = Math.max(row.height || 22, lineCount * 18);
-    }
-
-    // Multi-line captured URLs wrapText (Col 7)
-    if (colNumber === 7 && typeof cell.value === 'string' && cell.value.includes('\n')) {
-      cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
-      const lineCount = cell.value.split('\n').length;
-      row.height = Math.max(row.height || 22, lineCount * 17);
-    }
-
-    // Style Status column (Col 5)
-    if (colNumber === 5) {
-      cell.font = { name: 'Arial', size: 9.5, bold: true };
-      if (status === 'PASS' || status === 'RETRY_PASS') {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-        cell.font.color = { argb: 'FF15803D' };
-      } else if (status === 'FAIL') {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-        cell.font.color = { argb: 'FFDC2626' };
-      } else if (status === 'RUNNING') {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
-        cell.font.color = { argb: 'FF1D4ED8' };
-      } else {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-        cell.font.color = { argb: 'FF475569' };
-      }
-    }
-
-    // Style Hyperlinks (Col 7 Payment URL, Col 8 Screenshot, Col 13 Contact Us Shot, Col 14-15 URLs)
-    if ((colNumber === 7 || colNumber === 8 || colNumber === 13 || colNumber === 14 || colNumber === 15) && typeof cell.value === 'object' && cell.value !== null && cell.value.hyperlink) {
-      cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF0284C7' }, underline: true };
-    }
-  });
 }
 
 module.exports = {

@@ -4,7 +4,7 @@
  * Refactored to use shared baseTest, captcha helper, date utilities, and post-payment checks.
  */
 
-import { test, expect, capturescreenshot, getUploadFile, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, getUploadFile, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
@@ -12,13 +12,28 @@ import {
 import fs from 'fs';
 import path from 'path';
 
-test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
+// ── Portal facts, in one place ───────────────────────────────────────
+const PORTAL = 'https://kyrgyzstan-evisa.com';
+// /application-status/, /visa-status/, /complete-application/ and
+// /complete-ongoing-application/ are all 404 on this portal. The two live lookup pages,
+// checked without a browser (HTTP 200, forms present):
+//   /track-application/   -> application_id_status + passport_no_status + #chk (check_status)
+//   /complete-partially/  -> temporary_application_id + #chk (complete_partially_filled)
+// Both redirect to /apply-now/?a=edit&o=…, /document-upload/<b64>/ and /visa-payment/<b64>.
+const LOOKUP_URLS = [
+    `${PORTAL}/track-application/`,
+    `${PORTAL}/complete-partially/`,
+];
+const PASSPORT = '111'; // the exact value typed into the application below
+
+test('kyrgyzstan-evisa.com — Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
     const captchaPromise = waitForCaptcha(page);
 
     // ── Open application page directly ──
-    await page.goto('https://kyrgyzstan-evisa.com/apply-now/');
+    const response = await page.goto(`${PORTAL}/apply-now/`);
+    expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
     } catch {
@@ -26,7 +41,7 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
     }
 
     await page.getByRole('textbox', { name: 'name' }).click();
-    await page.getByRole('textbox', { name: 'name' }).fill('Rupesh kumar');
+    await page.getByRole('textbox', { name: 'name' }).fill('Rupesh');
     await page.getByRole('textbox', { name: 'email' }).click();
     await page.getByRole('textbox', { name: 'email' }).fill('dm443790@gmail.com');
     await page.getByRole('combobox', { name: 'Selected country' }).click();
@@ -47,7 +62,7 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
     await page.getByRole('textbox', { name: 'Captcha' }).fill(captchaText);
 
     await page.waitForTimeout(1500);
-    await capturescreenshot(page, 'registration-page');
+    await capturescreenshot(page, '01-registration-filled');
     await page.getByRole('button', { name: 'Register' }).click();
 
     await page.getByRole('textbox', { name: 'Name as per Passport', exact: true }).click();
@@ -59,7 +74,7 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
     await page.locator('#yr_pass_exp_0').selectOption(passExp.year);
     await page.locator('#mon_pass_exp_0').selectOption(passExp.month);
 
-    await page.locator('#pass_no_0').fill('111');
+    await page.locator('#pass_no_0').fill(PASSPORT);
     await page.locator('#reason_for_travel_0').fill('test');
     await page.locator('#accomodation_address_0').fill('test');
     await page.locator('#host_fullname_0').fill('test');
@@ -67,18 +82,58 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
     await page.locator('#host_email_0').fill('dm443790@gmail.com');
     await page.locator('#host_address_0').fill('test');
 
+    // =========================================================================
+    // STAGE-AWARE LOOKUP HELPER
+    // =========================================================================
+    let orderId = '';
+
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: LOOKUP_URLS,
+            waitForCaptcha,
+            networkIdleTimeoutMs: 5000,
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
     await page.waitForTimeout(1500);
-    await capturescreenshot(page, 'applicant-detail');
+    await capturescreenshot(page, '02-application-detail-filled');
     await page.getByRole('button', { name: 'Submit & Preview' }).click();
     await page.waitForTimeout(1500);
-    await capturescreenshot(page, 'preview');
+    await capturescreenshot(page, '03-preview-page');
+
+    // Captured once, on the preview page, and reused for every later checkpoint.
+    await page.locator('#order_id_spn')
+        .waitFor({ state: 'visible', timeout: 30000 })
+        .catch(() => {});
+    await page.waitForTimeout(500);
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, #or, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: PREVIEW STAGE
+    // =========================================================================
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Confirm & Submit' }).click();
 
     await expect(page.locator('[id^="passport_form_"]')).toBeVisible({ timeout: 15000 });
 
+    // Order matters on this portal family: the 1.8 KB placeholder PNG is refused by the
+    // upload endpoint, so the real JPEG is tried first.
     const uploadCandidates = [
-        getUploadFile(),
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
         path.resolve(__dirname, '..', '..', 'tests', 'assets', '10kb.jpg'),
+        getUploadFile(),
         path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
     ];
     const uploadFilePath = uploadCandidates.find(candidate => fs.existsSync(candidate));
@@ -98,8 +153,20 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
         'company_extract_form_',
     ];
 
+    // Only the passport and photo slots are unconditional; the rest depend on the visa type
+    // (business / event documents do not exist for this application), so each is uploaded
+    // only when its slot is actually on the page.
+    const requiredSections = new Set(['passport_form_', 'photo_form_']);
+
     for (const section of uploadSections) {
         const sectionLocator = page.locator(`[id^="${section}"]`);
+        if ((await sectionLocator.count()) === 0) {
+            if (requiredSections.has(section)) {
+                throw new Error(`Required document slot missing from the upload page: ${section}`);
+            }
+            console.log(`Skipped (not required for this visa type): ${section.replace(/_/g, ' ')}`);
+            continue;
+        }
         await sectionLocator.locator('input[type="file"]').setInputFiles(uploadFilePath);
         await expect(sectionLocator).toContainText('✓ Uploaded', { timeout: 15000 });
 
@@ -116,6 +183,14 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
 
     await page.locator('input[type="checkbox"]').last().check();
     await expect(page.locator('#top-progress-bar')).toBeHidden({ timeout: 15000 });
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE (while still on this page)
+    // =========================================================================
+    await page.waitForTimeout(1000);
+    await capturescreenshot(page, '06-document-uploaded');
+    await checkStage('document-upload');
+
     await page.getByRole('button', { name: 'Save & Continue' }).click();
     await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
 
@@ -131,68 +206,27 @@ test('Kyrgyzstan eVisa Application', async ({ page, waitForCaptcha }) => {
     }
 
     await expect(page.getByText('dm443790@gmail.com')).toBeVisible();
-    await capturescreenshot(page, 'payment-page');
+    await capturescreenshot(page, '09-payment-page');
     process.env.PAYMENT_PAGE_URL = page.url();
 
     console.log(
         `\n================ PAYMENT PAGE URL ================\n${page.url()}\n====================================================\n`
     );
 
-    const orderId = await page.locator('#app_of').textContent();
-    const trimmedOrderId = orderId?.trim() || '';
-    expect(trimmedOrderId).toBeTruthy();
-
-    try {
-        await verifyDirectUrls(page, {
-            orderId: trimmedOrderId,
-            stageName: 'payment',
-            urls: [
-                'https://kyrgyzstan-evisa.com/track-application/',
-                'https://kyrgyzstan-evisa.com/complete-partially/',
-            ],
-            waitForCaptcha,
-        });
-
-        // ── Visa Status Check ──
-        await page.waitForTimeout(1500);
-        const statusCaptchaPromise = waitForCaptcha(page);
-        await page.goto('https://kyrgyzstan-evisa.com/track-application/');
-        try {
-            await page.waitForLoadState('networkidle', { timeout: 5000 });
-        } catch {}
-
-        await page.getByRole('textbox', { name: 'CI0000000ABC' }).fill(trimmedOrderId);
-        await page.getByRole('textbox', { name: 'A1234567' }).fill('111');
-        const statusCaptcha = await statusCaptchaPromise;
-        await page.getByRole('textbox', { name: 'Enter code' }).fill(statusCaptcha);
-        await page.getByRole('button', { name: 'Check Status' }).click();
-        await expect(page.getByText('dm443790@gmail.com')).toBeVisible();
-
-        process.env.VISA_STATUS_PAGE_URL = page.url();
-        process.env.VISA_STATUS_SCREENSHOT = await capturescreenshot(page, 'visa-status') || '';
-
-        // ── Complete Partially Filled ──
-        await page.waitForTimeout(1500);
-        const partialCaptchaPromise = waitForCaptcha(page);
-        await page.goto('https://kyrgyzstan-evisa.com/complete-partially/');
-        try {
-            await page.waitForLoadState('networkidle', { timeout: 5000 });
-        } catch {}
-
-        await page.getByRole('textbox', { name: 'KG0000000ABC' }).fill(trimmedOrderId);
-        const partialCaptcha = await partialCaptchaPromise;
-        await page.getByRole('textbox', { name: 'Enter code' }).fill(partialCaptcha);
-        await page.getByRole('button', { name: 'Complete Partially Filled' }).click();
-        await page.waitForURL(/(visa-payment|apply\/\?a=edit)/, { timeout: 30000 });
-
-        process.env.COMPLETE_PARTIALLY_URL = page.url();
-        process.env.COMPLETE_PARTIALLY_SCREENSHOT = await capturescreenshot(page, 'complete-partially') || '';
-    } catch (postPaymentError: any) {
-        console.warn(
-            'Application reached the payment page, but a post-payment check failed:',
-            postPaymentError?.message || postPaymentError
-        );
+    // The order ID was captured once on the preview page; the payment page's own label is
+    // only a cross-check that we are looking at the same application.
+    const paymentLabel = (await page.locator('#app_of').textContent().catch(() => '')) || '';
+    if (paymentLabel.trim()) {
+        expect(paymentLabel.trim()).toContain(orderId);
     }
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT STAGE
+    // Both lookup forms are submitted and their results ASSERTED. The old version ran the
+    // same two pages by hand inside a try/catch that swallowed every failure, so a broken
+    // lookup could never fail the test.
+    // =========================================================================
+    await checkStage('payment');
 });
 
 // =====================================

@@ -5,85 +5,108 @@
   "deviceType": "Desktop",
   "browser": "Chromium",
   "viewport": "1920 x 1080",
-  "status": "PASS",
+  "status": "FAIL",
   "retries": 0,
-  "duration": 106.9,
-  "paymentUrl": "https://burkina-faso-evisa.com/visa-payment/QkY5MDUyMDUyT1VO/",
+  "duration": 60,
+  "paymentUrl": "https://burkina-faso-evisa.com/document-upload/QkYxNzUzNTU0UUpG/",
   "capturedUrls": [
     "https://burkina-faso-evisa.com/apply-now/",
-    "https://burkina-faso-evisa.com/visa-status/",
+    "https://burkina-faso-evisa.com/track-application/",
     "https://burkina-faso-evisa.com/complete-partially/",
-    "https://burkina-faso-evisa.com/document-upload/QkY5MDUyMDUyT1VO/",
-    "https://burkina-faso-evisa.com/visa-payment/QkY5MDUyMDUyT1VO/"
+    "https://burkina-faso-evisa.com/document-upload/QkYxNzUzNTU0UUpG/"
   ],
   "urlHistory": [
     {
       "url": "https://burkina-faso-evisa.com/apply-now/",
-      "timestamp": "2026-11-23 20:24:25",
+      "timestamp": "2026-12-03 00:11:43",
       "label": "Initial Navigation"
     },
     {
-      "url": "https://burkina-faso-evisa.com/visa-status/",
-      "timestamp": "2026-11-23 20:24:51",
-      "label": "Direct Verification (preview): visa-status"
+      "url": "https://burkina-faso-evisa.com/track-application/",
+      "timestamp": "2026-12-03 00:11:55",
+      "label": "Direct Verification (preview): track-application"
     },
     {
       "url": "https://burkina-faso-evisa.com/complete-partially/",
-      "timestamp": "2026-11-23 20:24:54",
+      "timestamp": "2026-12-03 00:12:15",
       "label": "Direct Verification (preview): complete-partially"
     },
     {
-      "url": "https://burkina-faso-evisa.com/document-upload/QkY5MDUyMDUyT1VO/",
-      "timestamp": "2026-11-23 20:25:04",
+      "url": "https://burkina-faso-evisa.com/document-upload/QkYxNzUzNTU0UUpG/",
+      "timestamp": "2026-12-03 00:12:22",
       "label": "Redirect / Step 4"
     },
     {
-      "url": "https://burkina-faso-evisa.com/visa-status/",
-      "timestamp": "2026-11-23 20:25:35",
-      "label": "Direct Verification (document-upload): visa-status"
+      "url": "https://burkina-faso-evisa.com/track-application/",
+      "timestamp": "2026-12-03 00:12:37",
+      "label": "Direct Verification (document-upload): track-application"
     },
     {
-      "url": "https://burkina-faso-evisa.com/complete-partially/",
-      "timestamp": "2026-11-23 20:25:39",
-      "label": "Direct Verification (document-upload): complete-partially"
-    },
-    {
-      "url": "https://burkina-faso-evisa.com/visa-payment/QkY5MDUyMDUyT1VO/",
-      "timestamp": "2026-11-23 20:25:45",
-      "label": "Redirect / Step 7"
-    },
-    {
-      "url": "https://burkina-faso-evisa.com/visa-status/",
-      "timestamp": "2026-11-23 20:26:02",
-      "label": "Direct Verification (payment): visa-status"
-    },
-    {
-      "url": "https://burkina-faso-evisa.com/complete-partially/",
-      "timestamp": "2026-11-23 20:26:05",
-      "label": "Direct Verification (payment): complete-partially"
-    },
-    {
-      "url": "https://burkina-faso-evisa.com/visa-payment/QkY5MDUyMDUyT1VO/",
-      "timestamp": "2026-11-23 20:26:10",
-      "label": "Final / Payment Page"
+      "url": "https://burkina-faso-evisa.com/document-upload/QkYxNzUzNTU0UUpG/",
+      "timestamp": "2026-12-02 18:42:41",
+      "label": "Page URL at finish"
     }
   ],
-  "screenshotPath": "/screenshots/2026-11-23_20-26-10/burkina-faso-evisa/burkina-faso-evisa-desktop-chromium-captured-url.png",
-  "error": "",
-  "failedStep": "",
-  "startTime": "2026-11-23 20:24:23",
-  "endTime": "2026-11-23 20:26:10",
+  "screenshotPath": "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/burkina-faso-evisa-burkina-faso-visa-application-desktop-chromium-failed.png",
+  "screenshots": [
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/01-registration-filled.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/02-application-detail-filled.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/03-preview-page.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-track-application.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-complete-partially.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/06-document-uploaded.png",
+    "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/burkina-faso-evisa-burkina-faso-visa-application-desktop-chromium-failed.png"
+  ],
+  "failureUrl": "https://burkina-faso-evisa.com/document-upload/QkYxNzUzNTU0UUpG/",
+  "failureDomPath": "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/dom/burkina-faso-evisa-desktop-chromium-failed.html",
+  "contactUsEnabled": false,
+  "contactUsStatus": "SKIPPED",
+  "contactUsScreenshot": "N/A",
+  "contactUsReason": "",
+  "visaStatusUrl": "N/A",
+  "visaStatusScreenshot": "N/A",
+  "completePartiallyUrl": "N/A",
+  "completePartiallyScreenshot": "N/A",
+  "directUrlVerifications": [
+    {
+      "stage": "preview",
+      "slug": "track-application",
+      "url": "https://burkina-faso-evisa.com/track-application/",
+      "success": true,
+      "screenshot": "screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-track-application.png"
+    },
+    {
+      "stage": "preview",
+      "slug": "complete-partially",
+      "url": "https://burkina-faso-evisa.com/complete-partially/",
+      "success": true,
+      "screenshot": "screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-complete-partially.png"
+    }
+  ],
+  "error": "[Burkina Faso Visa Application] \u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+  "failedStep": "Unknown",
+  "startTime": "2026-12-02 18:41:41",
+  "endTime": "2026-12-02 18:42:41",
   "testBlocks": [
     {
       "title": "Burkina Faso Visa Application",
-      "status": "PASS",
-      "duration": 106.9,
-      "error": "",
-      "failedStep": "",
-      "screenshotPath": "/screenshots/2026-11-23_20-26-10/burkina-faso-evisa/burkina-faso-evisa-desktop-chromium-captured-url.png"
+      "status": "FAIL",
+      "duration": 60,
+      "error": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+      "failedStep": "Unknown",
+      "screenshotPath": "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/burkina-faso-evisa-burkina-faso-visa-application-desktop-chromium-failed.png",
+      "screenshots": [
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/01-registration-filled.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/02-application-detail-filled.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/03-preview-page.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-track-application.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/preview-complete-partially.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/06-document-uploaded.png",
+        "/screenshots/2026-12-03_00-11-33/burkina-faso-evisa/burkina-faso-evisa-burkina-faso-visa-application-desktop-chromium-failed.png"
+      ]
     }
   ],
-  "passCount": 1,
-  "failCount": 0,
+  "passCount": 0,
+  "failCount": 1,
   "skipCount": 0
 }
