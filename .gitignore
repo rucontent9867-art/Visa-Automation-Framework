@@ -33,3 +33,7 @@ extensions/
 # Reports and backups (generated artifacts)
 reports/
 backups/
+
+# Generated runtime artifacts
+.temp-results/
+.playwright-mcp/
