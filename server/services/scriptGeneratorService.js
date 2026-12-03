@@ -5,7 +5,7 @@
  * - Uses real AI (Google Gemini / OpenAI-compatible endpoints) with no offline mock fallback.
  * - Automatically loads recent Playwright failure logs & DOM error-context.md snapshots when healing scripts.
  * - Validates generated scripts with structural checks + TypeScript compiler (`tsc --noEmit`).
- * - Supports optional explicitly authorized live Playwright verification (one attempt).
+ * - Supports optional explicitly authorized live Playwright verification (no attempt cap).
  */
 
 const fs = require('fs');
@@ -242,7 +242,7 @@ async function runSinglePlaywrightCheck(fileName) {
 }
 
 /**
- * Execute AI script generation, TypeScript verification, and optional bounded Playwright verification & healing.
+ * Execute AI script generation, TypeScript verification, and optional live Playwright verification & healing.
  */
 async function runGenerationPipeline(jobId) {
   try {
@@ -285,10 +285,11 @@ async function runGenerationPipeline(jobId) {
 
     let saveRes = saveScript(activeJob.scriptName, generatedScript);
 
-    // Run TypeScript compiler verification (with 1 AI heal retry if TS errors occur)
+    // Run TypeScript compiler verification; keep healing until it passes (no cap).
     addLog(`🔍 Running TypeScript compiler check (tsc --noEmit)...`, 'info');
     let tscCheck = await verifyWithTypeScript();
-    if (!tscCheck.ok) {
+    while (!tscCheck.ok) {
+      if (activeJob.status === 'stopped') return;
       addLog(`⚠️ TypeScript check detected errors. Asking AI to heal type/syntax issues...`, 'warning');
       try {
         generatedScript = await aiProviderService.generateScript({
@@ -310,52 +311,43 @@ async function runGenerationPipeline(jobId) {
         }
         throw healErr;
       }
-
-      if (!tscCheck.ok) {
-        if (previousDiskContent !== null) {
-          fs.writeFileSync(targetPath, previousDiskContent, 'utf8');
-        }
-        throw new Error(`TypeScript compilation failed after AI heal: ${tscCheck.error}`);
-      }
     }
     addLog(`✅ TypeScript check passed.`, 'success');
 
-    // Optional explicitly authorized live verification; never retry a live application.
+    // Optional explicitly authorized live verification; no attempt cap - keep healing
+    // until it passes or a non-retryable error occurs. Stop via stopJob().
     if (activeJob.options?.verifyWithPlaywright) {
-      const maxLiveAttempts = 1;
-      for (let liveAttempt = 1; liveAttempt <= maxLiveAttempts; liveAttempt++) {
+      let liveAttempt = 0;
+      while (true) {
         if (activeJob.status === 'stopped') return;
-        addLog(`🧪 Live Playwright Verification Run ${liveAttempt}/${maxLiveAttempts}: ${saveRes.fileName}...`, 'info');
+        liveAttempt++;
+        addLog(`🧪 Live Playwright Verification Run ${liveAttempt}: ${saveRes.fileName}...`, 'info');
         const pwResult = await runSinglePlaywrightCheck(saveRes.fileName);
 
         if (pwResult.ok) {
-          addLog(`✅ Live Playwright verification PASSED on attempt ${liveAttempt}/${maxLiveAttempts}!`, 'success');
+          addLog(`✅ Live Playwright verification PASSED on attempt ${liveAttempt}!`, 'success');
           break;
         }
 
-        addLog(`⚠️ Playwright verification failed on attempt ${liveAttempt}/${maxLiveAttempts}.`, 'warning');
+        addLog(`⚠️ Playwright verification failed on attempt ${liveAttempt}.`, 'warning');
 
-        if (liveAttempt < maxLiveAttempts) {
-          addLog(`🩹 Capturing failure trace & DOM snapshot for AI locator self-healing...`, 'info');
-          const latestCtx = findRecentFailureContext(saveRes.fileName);
-          const combinedFailure = `${pwResult.error}\n\n${latestCtx}`.trim();
+        addLog(`🩹 Capturing failure trace & DOM snapshot for AI locator self-healing...`, 'info');
+        const latestCtx = findRecentFailureContext(saveRes.fileName);
+        const combinedFailure = `${pwResult.error}\n\n${latestCtx}`.trim();
 
-          generatedScript = await aiProviderService.generateScript({
-            providerId: activeJob.providerId,
-            testTitle,
-            targetUrl: activeJob.targetUrl,
-            scenario: activeJob.scenario,
-            existingCode: generatedScript,
-            failureContext: combinedFailure,
-            mode: 'update',
-            options: activeJob.options,
-            onLog: (msg, lvl) => addLog(msg, lvl)
-          });
+        generatedScript = await aiProviderService.generateScript({
+          providerId: activeJob.providerId,
+          testTitle,
+          targetUrl: activeJob.targetUrl,
+          scenario: activeJob.scenario,
+          existingCode: generatedScript,
+          failureContext: combinedFailure,
+          mode: 'update',
+          options: activeJob.options,
+          onLog: (msg, lvl) => addLog(msg, lvl)
+        });
 
-          saveRes = saveScript(activeJob.scriptName, generatedScript);
-        } else {
-          throw new Error(`Playwright verification still failing after ${maxLiveAttempts} attempts:\n${pwResult.error.slice(0, 800)}`);
-        }
+        saveRes = saveScript(activeJob.scriptName, generatedScript);
       }
     }
 

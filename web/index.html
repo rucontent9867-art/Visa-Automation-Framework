@@ -1311,7 +1311,7 @@
               <i class="fas fa-shield-halved"></i>
             </div>
             <div style="flex: 1; font-size: 12px; color: #1e293b; line-height: 1.45;">
-              <strong style="color: #0369a1;">Smart AI Generator &amp; Self-Healer:</strong> Generates &amp; repairs specs via AI (max 3 syntax/type heal attempts), auto-loads recent Playwright failure logs &amp; DOM snapshots when fixing an existing script, and verifies 3-stage Direct URL checkpoints.
+              <strong style="color: #0369a1;">Smart AI Generator &amp; Self-Healer:</strong> Generates &amp; repairs specs via AI (no attempt cap), auto-loads recent Playwright failure logs &amp; DOM snapshots when fixing an existing script, and verifies 3-stage Direct URL checkpoints.
             </div>
           </div>
 
@@ -1386,7 +1386,7 @@
           <!-- Bounded Live Verification Option -->
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; color: #334155; cursor: pointer;">
             <input type="checkbox" id="genVerifyPlaywrightCheck" style="width: 15px; height: 15px; accent-color: #4f46e5;">
-            <span><strong>Verify &amp; Auto-Heal with Live Playwright Run</strong> (runs up to 2 live attempts; if run 1 fails, feeds exact error &amp; DOM snapshot back to AI to heal locators)</span>
+            <span><strong>Verify &amp; Auto-Heal with Live Playwright Run</strong> (no attempt cap; feeds exact error &amp; DOM snapshot back to AI to heal locators until it passes)</span>
           </label>
 
           <!-- Primary Action Button -->
@@ -1583,7 +1583,7 @@
       <div class="modal-footer" style="padding: 12px 20px; background: var(--bg-tertiary); display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border);">
         <div style="font-size: 11.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
           <i class="fas fa-shield-check" style="color: #10b981;"></i>
-          <span>AI-powered script generation &amp; bounded locator healing (max 2 live verification attempts).</span>
+          <span>AI-powered script generation &amp; locator healing (no attempt cap).</span>
         </div>
         <button type="button" class="btn btn-secondary" id="generatorFooterCloseBtn">Close</button>
       </div>

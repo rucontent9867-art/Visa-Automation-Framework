@@ -13,7 +13,7 @@
  *   - Safe date utilities
  *   - Direct URL Verification (Preview, Document Upload, Payment)
  *   - Standard test email: dm443790@gmail.com
- *   - Self-healing retry loop (limited attempts) with TypeScript syntax validation
+ *   - Self-healing retry loop (no attempt cap) with TypeScript syntax validation
  */
 
 const fs = require('fs');
@@ -604,13 +604,16 @@ async function generateScript({
     options
   });
 
-  const maxAttempts = 3;
+  let attempt = 0;
   let currentPrompt = basePrompt;
   let lastError = null;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  // No attempt cap: keep creating/fixing until the script passes validation or a
+  // non-retryable error occurs. The job can be stopped via stopJob().
+  while (true) {
+    attempt++;
     try {
-      onLog(`🤖 AI Generation Attempt ${attempt}/${maxAttempts} using ${provider.name} (${provider.model || provider.vendor})...`, 'info');
+      onLog(`🤖 AI Generation Attempt ${attempt} using ${provider.name} (${provider.model || provider.vendor})...`, 'info');
       const rawText = await invokeAiProvider(provider, currentPrompt);
       const cleanedCode = cleanAiCode(rawText);
 
@@ -623,27 +626,26 @@ async function generateScript({
       return cleanedCode;
     } catch (err) {
       lastError = err;
-      onLog(`⚠️ Attempt ${attempt}/${maxAttempts} failed: ${err.message}`, 'warning');
+      onLog(`⚠️ Attempt ${attempt} failed: ${err.message}`, 'warning');
 
-      // Do not retry missing API key errors
+      // Do not retry missing API key / configuration errors.
       if (/Missing GEMINI_API_KEY|not configured/i.test(err.message)) {
         throw err;
       }
 
-      if (attempt < maxAttempts) {
-        if (/503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timeout|fetch failed/i.test(err.message)) {
-          const delayMs = 1500 * attempt;
-          onLog(`⏳ Transient AI service response; retrying in ${delayMs}ms (${attempt + 1}/${maxAttempts})...`, 'info');
-          await new Promise(r => setTimeout(r, delayMs));
-        } else {
-          onLog(`🔄 Triggering AI Self-Healing retry (${attempt + 1}/${maxAttempts}) with error feedback...`, 'info');
-          currentPrompt = `Previous Playwright script generation failed validation with error: "${err.message}".\nFix the TypeScript code so it compiles cleanly, uses valid imports from '../../utils/baseTest' and '../../utils/date', uses 'dm443790@gmail.com', and calls verifyDirectUrls.\n\nOriginal Request:\n${basePrompt}`;
-        }
+      if (/503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timeout|fetch failed/i.test(err.message)) {
+        const delayMs = 1500 * attempt;
+        onLog(`⏳ Transient AI service response; retrying in ${delayMs}ms (attempt ${attempt + 1})...`, 'info');
+        await new Promise(r => setTimeout(r, delayMs));
+      } else {
+        onLog(`🔄 Triggering AI Self-Healing retry (attempt ${attempt + 1}) with error feedback...`, 'info');
+        currentPrompt = `Previous Playwright script generation failed validation with error: "${err.message}".\nFix the TypeScript code so it compiles cleanly, uses valid imports from '../../utils/baseTest' and '../../utils/date', uses 'dm443790@gmail.com', and calls verifyDirectUrls.\n\nOriginal Request:\n${basePrompt}`;
       }
     }
   }
 
-  throw new Error(`AI generation failed after ${maxAttempts} attempts. Last error: ${lastError?.message}`);
+  // Unreachable, but kept for safety.
+  throw new Error(`AI generation failed. Last error: ${lastError?.message}`);
 }
 
 module.exports = {
