@@ -75,7 +75,7 @@ function getSystemMemoryStatus(requestedBatchSize = 5) {
 
   const parsedBatch = parseInt(requestedBatchSize, 10);
   const requested = (isNaN(parsedBatch) || parsedBatch < 1) ? recommendedBatch : Math.min(10, Math.max(1, parsedBatch));
-  const effectiveConcurrency = Math.min(requested, safetyCap, 1);
+  const effectiveConcurrency = Math.min(requested, safetyCap);
 
   return {
     recommendedBatch,
@@ -351,10 +351,10 @@ function processQueue() {
       continue;
     }
 
-    if (globalActiveExecutions.size >= 1) return;
-
     const memStatus = getSystemMemoryStatus(session.options?.batchSize);
     const maxConcurrency = memStatus.effectiveConcurrency;
+
+    if (globalActiveExecutions.size >= maxConcurrency) return;
 
     let activeSet = activeExecutions.get(session.id);
     const isNewActiveSet = !activeSet;
