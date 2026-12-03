@@ -20,15 +20,10 @@ data/
 # Browser auth profiles (already above but explicit)
 .auth/
 
-# Third-party extension (restore via npm run captcha:extension)
-extensions/
 
 # Saved browser state (cookies incl. reCAPTCHA trust) - never commit
 .auth/
 
-# Side-loaded solver extension (80 MB unpacked + 56 MB .crx) - third-party code, kept locally.
-# Restore a lost copy with: npm run captcha:extension
-extensions/
 
 # Reports and backups (generated artifacts)
 reports/
@@ -37,3 +32,6 @@ backups/
 # Generated runtime artifacts
 .temp-results/
 .playwright-mcp/
+
+# Keep extension icons (otherwise *.png ignores them)
+!extensions/**/*.png
