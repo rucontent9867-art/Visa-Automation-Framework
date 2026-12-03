@@ -23,7 +23,6 @@ const sectionPolicy = require('../services/sectionPolicy');
 const reportViewer = require('../services/reportViewerService');
 const {
   getScriptStatuses,
-  isCompleteFlow,
 } = require('../services/scriptStatusService');
 
 /**
