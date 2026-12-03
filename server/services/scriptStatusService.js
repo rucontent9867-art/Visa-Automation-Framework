@@ -79,13 +79,12 @@ function loadCompleteFlowConfig() {
 }
 
 /**
- * True when the spec is allowed to run (complete flow, or temporarily allowed while building).
+ * All specs are allowed to run Application Flow: the complete-flow approval gate and the
+ * "incomplete" grey marker have been removed (no caps). A spec only needs to exist.
  */
 function isCompleteFlow(spec, specMap) {
-  const cfg = loadCompleteFlowConfig();
   const map = specMap || sectionDetector.scanAllSections().specMap || {};
-  if (map[spec] === undefined) return false;
-  return cfg.complete.has(spec) || cfg.allowed.has(spec);
+  return map[spec] !== undefined;
 }
 
 function mtimeOf(file) {

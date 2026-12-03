@@ -338,12 +338,6 @@ router.post('/run', (req, res) => {
       const enabledLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
       const runsApplicationFlow = includesApplicationFlow(resolved.effectiveEnabled);
       if (runsApplicationFlow) {
-        if (!isCompleteFlow(target.testScript)) {
-          return res.status(409).json({
-            success: false,
-            error: `${target.testScript} is not approved for Application Flow execution.`,
-          });
-        }
         applicationFlowTargetCount += 1;
         if (applicationFlowTargetCount > 1) {
           return res.status(409).json({
