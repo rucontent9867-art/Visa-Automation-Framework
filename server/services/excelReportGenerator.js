@@ -26,9 +26,10 @@ const sectionDetector = require('./sectionDetector');
 const EXCEL_PATH = path.join(process.cwd(), 'reports', 'test-reports.xlsx');
 
 const APP = 'Application Flow';
+const STATUS_CHECK = 'Status Check';
 const CONTACT = 'Contact Us';
 const WATCH = 'Watch Page';
-const SECTIONS = [APP, CONTACT, WATCH];
+const SECTIONS = [APP, STATUS_CHECK, CONTACT, WATCH];
 
 const COLUMNS = [
   { header: 'Run #', key: 'run', width: 7 },
@@ -39,6 +40,7 @@ const COLUMNS = [
   { header: 'Attempts', key: 'attempts', width: 10 },
   { header: 'Error', key: 'error', width: 36 },
   { header: 'Application Flow Status', key: 'appStatus', width: 22 },
+  { header: 'Status Check Status', key: 'statusCheckStatus', width: 22 },
   { header: 'Payment Page URL', key: 'paymentUrl', width: 44 },
   { header: 'Payment Page Screenshot', key: 'paymentShot', width: 13 },
   { header: 'Preview Page Order ID', key: 'previewOrder', width: 24 },
@@ -58,7 +60,7 @@ const COLUMNS = [
 ];
 
 // Columns that wrap their text; used to size each row so nothing spills over.
-const WRAP_COLS = [3, 7, 8, 13, 15];
+const WRAP_COLS = [3, 7, 8, 9, 14, 16];
 
 const STATUS_STYLE = {
   PASS: { fill: 'FFE8F7EE', font: 'FF15803D', accent: 'FF22C55E' },
@@ -153,6 +155,7 @@ function normalizeSection(name) {
   if (n.includes('application')) return APP;
   if (n.includes('contact')) return CONTACT;
   if (n.includes('watch')) return WATCH;
+  if (n.includes('status') || n.includes('track')) return STATUS_CHECK;
   return String(name || '').trim();
 }
 
@@ -166,6 +169,7 @@ function sectionOfTitle(title, plannedMap) {
   }
   if (/watch|comment on the video/.test(key)) return WATCH;
   if (/contact|enquiry|inquiry/.test(key)) return CONTACT;
+  if (/status|track/.test(key)) return STATUS_CHECK;
   return APP;
 }
 
@@ -349,6 +353,7 @@ function buildRows() {
         error: isFailure ? (condenseError(rawError) || '—') : '—',
         errorFull: rawError.replace(/\s+/g, ' ').trim(),
         appStatus: sectionStatuses[APP],
+        statusCheckStatus: sectionStatuses[STATUS_CHECK],
         paymentUrl: urlCell(evidence.paymentUrl),
         paymentShot: shotCell(evidence.paymentShot),
         previewOrder: idCell(evidence.previewOrderId, evidence.previewOrderUrl),
@@ -382,7 +387,7 @@ function paint(cell, argb) {
 }
 
 function styleTitleBar(worksheet, titleText, meta) {
-  worksheet.mergeCells('A1:V1');
+  worksheet.mergeCells('A1:W1');
   const title = worksheet.getCell('A1');
   title.value = titleText;
   title.font = { name: 'Segoe UI', size: 16, bold: true, color: { argb: THEME.white } };
@@ -398,7 +403,7 @@ function styleTitleBar(worksheet, titleText, meta) {
   };
   worksheet.getRow(1).height = 42;
 
-  worksheet.mergeCells('A2:V2');
+  worksheet.mergeCells('A2:W2');
   const subtitle = worksheet.getCell('A2');
   subtitle.value = meta;
   subtitle.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF475569' } };
@@ -409,7 +414,7 @@ function styleTitleBar(worksheet, titleText, meta) {
 
 function styleKpis(worksheet, cards) {
   // Card widths are chosen so the merged blocks are roughly equal on screen.
-  const ranges = ['A3:E3', 'F3:I3', 'J3:M3', 'N3:R3', 'S3:V3'];
+  const ranges = ['A3:E3', 'F3:J3', 'K3:N3', 'O3:R3', 'S3:W3'];
   cards.forEach((card, index) => {
     const range = ranges[index];
     if (!range) return;
@@ -459,7 +464,7 @@ function wrappedLines(value, width) {
 
 function styleRow(row, values, index) {
   const band = index % 2 === 1 ? THEME.zebra : THEME.white;
-  const statusCols = [8, 13, 15];
+  const statusCols = [8, 9, 14, 16];
   let lines = 1;
 
   row.eachCell({ includeEmpty: true }, (cell, col) => {
@@ -494,8 +499,9 @@ function styleRow(row, values, index) {
 
   const statuses = [
     { col: 8, value: values.appStatus },
-    { col: 13, value: values.contactStatus },
-    { col: 15, value: values.watchStatus },
+    { col: 9, value: values.statusCheckStatus },
+    { col: 14, value: values.contactStatus },
+    { col: 16, value: values.watchStatus },
   ];
   for (const { col, value } of statuses) {
     if (!value) continue;
@@ -514,7 +520,7 @@ function styleRow(row, values, index) {
 
 function styleFooter(worksheet, text) {
   const row = worksheet.addRow([]);
-  worksheet.mergeCells(`A${row.number}:V${row.number}`);
+  worksheet.mergeCells(`A${row.number}:W${row.number}`);
   const cell = worksheet.getCell(`A${row.number}`);
   cell.value = text;
   cell.font = { name: 'Segoe UI', size: 8.5, italic: true, color: { argb: 'FF94A3B8' } };
@@ -555,7 +561,7 @@ async function updateExcelReportDisk() {
       worksheet.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
       worksheet.properties.tabColor = { argb: dateIndex === 0 ? 'FF4F46E5' : 'FF94A3B8' };
 
-      const sectionValues = dateRows.flatMap((r) => [r.appStatus, r.contactStatus, r.watchStatus]);
+      const sectionValues = dateRows.flatMap((r) => [r.appStatus, r.statusCheckStatus, r.contactStatus, r.watchStatus]);
       const passSections = sectionValues.filter((v) => /^PASS/i.test(String(v))).length;
       const failSections = sectionValues.filter((v) => /^FAIL/i.test(String(v))).length;
       const notRunSections = sectionValues.filter((v) => /^NOT RUN/i.test(String(v))).length;
@@ -590,7 +596,7 @@ async function updateExcelReportDisk() {
       }
 
       const lastDataRow = worksheet.rowCount;
-      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `V${lastDataRow}` };
+      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `W${lastDataRow}` };
 
       styleFooter(
         worksheet,
