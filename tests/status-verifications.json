@@ -1785,6 +1785,302 @@
           ]
         }
       ]
+    },
+    "oman-evisa": {
+      "baseUrl": "https://oman-evisa.info",
+      "lookupUrls": [
+        "/check-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "OM9266947MVW",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "OM3100090LVE",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "OM9927616KIX",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "OM9927616KIX",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "OM9927616KIX",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "russian-e-visa": {
+      "baseUrl": "https://russian-e-visa.com",
+      "lookupUrls": [
+        "/visa-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "RV5136294YSD",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "RV9531851MJS",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "RV0733197RDX",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "RV2954634WUT",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "RV7194072FED",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved",
+            "Russia"
+          ]
+        }
+      ]
+    },
+    "seychelles-evisa": {
+      "baseUrl": "https://seychelles-evisa.com",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "SC8874294COI",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "SC8874294COI",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "SC8874294COI",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "SC8874294COI",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "SC8874294COI",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "sri-lanka-evisa": {
+      "baseUrl": "https://sri-lanka-evisa.info",
+      "lookupUrls": [
+        "/check-application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "LK5137891QXC",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "LK3054446BZF",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "LK5410205FIG",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "LK5916747DUU",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "LK1940360ROO",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "taiwan-evisa": {
+      "baseUrl": "https://taiwan-evisa.info",
+      "lookupUrls": [
+        "/check-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "TW0977493UZK",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "TW8659879JAJ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "TW7821394NBU",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "TW6318764FAW",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "TW5517809QFC",
+          "passportNumber": "1111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
     }
   }
 }
