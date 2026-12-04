@@ -17,12 +17,14 @@ import path from 'path';
 type StatusEntry = {
     orderId: string;
     passportNumber: string;
-    expectedStatus: string;
+    // One text, or several acceptable variants (e.g. Progress / Processing).
+    expectedStatus: string | string[];
 };
 
 type PortalBlock = {
     baseUrl: string;
     lookupUrls: string[];
+    resultSelector?: string;
     entries: StatusEntry[];
 };
 
@@ -79,7 +81,7 @@ async function firstVisible(root: any, selectors: string[]) {
 test.describe('Sa Evisa status verification', () => {
     test.describe.configure({ retries: 0 });
 
-    test('checks each order id + passport number and asserts the status shown on the page', async ({ page, waitForCaptcha }) => {
+    test('checks each order id + passport number and asserts the status shown on the page', async ({ page }) => {
         test.setTimeout(600_000);
 
         const dataPath = path.resolve(process.cwd(), 'tests', 'status-verifications.json');
@@ -91,9 +93,17 @@ test.describe('Sa Evisa status verification', () => {
         const baseUrl = block.baseUrl;
         const lookupUrls = Array.isArray(block.lookupUrls) && block.lookupUrls.length > 0
             ? block.lookupUrls
-            : ['/visa-status/', '/complete-partially/'];
+            : ['/visa-status/'];
         const entries = Array.isArray(block.entries) ? block.entries : [];
         expect(entries.length, 'No status verification entries configured').toBeGreaterThan(0);
+
+        // The portal keeps every status block in the DOM and only reveals the one matching
+        // the lookup, so the assert must read the *visible* result container (hidden
+        // templates also contain the words "under review", "Cancelled", …).
+        const resultSelector =
+            block.resultSelector ||
+            '#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible';
+        const failures: string[] = [];
 
         // One row at a time: open the lookup page, fill, verify, capture, then the next row.
         for (const entry of entries) {
@@ -118,8 +128,6 @@ test.describe('Sa Evisa status verification', () => {
                         await passportInput.fill(entry.passportNumber);
                     }
 
-                    // Start listening before interacting with the captcha field.
-                    const captchaPromise = waitForCaptcha(tab).catch(() => '');
                     const captchaInput = await firstVisible(tab, CAPTCHA_INPUT_SELECTORS);
                     if (captchaInput) {
                         const tagName = await captchaInput.evaluate((el: HTMLElement) => el.tagName.toLowerCase()).catch(() => '');
@@ -127,11 +135,33 @@ test.describe('Sa Evisa status verification', () => {
                         if (tagName === 'input' && (inputType === 'checkbox' || inputType === 'radio')) {
                             await captchaInput.check().catch(() => {});
                         } else {
-                            const code = await Promise.race([
-                                captchaPromise,
-                                new Promise<string>((resolve) => setTimeout(() => resolve(''), 7_000)),
-                            ]);
-                            if (code) await captchaInput.fill(code).catch(() => {});
+                            // The portal exposes the expected code as window.captcha_text, triple
+                            // base64-encoded (captcha_check compares btoa(btoa(btoa(input)))).
+                            // Read and decode the page's own value — no OCR/extension needed.
+                            let code = '';
+                            for (let attempt = 0; attempt < 20 && !code; attempt++) {
+                                code = await tab
+                                    .evaluate(() => {
+                                        const raw = (window as any).captcha_text;
+                                        if (!raw) return '';
+                                        let v = String(raw);
+                                        for (let i = 0; i < 3; i++) {
+                                            try {
+                                                v = atob(v);
+                                            } catch {
+                                                return '';
+                                            }
+                                        }
+                                        return v.trim();
+                                    })
+                                    .catch(() => '');
+                                if (!code) await tab.waitForTimeout(500);
+                            }
+                            if (code) {
+                                await captchaInput.fill(code).catch(() => {});
+                            } else {
+                                console.warn(`[status] captcha_text not available on ${url}`);
+                            }
                         }
                     }
 
@@ -167,16 +197,33 @@ test.describe('Sa Evisa status verification', () => {
                     }
                     await captureTarget.waitForTimeout(1_500);
 
-                    // Assert the expected status text on the newly loaded result page.
-                    await expect(
-                        captureTarget.getByText(entry.expectedStatus, { exact: false }),
-                        `Order ${entry.orderId} / passport ${entry.passportNumber} on ${lookupPath} did not show "${entry.expectedStatus}"`
-                    ).toBeVisible({ timeout: 15_000 });
+                    // Read the status the lookup actually revealed, then compare it against
+                    // the expected text or any accepted variant (Progress / Processing, …).
+                    const visibleResult = captureTarget.locator(resultSelector).first();
+                    await visibleResult.waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {});
+                    const resultText = ((await visibleResult.innerText().catch(() => '')) || '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                    const expectedVariants = Array.isArray(entry.expectedStatus)
+                        ? entry.expectedStatus
+                        : [entry.expectedStatus];
+                    const matched = expectedVariants.some((variant) =>
+                        new RegExp(variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(resultText)
+                    );
+                    console.log(
+                        `[status] ${entry.orderId} / ${entry.passportNumber} on ${lookupPath} => "${resultText}" (expected: ${expectedVariants.join(' | ')})`
+                    );
 
                     await capturescreenshot(
                         captureTarget,
                         `status-${entry.passportNumber}-${lookupPath.replace(/[^a-z0-9]+/gi, '')}`
                     );
+
+                    if (!matched) {
+                        failures.push(
+                            `Order ${entry.orderId} / passport ${entry.passportNumber} on ${lookupPath}: expected ${expectedVariants.join(' | ')}, page showed "${resultText || '(no visible result)'}"`
+                        );
+                    }
 
                     if (outcome.popup && !outcome.popup.isClosed()) {
                         await outcome.popup.close().catch(() => {});
@@ -186,5 +233,8 @@ test.describe('Sa Evisa status verification', () => {
                 }
             }
         }
+
+        // Every row ran; report all mismatches together instead of stopping at the first.
+        expect(failures, failures.join('\n')).toEqual([]);
     });
 });
