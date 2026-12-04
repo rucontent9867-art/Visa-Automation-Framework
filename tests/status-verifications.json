@@ -2081,6 +2081,537 @@
           ]
         }
       ]
+    },
+    "thai-evisa": {
+      "baseUrl": "https://thai-evisa.info",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "TH0786936WZR",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "TH6883031CCB",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "TH9680191PQI",
+          "passportNumber": "11",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "TH4683595WOK",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "TH4137563CJQ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "togo-evisa": {
+      "baseUrl": "https://togo-evisa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "TG5168284XCN",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "TG6514722GRI",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "TG5199904SAY",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "TG5429300CSW",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "TG1140466OBJ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "uae-evisa": {
+      "baseUrl": "https://uae-evisa.info",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "AE4799987HPB",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "AE4799987HPB",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "AE4799987HPB",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "AE8392951FNE",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "AE7859700EYQ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "uganda-evisa": {
+      "baseUrl": "https://uganda-evisa.com",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "UG5915197IVR",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "UG5915197IVR",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "UG5915197IVR",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "UG5915197IVR",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "UG5915197IVR",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "united-kingdom-visa": {
+      "baseUrl": "https://united-kingdom-visa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "UK7999830VPZ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "UK7999830VPZ",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "UK1182368HLR",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "UK1182368HLR",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        },
+        {
+          "orderId": "UK5595798YYX",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        }
+      ]
+    },
+    "visa-armenia": {
+      "baseUrl": "https://visa-armenia.info",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "AM8077798QDC",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "AM8077798QDC",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "AM8077798QDC",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "AM8077798QDC",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "AM8077798QDC",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "visa-qatar": {
+      "baseUrl": "https://visa-qatar.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible, #success1:visible, #success2:visible",
+      "entries": [
+        {
+          "orderId": "EQ3848345PLB",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "EQ1813432WIF",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "EQ7650561KFG",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "EQ4712550GPM",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "EQ5635984IFC",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "zambia-visa": {
+      "baseUrl": "https://zambia-visa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "ZM1436639DRB",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "ZM1436639DRB",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "ZM1436639DRB",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "ZM1436639DRB",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "ZM1436639DRB",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "zimbabwe-visa": {
+      "baseUrl": "https://zimbabwe-visa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "ZW6546348RQI",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "ZW6546348RQI",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "ZW6546348RQI",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "ZW6546348RQI",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "ZW6546348RQI",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
     }
   }
 }
