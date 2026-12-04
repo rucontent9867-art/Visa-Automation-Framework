@@ -3,74 +3,507 @@
   "portals": {
     "sa-evisa": {
       "baseUrl": "https://sa-evisa.com",
-      "lookupUrls": ["/visa-status/"],
+      "lookupUrls": [
+        "/visa-status/"
+      ],
       "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
       "entries": [
-        { "orderId": "SA7531567DYC", "passportNumber": "111", "expectedStatus": ["Under Review"] },
-        { "orderId": "SA7531567DYC", "passportNumber": "222", "expectedStatus": ["Processing", "Progress"] },
-        { "orderId": "SA7531567DYC", "passportNumber": "333", "expectedStatus": ["Successful", "Success", "Approved"] },
-        { "orderId": "SA7531567DYC", "passportNumber": "444", "expectedStatus": ["Cancelled", "Cancel", "Closed"] },
-        { "orderId": "SA7531567DYC", "passportNumber": "555", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "SA7531567DYC",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review"
+          ]
+        },
+        {
+          "orderId": "SA7531567DYC",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Processing",
+            "Progress"
+          ]
+        },
+        {
+          "orderId": "SA7531567DYC",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Successful",
+            "Success",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "SA7531567DYC",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancelled",
+            "Cancel",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "SA7531567DYC",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
       ]
     },
     "japan-e-visa": {
       "baseUrl": "https://japan-e-visa.info",
-      "lookupUrls": ["/visa-status/"],
+      "lookupUrls": [
+        "/visa-status/"
+      ],
       "resultSelector": "#status_process:visible, #status_sent:visible, #status_success:visible, #bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
       "entries": [
-        { "orderId": "JP7434086VQJ", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
-        { "orderId": "JP7434086VQJ", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
-        { "orderId": "JP7434086VQJ", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
-        { "orderId": "JP7434086VQJ", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
-        { "orderId": "JP7434086VQJ", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "JP7434086VQJ",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "JP7434086VQJ",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "JP7434086VQJ",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "JP7434086VQJ",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "JP7434086VQJ",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
       ]
     },
     "israel-evisa": {
       "baseUrl": "https://israel-evisa.com",
-      "lookupUrls": ["/track-application/"],
+      "lookupUrls": [
+        "/track-application/"
+      ],
       "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
       "entries": [
-        { "orderId": "IL6320295EVO", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
-        { "orderId": "IL6320295EVO", "passportNumber": "2", "expectedStatus": ["Progress", "Processing"] },
-        { "orderId": "IL6320295EVO", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
-        { "orderId": "IL6320295EVO", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
-        { "orderId": "IL6320295EVO", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "IL6320295EVO",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "IL6320295EVO",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "IL6320295EVO",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "IL6320295EVO",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "IL6320295EVO",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
       ]
     },
     "jordan-evisa": {
       "baseUrl": "https://jordan-evisa.info",
-      "lookupUrls": ["/check-status/"],
+      "lookupUrls": [
+        "/check-status/"
+      ],
       "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
       "entries": [
-        { "orderId": "JO6561453GMU", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
-        { "orderId": "JO6561453GMU", "passportNumber": "2", "expectedStatus": ["Progress", "Processing"] },
-        { "orderId": "JO6561453GMU", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
-        { "orderId": "JO6561453GMU", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
-        { "orderId": "JO6561453GMU", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "JO6561453GMU",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "JO6561453GMU",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "JO6561453GMU",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "JO6561453GMU",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "JO6561453GMU",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
       ]
     },
     "evisa-tanzania": {
       "baseUrl": "https://evisa-tanzania.it.com",
-      "lookupUrls": ["/application-status/"],
+      "lookupUrls": [
+        "/application-status/"
+      ],
       "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
       "entries": [
-        { "orderId": "TZ4850053EML", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing", "Review"] },
-        { "orderId": "TZ4850053EML", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
-        { "orderId": "TZ4850053EML", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
-        { "orderId": "TZ4850053EML", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
-        { "orderId": "TZ4850053EML", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "TZ4850053EML",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "TZ4850053EML",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "TZ4850053EML",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "TZ4850053EML",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "TZ4850053EML",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
       ]
     },
     "ethiopia-e-visa": {
       "baseUrl": "https://ethiopia-e-visa.com",
-      "lookupUrls": ["/application-status/"],
+      "lookupUrls": [
+        "/application-status/"
+      ],
       "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
       "entries": [
-        { "orderId": "ET3428409RLU", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing", "Review"] },
-        { "orderId": "ET3428409RLU", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
-        { "orderId": "ET3428409RLU", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
-        { "orderId": "ET3428409RLU", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
-        { "orderId": "ET3428409RLU", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+        {
+          "orderId": "ET3428409RLU",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "ET3428409RLU",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "ET3428409RLU",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "ET3428409RLU",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "ET3428409RLU",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved"
+          ]
+        }
+      ]
+    },
+    "bahrain-visas": {
+      "baseUrl": "https://bahrain-visas.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "BH6706297YYD",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "BH6706297YYD",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "BH6706297YYD",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "BH6706297YYD",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "BH6706297YYD",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "moroccan-visa": {
+      "baseUrl": "https://moroccan-visa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "MO7960960KQA",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "MO7960960KQA",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "MO7960960KQA",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "MO7960960KQA",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "MO7960960KQA",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "benin-e-visa": {
+      "baseUrl": "https://benin-e-visa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "BJ7992897EUA",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Processed",
+            "Processing",
+            "Review"
+          ]
+        },
+        {
+          "orderId": "BJ7992897EUA",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "BJ7992897EUA",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "BJ7992897EUA",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "BJ7992897EUA",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
       ]
     }
   }
