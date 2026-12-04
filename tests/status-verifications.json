@@ -505,6 +505,528 @@
           ]
         }
       ]
+    },
+    "congo-evisa": {
+      "baseUrl": "https://congo-evisa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "CD7996913HCU",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "CD7996913HCU",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "CD7996913HCU",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "CD7996913HCU",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "CD7996913HCU",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "lao-evisa": {
+      "baseUrl": "https://lao-evisa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "LA4103686BZS",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "LA4103686BZS",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "LA4103686BZS",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "LA4103686BZS",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "LA4103686BZS",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "brazil-evisa": {
+      "baseUrl": "https://brazil-evisa.info",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "BR3566548YSI",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "BR3566548YSI",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "BR3566548YSI",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "BR3566548YSI",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "BR3566548YSI",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "djibouti-evisa": {
+      "baseUrl": "https://online.djibouti-evisa.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "DJ8782696YVY",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "DJ8782696YVY",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "DJ8782696YVY",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "DJ8782696YVY",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "DJ8782696YVY",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "mozambique-evisa": {
+      "baseUrl": "https://mozambique-evisa.com",
+      "lookupUrls": [
+        "/check-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "MZ7990251VIZ",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "MZ7990251VIZ",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "MZ7990251VIZ",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "MZ7990251VIZ",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "MZ7990251VIZ",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "namibia-evisa": {
+      "baseUrl": "https://namibia-evisa.com",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "NA7415852HLV",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "NA7415852HLV",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "NA7415852HLV",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "NA7415852HLV",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "NA7415852HLV",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "turkey-evisa": {
+      "baseUrl": "https://turkey-evisa.it.com",
+      "lookupUrls": [
+        "/visa-status/"
+      ],
+      "resultSelector": "#status_process:visible, #status_sent:visible, #status_success:visible, #bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "T7840553GLP",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "T7840553GLP",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "T7840553GLP",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "T7840553GLP",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "T7840553GLP",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "saudi-arabia-evisa": {
+      "baseUrl": "https://saudi-arabia-evisa.org",
+      "lookupUrls": [
+        "/visa-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "SB5558653VZP",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "SB5558653VZP",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "SB5558653VZP",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "SB5558653VZP",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "SB5558653VZP",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "azerbaijan-visa": {
+      "baseUrl": "https://azerbaijan-visa.info",
+      "lookupUrls": [
+        "/visa-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "AZ8326671LCI",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "AZ8326671LCI",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "AZ8326671LCI",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "AZ8326671LCI",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "AZ8326671LCI",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
     }
   }
 }
