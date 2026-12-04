@@ -12,6 +12,18 @@
         { "orderId": "SA7531567DYC", "passportNumber": "444", "expectedStatus": ["Cancelled", "Cancel", "Closed"] },
         { "orderId": "SA7531567DYC", "passportNumber": "555", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
       ]
+    },
+    "japan-e-visa": {
+      "baseUrl": "https://japan-e-visa.info",
+      "lookupUrls": ["/visa-status/"],
+      "resultSelector": "#status_process:visible, #status_sent:visible, #status_success:visible, #bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        { "orderId": "JP7434086VQJ", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
+        { "orderId": "JP7434086VQJ", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
+        { "orderId": "JP7434086VQJ", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
+        { "orderId": "JP7434086VQJ", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
+        { "orderId": "JP7434086VQJ", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+      ]
     }
   }
 }
