@@ -1,0 +1,16 @@
+{
+  "_comment": "Status verification data for the 'status verification' test(). One portal block per website. Fill orderId + passportNumber + expectedStatus (the text that must appear on the lookup page after submit). The spec for that portal reads only its own block. Add new portals/entries here instead of hard-coding them in the spec.",
+  "portals": {
+    "sa-evisa": {
+      "baseUrl": "https://sa-evisa.com",
+      "lookupUrls": ["/visa-status/", "/complete-partially/"],
+      "entries": [
+        { "orderId": "SA7531567DYC", "passportNumber": "111", "expectedStatus": "Under Review" },
+        { "orderId": "SA7531567DYC", "passportNumber": "222", "expectedStatus": "Progress" },
+        { "orderId": "SA7531567DYC", "passportNumber": "333", "expectedStatus": "Success" },
+        { "orderId": "SA7531567DYC", "passportNumber": "444", "expectedStatus": "Cancel" },
+        { "orderId": "SA7531567DYC", "passportNumber": "555", "expectedStatus": "Rejected" }
+      ]
+    }
+  }
+}
