@@ -1027,6 +1027,356 @@
           ]
         }
       ]
+    },
+    "kyrgyzstan-evisa": {
+      "baseUrl": "https://kyrgyzstan-evisa.com",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "KG1425277GDA",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "KG2330092RNS",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "KG4368406EJW",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "KG9863578GEU",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "KG6376896QAC",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "burkina-faso-evisa": {
+      "baseUrl": "https://burkina-faso-evisa.com",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "1",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "2",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "3",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "4",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "cambodia-evisa": {
+      "baseUrl": "https://cambodia-evisa.info",
+      "lookupUrls": [
+        "/track-application/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "C05926550RKQ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "C09231784DNO",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "C09231784DNO",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "C09231784DNO",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "C09090194THI",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "cameroon-evisa": {
+      "baseUrl": "https://visit-cameroon.info",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        {
+          "orderId": "CM7142736JXR",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "CM7142736JXR",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "CM7142736JXR",
+          "passportNumber": "333",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "CM7142736JXR",
+          "passportNumber": "444",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "CM7142736JXR",
+          "passportNumber": "555",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "e-visa-cambodia": {
+      "baseUrl": "https://e-visa-cambodia.com",
+      "lookupUrls": [
+        "/application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "KH2247892ZJL",
+          "passportNumber": "Na",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "KH8188440NKA",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress"
+          ]
+        },
+        {
+          "orderId": "KH9092402RDL",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "KH5491566JYE",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "KH3690459HYO",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
+    },
+    "ecuador-evisa": {
+      "baseUrl": "https://ecuador-evisa.com",
+      "lookupUrls": [
+        "/check-application-status/"
+      ],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        {
+          "orderId": "EC7471032QZE",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Under Review",
+            "Reviews",
+            "Processed",
+            "Processing"
+          ]
+        },
+        {
+          "orderId": "EC7471032QZE",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Progress",
+            "Processing",
+            "In Progress",
+            "Visa Available - Approved",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "EC9258090QEY",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
+          ]
+        },
+        {
+          "orderId": "EC9258090QEY",
+          "passportNumber": "222",
+          "expectedStatus": [
+            "Cancel",
+            "Cancelled",
+            "Canceled",
+            "Closed"
+          ]
+        },
+        {
+          "orderId": "EC7202671GWZ",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
+        }
+      ]
     }
   }
 }
