@@ -48,6 +48,30 @@
         { "orderId": "JO6561453GMU", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
         { "orderId": "JO6561453GMU", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
       ]
+    },
+    "evisa-tanzania": {
+      "baseUrl": "https://evisa-tanzania.it.com",
+      "lookupUrls": ["/application-status/"],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        { "orderId": "TZ4850053EML", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing", "Review"] },
+        { "orderId": "TZ4850053EML", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
+        { "orderId": "TZ4850053EML", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
+        { "orderId": "TZ4850053EML", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
+        { "orderId": "TZ4850053EML", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+      ]
+    },
+    "ethiopia-e-visa": {
+      "baseUrl": "https://ethiopia-e-visa.com",
+      "lookupUrls": ["/application-status/"],
+      "resultSelector": "#bottom_div_process:visible, #bottom_div_success:visible, #bottom_div_cancel:visible, #bottom_div_reject:visible, #bottom_div_close:visible",
+      "entries": [
+        { "orderId": "ET3428409RLU", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing", "Review"] },
+        { "orderId": "ET3428409RLU", "passportNumber": "2", "expectedStatus": ["Progress", "Processing", "In Progress"] },
+        { "orderId": "ET3428409RLU", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
+        { "orderId": "ET3428409RLU", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
+        { "orderId": "ET3428409RLU", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+      ]
     }
   }
 }
