@@ -486,6 +486,13 @@ function previewShotFor(exec) {
   push(exec.contactUsScreenshot);
   push(exec.screenshotPath);
 
+  // A Status Check run is read-only lookups: its captures are report evidence, not a page
+  // shot for the table, so the screenshot cell stays empty for these sessions.
+  const statusOnly =
+    shots.some((shot) => /status[-_]/i.test(String(shot))) &&
+    shots.every((shot) => /status[-_]|final-landing/i.test(String(shot)));
+  if (statusOnly) return { path: '', kind: '', statusOnly: true };
+
   const kinds = [
     ['Payment Page', /payment/i],
     ['Contact Us', /contact/i],
@@ -538,6 +545,7 @@ function getHub(options = {}) {
         executionId: e.id,
         shot: shot.path,
         shotKind: shot.kind,
+        statusOnly: shot.statusOnly === true,
         script: e.testScript,
         title: prettyScript(e.testScript),
         status: e.status,

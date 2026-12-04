@@ -1940,9 +1940,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (!shotPath && allShots.length > 0) shotPath = allShots[allShots.length - 1];
 
-    const screenshotHtml = shotPath
-      ? `<a href="${escapeHtml(shotPath)}" target="_blank" class="btn-table btn-table-screenshot" title="Open the ${escapeHtml(shotLabel)} screenshot"><i class="fas fa-image"></i> ${escapeHtml(shotLabel)}</a>`
-      : '<span class="empty-cell">—</span>';
+    // A Status Check run is read-only lookups: its captures belong in the execution report,
+    // not in this column, so leave the cell empty instead of linking a blank final landing.
+    const statusOnly =
+      allShots.some((shot) => /status[-_]/i.test(String(shot))) &&
+      allShots.every((shot) => /status[-_]|final-landing/i.test(String(shot)));
+
+    const screenshotHtml = statusOnly
+      ? '<span class="empty-cell">—</span>'
+      : shotPath
+        ? `<a href="${escapeHtml(shotPath)}" target="_blank" class="btn-table btn-table-screenshot" title="Open the ${escapeHtml(shotLabel)} screenshot"><i class="fas fa-image"></i> ${escapeHtml(shotLabel)}</a>`
+        : '<span class="empty-cell">—</span>';
 
     const statusBadge = getStatusBadgeHtml(exec.status);
     const durationText = exec.duration != null ? `${exec.duration}s` : '—';
@@ -2159,9 +2167,11 @@ document.addEventListener('DOMContentLoaded', () => {
           <td class="rs-pay">${r.paymentUrl
             ? `<a href="${escapeHtml(r.paymentUrl)}" target="_blank" rel="noopener" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
             : '<span class="rs-dash">—</span>'}</td>
-          <td class="rs-shots">${r.shot
-            ? `<a class="rs-shot-link" href="${escapeHtml(r.shot)}" target="_blank" rel="noopener" title="Open the ${escapeHtml(r.shotKind || 'screenshot')} screenshot"><i class="fas fa-image"></i> ${escapeHtml(r.shotKind || 'Screenshot')}</a>`
-            : `<span class="rs-shots"><i class="fas fa-image"></i> ${r.screenshots} capture${r.screenshots === 1 ? '' : 's'}</span>`}</td>
+          <td class="rs-shots">${r.statusOnly
+            ? '<span class="rs-dash">—</span>'
+            : r.shot
+              ? `<a class="rs-shot-link" href="${escapeHtml(r.shot)}" target="_blank" rel="noopener" title="Open the ${escapeHtml(r.shotKind || 'screenshot')} screenshot"><i class="fas fa-image"></i> ${escapeHtml(r.shotKind || 'Screenshot')}</a>`
+              : `<span class="rs-shots"><i class="fas fa-image"></i> ${r.screenshots} capture${r.screenshots === 1 ? '' : 's'}</span>`}</td>
           <td class="rs-dur">${r.durationMs ? fmtDur(r.durationMs) : '—'}</td>
           <td class="rs-err">${r.error ? '<span class="rs-err-badge">View error</span>' : '—'}</td>
           <td class="rs-chev">
