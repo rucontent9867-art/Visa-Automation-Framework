@@ -290,7 +290,7 @@ function generateReportHtml(data) {
 
       cardsHtml += '<div class="session-card" data-session-date="' + sessionDateKey + '">' +
         '<div class="session-header">' +
-          '<div class="session-title"><i class="fas fa-layer-group" style="color: var(--accent);"></i> Execution Session #' + session.runNumber + '</div>' +
+          '<div class="session-title"><i class="fas fa-layer-group" style="color: var(--accent);"></i> Live Execution Session #' + session.runNumber + '</div>' +
           '<div class="session-meta">' +
             '<span><i class="far fa-clock"></i> Date & Time: ' + new Date(session.createdAt).toLocaleString() + '</span>' +
             '<span><i class="fas fa-tasks"></i> Total Executions: ' + execs.length + '</span>' +

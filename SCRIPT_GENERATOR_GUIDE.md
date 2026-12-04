@@ -1,4 +1,4 @@
-# Playwright Test Automation - Master Script Generator & Verification Guide
+# VisaCent Test Automation - Master Script Generator & Verification Guide
 
 This master knowledge base defines the architectural standards, code patterns, locator strategies, email standards, and direct URL verification mechanisms used by the AI Auto Script Generator.
 

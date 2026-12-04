@@ -21,7 +21,7 @@
 
 const os = require('os');
 const { v4: uuidv4 } = require('uuid');
-const { runSingleExecution } = require('./testRunner');
+const { runSingleExecution, killExecution: killExecutionProcess } = require('./testRunner');
 const sectionDetector = require('./sectionDetector');
 const store = require('./sessionStore');
 const { updateReportDisk, scheduleReportDiskUpdate } = require('./htmlReportGenerator');
@@ -433,7 +433,12 @@ async function runSingleTestTask(exec, session) {
 
     const rj = result.resultJson;
     if (rj) {
-      exec.status = rj.status || (result.exitCode === 0 ? 'PASS' : 'FAIL');
+      if (session.stopRequested) {
+        exec.status = 'STOPPED';
+        exec.error = 'Stopped by user';
+      } else {
+        exec.status = rj.status || (result.exitCode === 0 ? 'PASS' : 'FAIL');
+      }
       exec.duration = rj.duration || 0;
       exec.paymentUrl = rj.paymentUrl || 'N/A';
       exec.capturedUrls = Array.isArray(rj.capturedUrls) && rj.capturedUrls.length > 0
@@ -467,13 +472,19 @@ async function runSingleTestTask(exec, session) {
       if (rj.failCount !== undefined) exec.failCount = rj.failCount;
       if (rj.skipCount !== undefined) exec.skipCount = rj.skipCount;
     } else {
-      exec.status = result.exitCode === 0 ? 'PASS' : 'FAIL';
+      exec.status = session.stopRequested ? 'STOPPED' : (result.exitCode === 0 ? 'PASS' : 'FAIL');
+      if (session.stopRequested) exec.error = 'Stopped by user';
       const rawErr = (result.stderr || result.stdout || '').trim();
       if (rawErr) exec.error = rawErr.substring(0, 300);
     }
   } catch (err) {
-    exec.status = 'FAIL';
-    exec.error = err.message || 'Execution error';
+    if (session.stopRequested) {
+      exec.status = 'STOPPED';
+      exec.error = 'Stopped by user';
+    } else {
+      exec.status = 'FAIL';
+      exec.error = err.message || 'Execution error';
+    }
   } finally {
     exec.endTime = new Date().toISOString();
     store.upsertExecution(exec);
@@ -541,12 +552,21 @@ function stopSession(sessionId) {
   session.stopRequested = true;
   store.upsertSession(session);
 
+  // Kill any currently RUNNING child processes for this session so stop is immediate.
+  const activeSet = activeExecutions.get(sessionId);
+  if (activeSet) {
+    for (const execId of Array.from(activeSet)) {
+      try { killExecutionProcess(execId); } catch (e) {}
+    }
+  }
+
   // Mark all PENDING executions in this session as STOPPED immediately
   const execs = store.getExecutionsForSession(sessionId);
   for (const exec of execs) {
-    if (exec.status === 'PENDING') {
+    if (exec.status === 'PENDING' || exec.status === 'RUNNING') {
       exec.status = 'STOPPED';
       exec.error = 'Stopped by user';
+      exec.endTime = new Date().toISOString();
       store.upsertExecution(exec);
       broadcast(sessionId, { type: 'executionUpdate', execution: exec });
     }

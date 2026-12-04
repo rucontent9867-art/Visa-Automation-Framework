@@ -1,7 +1,7 @@
 /**
  * app.js
  *
- * Frontend script for the Playwright Test Automation Dashboard.
+ * Frontend script for the VisaCent Test Automation Dashboard.
  * Includes unified button state management, accessibility feedback, and async task tracking.
  */
 
@@ -1345,7 +1345,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function showProgressPanel(sessionId, runNumber, totalExecs, batchSize = 5) {
     if (progressPanel) progressPanel.style.display = 'block';
-    if (sessionHeader) sessionHeader.textContent = `Execution Session #${runNumber}`;
+    if (sessionHeader) sessionHeader.textContent = `Live Execution Session #${runNumber}`;
     const sessionSubtext = document.getElementById('sessionSubtext');
     if (sessionSubtext) {
       sessionSubtext.textContent = `Target: ${totalExecs} Executions | Batch Size: ${batchSize} Simultaneous`;
@@ -2169,7 +2169,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `<div class="rs-card">
       <div class="rs-card-head">
-        <div class="rs-card-title"><i class="fas fa-layer-group"></i> Execution Session #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
+        <div class="rs-card-title"><i class="fas fa-layer-group"></i> Live Execution Session #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
         <div class="rs-card-meta">
           <span><i class="far fa-clock"></i> ${escapeHtml(when)}</span>
           <span><i class="fas fa-list-ul"></i> Total Executions: ${s.tests}</span>

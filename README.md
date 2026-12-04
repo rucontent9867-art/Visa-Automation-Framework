@@ -1,4 +1,4 @@
-# Playwright Test Automation Dashboard
+# VisaCent Test Automation Dashboard
 
 A production-grade, end-to-end automated testing platform and web dashboard for executing, monitoring, and reporting web test automation workflows across multiple browser engines and device viewports. Built with **Playwright**, **TypeScript**, **Express.js**, and **ExcelJS**.
 
@@ -34,7 +34,7 @@ A production-grade, end-to-end automated testing platform and web dashboard for 
 
 ### Purpose & Scope
 
-The **Playwright Test Automation Dashboard** is a generic, framework-agnostic test execution engine and reporting dashboard. It allows teams to manage, trigger, monitor, and audit end-to-end automated web test suites (such as application forms, portal workflows, SaaS platforms, e-commerce checkout flows, and API integrations) through a responsive web interface or CLI.
+The **VisaCent Test Automation Dashboard** is a generic, framework-agnostic test execution engine and reporting dashboard. It allows teams to manage, trigger, monitor, and audit end-to-end automated web test suites (such as application forms, portal workflows, SaaS platforms, e-commerce checkout flows, and API integrations) through a responsive web interface or CLI.
 
 The platform abstracts Playwright complexity by providing real-time Server-Sent Events (SSE) progress tracking, automated hardware concurrency safety guards, configurable retry policies, and self-contained **HTML** and **Excel** report generation.
 
@@ -235,8 +235,8 @@ All primary framework settings are driven by environment variables defined in `.
 
 ```env
 # APP_TITLE: Custom branding title displayed on the dashboard UI and generated reports
-# Default: "Playwright Test Automation"
-APP_TITLE=Playwright Test Automation
+# Default: "VisaCent Test Automation"
+APP_TITLE=VisaCent Test Automation
 
 # TEST_DIR: Relative path from project root to test specification directory
 # Default: "./tests/spec"

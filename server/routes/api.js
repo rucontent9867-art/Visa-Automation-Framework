@@ -126,7 +126,7 @@ router.get('/health-check', (req, res) => {
 
     res.json({
       apiReachable: true,
-      appTitle: process.env.APP_TITLE || 'Playwright Test Automation',
+      appTitle: process.env.APP_TITLE || 'VisaCent Test Automation',
       playwrightAvailable,
       chromiumInstalled,
       firefoxInstalled,

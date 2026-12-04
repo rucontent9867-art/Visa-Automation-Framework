@@ -14,13 +14,39 @@ const sectionPolicy = require('./sectionPolicy');
 
 // Track spawned child processes for graceful shutdown
 const _children = new Set();
+// Map executionId -> child process, so a single running execution can be killed on stop.
+const _childByExecution = new Map();
 function killAllChildren() {
   for (const c of _children) {
-    try { c.kill('SIGTERM'); } catch (e) {}
+    try { killChild(c); } catch (e) {}
   }
   _children.clear();
+  _childByExecution.clear();
+}
+function killChild(child) {
+  if (!child || child.killed) return;
+  const pid = child.pid;
+  try {
+    if (process.platform === 'win32' && pid) {
+      const { execSync } = require('child_process');
+      try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' }); } catch (_) {}
+    } else {
+      try { child.kill('SIGKILL'); } catch (_) { try { child.kill('SIGTERM'); } catch (e) {} }
+    }
+  } catch (e) {}
+}
+function killExecution(executionId) {
+  const child = _childByExecution.get(executionId);
+  if (child) {
+    killChild(child);
+    _childByExecution.delete(executionId);
+    _children.delete(child);
+    return true;
+  }
+  return false;
 }
 module.exports.killAllChildren = killAllChildren;
+module.exports.killExecution = killExecution;
 
 function cleanTempResultForExecution(testKey, device, browser) {
   const tempDir = path.join(process.cwd(), '.temp-results');
@@ -168,7 +194,10 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
           PLAYWRIGHT_ASSERTION_TIMEOUT: String(timeouts?.assertionTimeout || 15000),
         },
       });
-      if (child) _children.add(child);
+      if (child) {
+        _children.add(child);
+        if (executionId) _childByExecution.set(executionId, child);
+      }
     } catch (spawnErr) {
       console.error(`[testRunner] Synchronous spawn error for ${testKey}:`, spawnErr.message);
       cleanupConfig(configPath);
@@ -200,7 +229,10 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
     });
 
     child.on('close', (code) => {
-      if (child) _children.delete(child);
+      if (child) {
+        _children.delete(child);
+        if (executionId) _childByExecution.delete(executionId);
+      }
       cleanupConfig(configPath);
       const resultJson = readResultJsonForExecution(testKey, device, browser);
       resolve({
