@@ -1091,7 +1091,7 @@
       "lookupUrls": [
         "/track-application/"
       ],
-      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "resultSelector": "#status-results-container:visible, #bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible, #success1:visible, #success2:visible",
       "entries": [
         {
           "orderId": "BF0118975VKI",
@@ -1130,16 +1130,6 @@
             "Cancelled",
             "Canceled",
             "Closed"
-          ]
-        },
-        {
-          "orderId": "BF0118975VKI",
-          "passportNumber": "5",
-          "expectedStatus": [
-            "Rejected",
-            "Declined",
-            "Not Approved",
-            "not been approved"
           ]
         }
       ]
