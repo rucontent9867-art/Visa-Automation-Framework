@@ -1855,17 +1855,26 @@ document.addEventListener('DOMContentLoaded', () => {
       capturedList.push(u);
     }
 
-    // Latest is always the payment page URL when the run reached it
-    const paymentPageUrl = capturedList.slice().reverse().find((u) => isPaymentPageUrl(u)) || '';
-    const latestJourneyUrl = paymentPageUrl || capturedList[capturedList.length - 1] || '';
+    // No URL to show for a read-only Status Check run: its only captures are the lookup page
+    // and placeholder pages (about:blank). Mixed application runs keep every journey URL.
+    const isStatusLookupUrl = (u) => /(?:visa|application)[-_]?status|status[-_]lookup|\/status\//i.test(u);
+    const isPlaceholderUrl = (u) => /^(?:about:|data:|chrome-error:|blob:)/i.test(u);
+    const meaningfulUrls = capturedList.filter((u) => !isPlaceholderUrl(u));
+    const statusOnlyUrls =
+      meaningfulUrls.length === 0 || meaningfulUrls.every((u) => isStatusLookupUrl(u));
+    const shownUrls = statusOnlyUrls ? [] : capturedList;
 
-    if (capturedList.length > 0) {
-      const shownUrlSet = new Set(capturedList);
+    // Latest is always the payment page URL when the run reached it
+    const paymentPageUrl = shownUrls.slice().reverse().find((u) => isPaymentPageUrl(u)) || '';
+    const latestJourneyUrl = paymentPageUrl || shownUrls[shownUrls.length - 1] || '';
+
+    if (shownUrls.length > 0) {
+      const shownUrlSet = new Set(shownUrls);
       executionUrlsStore.set(exec.id, {
         title: formattedTitle || exec.testScript,
         device: exec.device,
         browser: exec.browser,
-        urls: capturedList,
+        urls: shownUrls,
         history: (() => { const seen = new Set(); return (Array.isArray(exec.urlHistory) ? exec.urlHistory : []).filter((h) => h && shownUrlSet.has(h.url) && !seen.has(h.url) && seen.add(h.url)); })()
       });
     }
@@ -1883,8 +1892,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let payUrlHtml = '<span class="empty-cell">—</span>';
-    if (capturedList.length === 1) {
-      const singleUrl = capturedList[0];
+    if (shownUrls.length === 1) {
+      const singleUrl = shownUrls[0];
       payUrlHtml = `
         <div class="url-cell-wrapper">
           <button type="button" class="btn-table btn-table-url-single" onclick="openUrlsModal('${exec.id}')" title="View captured URL details">
@@ -1895,12 +1904,12 @@ document.addEventListener('DOMContentLoaded', () => {
           </button>
         </div>
       `;
-    } else if (capturedList.length > 1) {
+    } else if (shownUrls.length > 1) {
       const latestUrl = latestJourneyUrl;
       payUrlHtml = `
         <div class="url-cell-wrapper">
-          <button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal('${exec.id}')" title="View all ${capturedList.length} captured URLs during application">
-            <i class="fas fa-layer-group"></i> ${capturedList.length} URLs
+          <button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal('${exec.id}')" title="View all ${shownUrls.length} captured URLs during application">
+            <i class="fas fa-layer-group"></i> ${shownUrls.length} URLs
           </button>
 
         </div>
