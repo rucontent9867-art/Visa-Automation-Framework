@@ -1418,6 +1418,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sseRetryTimer) { clearTimeout(sseRetryTimer); sseRetryTimer = null; }
       if (sseSource) sseSource.close();
       isRunActive = false;
+      // The run is over: the panel keeps its results, but it is no longer a live session.
+      if (sessionHeader) sessionHeader.textContent = sessionHeader.textContent.replace(/^Live\s+/, '');
       updateButtonStates();
       checkReportAvailable();
     }
@@ -2194,7 +2196,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `<div class="rs-card">
       <div class="rs-card-head">
-        <div class="rs-card-title"><i class="fas fa-layer-group"></i> Live Execution Session #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
+        <div class="rs-card-title"><i class="fas fa-layer-group"></i> ${/^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(s.status || '').toUpperCase()) ? 'Live Execution Session' : 'Execution Session'} #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
         <div class="rs-card-meta">
           <span><i class="far fa-clock"></i> ${escapeHtml(when)}</span>
           <span><i class="fas fa-list-ul"></i> Total Executions: ${s.tests}</span>

@@ -487,10 +487,16 @@ function previewShotFor(exec) {
   push(exec.screenshotPath);
 
   // A Status Check run is read-only lookups: its captures are report evidence, not a page
-  // shot for the table, so the screenshot cell stays empty for these sessions.
+  // shot for the table, so the screenshot cell stays empty for these sessions. A status-only
+  // run that failed before it could capture anything has no shots to inspect, so the section
+  // the run was started for is the signal there.
+  const sections = Array.isArray(exec.enabledSections) ? exec.enabledSections.map(String) : [];
+  const statusSectionsOnly =
+    sections.length > 0 && sections.every((section) => /status/i.test(section));
   const statusOnly =
-    shots.some((shot) => /status[-_]/i.test(String(shot))) &&
-    shots.every((shot) => /status[-_]|final-landing/i.test(String(shot)));
+    statusSectionsOnly ||
+    (shots.some((shot) => /status[-_]/i.test(String(shot))) &&
+      shots.every((shot) => /status[-_]|final-landing/i.test(String(shot))));
   if (statusOnly) return { path: '', kind: '', statusOnly: true };
 
   const kinds = [
