@@ -350,7 +350,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const set = new Set();
     const appFlow = availableSections.find((s) => /application/i.test(s.name) && !DISABLED_SECTIONS.has(s.name));
     if (appFlow) set.add(appFlow.name);
-    else {
+    // Read-only status verification is enabled by default so its standalone spec runs
+    // from the dashboard without having to tick a section first.
+    const statusCheck = availableSections.find((s) => /status\s*check/i.test(s.name) && !DISABLED_SECTIONS.has(s.name));
+    if (statusCheck) set.add(statusCheck.name);
+    if (set.size > 0) return set;
+    {
       const first = availableSections.find((s) => !DISABLED_SECTIONS.has(s.name));
       if (first) set.add(first.name);
     }
@@ -542,8 +547,9 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         // If new sections were discovered, activate only Application Flow (if not manually cleared)
         availableSections.forEach((s) => {
-          if (!enabledSections.has(s.name) && !getDisabledSections().includes(s.name) && !DISABLED_SECTIONS.has(s.name) && /application/i.test(s.name)) {
-            // only auto-enable if user hasn't explicitly disabled Application Flow
+          if (!enabledSections.has(s.name) && !DISABLED_SECTIONS.has(s.name) && (/application/i.test(s.name) || /status\s*check/i.test(s.name))) {
+            // Application Flow and the read-only Status Check are on by default; they stay
+            // runnable from the dashboard without ticking a section first.
             enabledSections.add(s.name);
           }
         });

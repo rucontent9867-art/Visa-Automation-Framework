@@ -81,6 +81,7 @@ async function firstVisible(root: any, selectors: string[]) {
 test.describe('Sa Evisa status verification', () => {
     test.describe.configure({ retries: 0 });
 
+    // @section: Status Check
     test('checks each order id + passport number and asserts the status shown on the page', async ({ page }) => {
         test.setTimeout(600_000);
 
