@@ -305,6 +305,19 @@ function getScriptStatuses(specMap) {
       // Amber: proven piecemeal (run + resume, or some stages only) - never a single green run.
       // The Contact Us submission is its own test and is credited separately.
       if (verifiedRecord.partial) {
+        // The partial flag describes the APPLICATION FLOW (stages proven across runs). A
+        // Status Check block is its own read-only run with its own recorded PASS, so that
+        // result speaks for this section instead of inheriting the flow's amber note.
+        if (section === 'Status Check' && hit && hit.at && hit.status === 'PASS') {
+          out[spec][section] = buildEntry(
+            'pass',
+            new Date(hit.at).getTime(),
+            section,
+            spec,
+            `Status lookups passed on ${new Date(hit.at).toISOString()}`
+          );
+          continue;
+        }
         if (section === 'Contact Us' && verifiedRecord.contactUs) {
           // The contact form is verified on its own run, so date it from contactUsAt when the
           // ledger records one; verifiedAt describes the (older) application-flow work.
