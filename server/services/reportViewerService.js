@@ -297,9 +297,14 @@ function sectionOf(title) {
 }
 
 function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {}) {
+  // Prefer the spec's own detected section (Application Flow / Status Check / Contact Us …)
+  // so a Status Check block is not relabelled as Application Flow by the title heuristic.
+  const plannedSections = new Map(
+    plannedTestsFor(exec.testScript).map((p) => [p.title, p.section])
+  );
   const blocks = (Array.isArray(exec.testBlocks) ? exec.testBlocks : []).map((b) => ({
     title: b.title || exec.testName || 'test',
-    section: sectionOf(b.title),
+    section: plannedSections.get(b.title) || sectionOf(b.title),
     status: b.status || exec.status,
     durationMs: toMs(b.duration),
     error: stripAnsi(b.error || ''),
@@ -722,11 +727,15 @@ const CAPTURE_POINTS = [
   { n: 11, title: 'Application Status', note: 'landed page after the payment step', names: [/^payment[-_].*(status|track)/i] },
   { n: 12, title: 'Complete partially', note: 'landed page after the payment step', names: [/^payment[-_]*(complete|partial)/i] },
   { n: 13, title: 'Contact Us', note: 'the confirmation the page showed', names: [/^contact[-_]us/] },
+  // Read-only status verification captures: one shot per order id / passport lookup,
+  // so this point accepts more than one image.
+  { n: 14, title: 'Status verification', note: 'lookup result', names: [/^status[-_]/], multiple: true },
 ];
 
 /** The shots that belong to the flow, deduplicated and in capture order. */
 function captureFlow(exec) {
   const byPoint = new Map();
+  const repeated = [];
   // Older runs captured both the lookup form and the page it landed on. The report step is
   // the landed page, so a "-result" shot always wins over the same point's "-form" shot.
   const isResultShot = (name) => /(^|[-_])result([-_]|$)/i.test(String(name));
@@ -736,6 +745,10 @@ function captureFlow(exec) {
       .toLowerCase();
     const point = CAPTURE_POINTS.find((p) => p.names.some((re) => re.test(base)));
     if (!point) continue;
+    if (point.multiple) {
+      repeated.push({ ...point, shot });
+      continue;
+    }
     const existing = byPoint.get(point.n);
     if (!existing) {
       byPoint.set(point.n, { ...point, shot });
@@ -745,10 +758,10 @@ function captureFlow(exec) {
       byPoint.set(point.n, { ...point, shot });
     }
   }
-  const steps = [...byPoint.values()].sort((a, b) => a.n - b.n);
+  const steps = [...byPoint.values(), ...repeated].sort((a, b) => a.n - b.n);
   // The Contact Us confirmation belongs to its own test card; an application card that
-  // already has flow screenshots does not repeat it.
-  return steps.some((s) => s.n <= 12) ? steps.filter((s) => s.n <= 12) : steps;
+  // already has flow screenshots does not repeat it. Status verification (n:14) is kept.
+  return steps.some((s) => s.n <= 12) ? steps.filter((s) => s.n !== 13) : steps;
 }
 
 /** The portal's order ID, read back from a stage URL (`?a=edit&o=…` or `/document-upload/<b64>/`). */

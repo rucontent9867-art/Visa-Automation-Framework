@@ -17,11 +17,12 @@
 const sectionDetector = require('./sectionDetector');
 
 const APP = 'Application Flow';
+const STATUS = 'Status Check';
 const CONTACT = 'Contact Us';
 const WATCH = 'Watch Page';
 
 // Canonical report order. The Excel columns and the HTML chips follow this order.
-const ORDER = [APP, CONTACT, WATCH];
+const ORDER = [APP, STATUS, CONTACT, WATCH];
 
 function norm(value) {
   return String(value || '')
@@ -36,7 +37,9 @@ function bucketOf(sectionName) {
   if (!s) return APP;
   if (s.includes('watch') || s.includes('comment on the video')) return WATCH;
   if (s.includes('contact') || s.includes('enquiry') || s.includes('inquiry')) return CONTACT;
-  // Payment, Status Check, Eligibility, FAQ ... all belong to the application journey.
+  // Read-only status / tracking verification is its own section, not the application journey.
+  if (s.includes('status') || s.includes('track')) return STATUS;
+  // Payment, Eligibility, FAQ ... belong to the application journey.
   return APP;
 }
 
@@ -48,7 +51,7 @@ function bucketOfTitle(title) {
 /** Build a title -> bucket map from the spec's declared test blocks. */
 function plannedBuckets(specBlocks) {
   const map = new Map();
-  const byBucket = { [APP]: [], [CONTACT]: [], [WATCH]: [] };
+  const byBucket = { [APP]: [], [STATUS]: [], [CONTACT]: [], [WATCH]: [] };
   for (const block of specBlocks) {
     const bucket = bucketOf(block.section);
     byBucket[bucket].push(block);
@@ -107,7 +110,7 @@ function resolveExecutionSections(exec, options = {}) {
   })();
 
   const { map: plannedMap, byBucket: plannedByBucket } = plannedBuckets(specBlocks);
-  const executedByBucket = { [APP]: [], [CONTACT]: [], [WATCH]: [] };
+  const executedByBucket = { [APP]: [], [STATUS]: [], [CONTACT]: [], [WATCH]: [] };
 
   if (Array.isArray(exec.testBlocks)) {
     for (const block of exec.testBlocks) {
@@ -141,7 +144,9 @@ function resolveExecutionSections(exec, options = {}) {
         ? ['Contact Us']
         : bucket === WATCH
           ? ['Watch Page']
-          : ['Application Flow'];
+          : bucket === STATUS
+            ? ['Status Check']
+            : ['Application Flow'];
 
     const isSelected = someEnabledFilter
       ? sectionNames.some((n) => matchesAny(enabled, n)) || matchesAny(enabled, bucket)
@@ -213,6 +218,7 @@ function orderedSections(resolved, { includeNA = true } = {}) {
 module.exports = {
   ORDER,
   APP,
+  STATUS,
   CONTACT,
   WATCH,
   resolveExecutionSections,
