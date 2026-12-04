@@ -24,6 +24,30 @@
         { "orderId": "JP7434086VQJ", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
         { "orderId": "JP7434086VQJ", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
       ]
+    },
+    "israel-evisa": {
+      "baseUrl": "https://israel-evisa.com",
+      "lookupUrls": ["/track-application/"],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        { "orderId": "IL6320295EVO", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
+        { "orderId": "IL6320295EVO", "passportNumber": "2", "expectedStatus": ["Progress", "Processing"] },
+        { "orderId": "IL6320295EVO", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
+        { "orderId": "IL6320295EVO", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
+        { "orderId": "IL6320295EVO", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+      ]
+    },
+    "jordan-evisa": {
+      "baseUrl": "https://jordan-evisa.info",
+      "lookupUrls": ["/check-status/"],
+      "resultSelector": "#bottom_div:visible, #bottom_div_up:visible, #bottom_div_down_up:visible, #bottom_div_close:visible, #bottom_div_reject:visible",
+      "entries": [
+        { "orderId": "JO6561453GMU", "passportNumber": "1", "expectedStatus": ["Under Review", "Processed", "Processing"] },
+        { "orderId": "JO6561453GMU", "passportNumber": "2", "expectedStatus": ["Progress", "Processing"] },
+        { "orderId": "JO6561453GMU", "passportNumber": "3", "expectedStatus": ["Success", "Successful", "SUCCESS", "Approved"] },
+        { "orderId": "JO6561453GMU", "passportNumber": "4", "expectedStatus": ["Cancel", "Cancelled", "Canceled", "Closed"] },
+        { "orderId": "JO6561453GMU", "passportNumber": "5", "expectedStatus": ["Rejected", "Declined", "Not Approved"] }
+      ]
     }
   }
 }
