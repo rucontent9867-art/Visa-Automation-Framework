@@ -1324,6 +1324,145 @@
       "executionIds": [
         "13dddd9c-2c81-4f2b-89af-784442b7efda"
       ]
+    },
+    {
+      "id": "48b08a47-8341-4327-86ca-bbf6a5b7cce5",
+      "runNumber": 24,
+      "status": "COMPLETED",
+      "createdAt": "2026-12-05T18:24:58.424Z",
+      "completedAt": "2026-12-05T18:26:23.507Z",
+      "stopRequested": false,
+      "options": {
+        "testFiles": [
+          "azerbaijan-visa.spec.ts",
+          "bahrain-visa.spec.ts",
+          "brazil-evisa.spec.ts"
+        ],
+        "browsers": [
+          "Chromium"
+        ],
+        "devices": [
+          "Desktop"
+        ],
+        "retries": 0,
+        "headless": true,
+        "batchSize": 8,
+        "timeouts": {
+          "testTimeout": 300000,
+          "actionTimeout": 15000,
+          "navigationTimeout": 30000,
+          "assertionTimeout": 15000
+        },
+        "sessionTimestamp": "2026-12-05_23-54-58",
+        "enableScreenshotCapture": true,
+        "contactUsEnabled": false,
+        "isRerun": true,
+        "disabledSections": [
+          "Application Flow",
+          "Contact Us",
+          "Watch Page"
+        ],
+        "enabledSections": [
+          "Status Check"
+        ]
+      },
+      "executionIds": [
+        "a03209c7-2cb5-4426-bbba-1c9f0d219b60",
+        "eded311f-dac0-4e1b-a4fa-dd6581f485c3",
+        "b8cef766-9ee1-48af-8a49-59ddec644bda"
+      ]
+    },
+    {
+      "id": "2c50fe0e-1c7a-4185-ac9f-be56f064e8a9",
+      "runNumber": 25,
+      "status": "COMPLETED",
+      "createdAt": "2026-12-05T18:50:25.740Z",
+      "completedAt": "2026-12-05T18:51:46.812Z",
+      "stopRequested": false,
+      "options": {
+        "testFiles": [
+          "cambodia-evisa.spec.ts",
+          "ethiopia-e-visa.spec.ts",
+          "evisa-iraq.spec.ts"
+        ],
+        "browsers": [
+          "Chromium"
+        ],
+        "devices": [
+          "Desktop"
+        ],
+        "retries": 0,
+        "headless": true,
+        "batchSize": 8,
+        "timeouts": {
+          "testTimeout": 300000,
+          "actionTimeout": 15000,
+          "navigationTimeout": 30000,
+          "assertionTimeout": 15000
+        },
+        "sessionTimestamp": "2026-12-06_00-20-25",
+        "enableScreenshotCapture": true,
+        "contactUsEnabled": false,
+        "isRerun": true,
+        "disabledSections": [
+          "Application Flow",
+          "Contact Us",
+          "Watch Page"
+        ],
+        "enabledSections": [
+          "Status Check"
+        ]
+      },
+      "executionIds": [
+        "b6123728-06b6-4748-94b9-7b6c31543da8",
+        "9886d32c-25c9-4c4f-b2a6-3707c1ca7649",
+        "5b17aed0-3447-4ad2-9ae9-52affedff7af"
+      ]
+    },
+    {
+      "id": "51741c16-a3a9-4bce-8476-d94915bc53cc",
+      "runNumber": 26,
+      "status": "COMPLETED",
+      "createdAt": "2026-12-05T19:15:04.429Z",
+      "completedAt": "2026-12-05T19:16:28.055Z",
+      "stopRequested": false,
+      "options": {
+        "testFiles": [
+          "fiji-evisa.spec.ts",
+          "evisa-tanzania.spec.ts"
+        ],
+        "browsers": [
+          "Chromium"
+        ],
+        "devices": [
+          "Desktop"
+        ],
+        "retries": 0,
+        "headless": true,
+        "batchSize": 8,
+        "timeouts": {
+          "testTimeout": 300000,
+          "actionTimeout": 15000,
+          "navigationTimeout": 30000,
+          "assertionTimeout": 15000
+        },
+        "sessionTimestamp": "2026-12-06_00-45-04",
+        "enableScreenshotCapture": true,
+        "contactUsEnabled": false,
+        "isRerun": true,
+        "disabledSections": [
+          "Application Flow",
+          "Contact Us",
+          "Watch Page"
+        ],
+        "enabledSections": [
+          "Status Check"
+        ]
+      },
+      "executionIds": [
+        "2af657ac-6403-4a7f-9522-8db2c7e83500",
+        "626116ca-3482-4fef-96d4-798322e7f5d1"
+      ]
     }
   ],
   "executionsById": {
@@ -27857,6 +27996,638 @@
             "/screenshots/2026-12-04_03-15-17/sri-lanka-evisa/09-payment-page.png",
             "/screenshots/2026-12-04_03-15-17/sri-lanka-evisa/payment-check-application-status.png",
             "/screenshots/2026-12-04_03-15-17/sri-lanka-evisa/payment-complete-partially.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "a03209c7-2cb5-4426-bbba-1c9f0d219b60": {
+      "id": "a03209c7-2cb5-4426-bbba-1c9f0d219b60",
+      "sessionId": "48b08a47-8341-4327-86ca-bbf6a5b7cce5",
+      "testScript": "azerbaijan-visa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us",
+        "Watch Page"
+      ],
+      "duration": 74.7,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/azerbaijan-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:24:58.475Z",
+      "endTime": "2026-12-05T18:26:14.477Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "c4d6c3d1472e",
+        "Status Check": "80f7e4e2e67d",
+        "Contact Us": "20dd5a65c97e",
+        "Watch Page": "75ce778db246"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-1-visastatus.png",
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-2-visastatus.png",
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-3-visastatus.png",
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-4-visastatus.png",
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-5-visastatus.png",
+        "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/azerbaijan-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 74.7,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/azerbaijan-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-1-visastatus.png",
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-2-visastatus.png",
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-3-visastatus.png",
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-4-visastatus.png",
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/status-az8326671lci-5-visastatus.png",
+            "/screenshots/2026-12-05_23-54-58/azerbaijan-visa/azerbaijan-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "eded311f-dac0-4e1b-a4fa-dd6581f485c3": {
+      "id": "eded311f-dac0-4e1b-a4fa-dd6581f485c3",
+      "sessionId": "48b08a47-8341-4327-86ca-bbf6a5b7cce5",
+      "testScript": "bahrain-visa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 82.1,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-05_23-54-58/bahrain-visa/bahrain-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:24:59.981Z",
+      "endTime": "2026-12-05T18:26:23.507Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "3cff4e6dc109",
+        "Status Check": "3166b6fc949a",
+        "Contact Us": "98692cbcb373"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-1-applicationstatus.png",
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-2-applicationstatus.png",
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-3-applicationstatus.png",
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-4-applicationstatus.png",
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-5-applicationstatus.png",
+        "/screenshots/2026-12-05_23-54-58/bahrain-visa/bahrain-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 82.1,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-05_23-54-58/bahrain-visa/bahrain-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-1-applicationstatus.png",
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-2-applicationstatus.png",
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-3-applicationstatus.png",
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-4-applicationstatus.png",
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/status-bh6706297yyd-5-applicationstatus.png",
+            "/screenshots/2026-12-05_23-54-58/bahrain-visa/bahrain-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "b8cef766-9ee1-48af-8a49-59ddec644bda": {
+      "id": "b8cef766-9ee1-48af-8a49-59ddec644bda",
+      "sessionId": "48b08a47-8341-4327-86ca-bbf6a5b7cce5",
+      "testScript": "brazil-evisa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 74.3,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-05_23-54-58/brazil-evisa/brazil-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:25:01.489Z",
+      "endTime": "2026-12-05T18:26:17.238Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "132e10771b1d",
+        "Status Check": "9ab1eb576010",
+        "Contact Us": "93dda06a5ec4"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-1-trackapplication.png",
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-2-trackapplication.png",
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-3-trackapplication.png",
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-4-trackapplication.png",
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-5-trackapplication.png",
+        "/screenshots/2026-12-05_23-54-58/brazil-evisa/brazil-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 74.3,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-05_23-54-58/brazil-evisa/brazil-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-1-trackapplication.png",
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-2-trackapplication.png",
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-3-trackapplication.png",
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-4-trackapplication.png",
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/status-br3566548ysi-5-trackapplication.png",
+            "/screenshots/2026-12-05_23-54-58/brazil-evisa/brazil-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "b6123728-06b6-4748-94b9-7b6c31543da8": {
+      "id": "b6123728-06b6-4748-94b9-7b6c31543da8",
+      "sessionId": "2c50fe0e-1c7a-4185-ac9f-be56f064e8a9",
+      "testScript": "cambodia-evisa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 79.7,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-06_00-20-25/cambodia-evisa/cambodia-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:50:25.790Z",
+      "endTime": "2026-12-05T18:51:46.812Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "6cb206d09224",
+        "Status Check": "1f47eb3aebba",
+        "Contact Us": "a3a6132fb0f7"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c05926550rkq-111-trackapplication-assertion-under-review.png",
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-111-trackapplication-assertion-processing.png",
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-222-trackapplication-assertion-success.png",
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-333-trackapplication-assertion-cancel.png",
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09090194thi-111-trackapplication-assertion-rejected.png",
+        "/screenshots/2026-12-06_00-20-25/cambodia-evisa/cambodia-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 79.7,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-06_00-20-25/cambodia-evisa/cambodia-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c05926550rkq-111-trackapplication-assertion-under-review.png",
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-111-trackapplication-assertion-processing.png",
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-222-trackapplication-assertion-success.png",
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09231784dno-333-trackapplication-assertion-cancel.png",
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/status-c09090194thi-111-trackapplication-assertion-rejected.png",
+            "/screenshots/2026-12-06_00-20-25/cambodia-evisa/cambodia-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "9886d32c-25c9-4c4f-b2a6-3707c1ca7649": {
+      "id": "9886d32c-25c9-4c4f-b2a6-3707c1ca7649",
+      "sessionId": "2c50fe0e-1c7a-4185-ac9f-be56f064e8a9",
+      "testScript": "ethiopia-e-visa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 76.7,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/ethiopia-e-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:50:27.304Z",
+      "endTime": "2026-12-05T18:51:45.423Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "fa1af153095f",
+        "Status Check": "d109e69135c5",
+        "Contact Us": "eaab3c7a0e06"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-1-applicationstatus-assertion-under-review.png",
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-2-applicationstatus-assertion-processing.png",
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-3-applicationstatus-assertion-success.png",
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-4-applicationstatus-assertion-cancel.png",
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-5-applicationstatus-assertion-rejected.png",
+        "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/ethiopia-e-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 76.7,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/ethiopia-e-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-1-applicationstatus-assertion-under-review.png",
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-2-applicationstatus-assertion-processing.png",
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-3-applicationstatus-assertion-success.png",
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-4-applicationstatus-assertion-cancel.png",
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/status-et3428409rlu-5-applicationstatus-assertion-rejected.png",
+            "/screenshots/2026-12-06_00-20-25/ethiopia-e-visa/ethiopia-e-visa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "5b17aed0-3447-4ad2-9ae9-52affedff7af": {
+      "id": "5b17aed0-3447-4ad2-9ae9-52affedff7af",
+      "sessionId": "2c50fe0e-1c7a-4185-ac9f-be56f064e8a9",
+      "testScript": "evisa-iraq.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 61.1,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-06_00-20-25/evisa-iraq/evisa-iraq-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T18:50:28.813Z",
+      "endTime": "2026-12-05T18:51:31.824Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "5c2db2dd2229",
+        "Status Check": "6a1433b03b5c",
+        "Contact Us": "667f578db492"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq1895134kpq-111-trackapplication-assertion-under-review.png",
+        "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq4489345nyy-111-trackapplication-assertion-processing.png",
+        "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq4100527lux-111-trackapplication-assertion-cancel.png",
+        "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq5370544hxz-111-trackapplication-assertion-rejected.png",
+        "/screenshots/2026-12-06_00-20-25/evisa-iraq/evisa-iraq-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 61.1,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-06_00-20-25/evisa-iraq/evisa-iraq-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq1895134kpq-111-trackapplication-assertion-under-review.png",
+            "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq4489345nyy-111-trackapplication-assertion-processing.png",
+            "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq4100527lux-111-trackapplication-assertion-cancel.png",
+            "/screenshots/2026-12-06_00-20-25/evisa-iraq/status-iq5370544hxz-111-trackapplication-assertion-rejected.png",
+            "/screenshots/2026-12-06_00-20-25/evisa-iraq/evisa-iraq-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "2af657ac-6403-4a7f-9522-8db2c7e83500": {
+      "id": "2af657ac-6403-4a7f-9522-8db2c7e83500",
+      "sessionId": "51741c16-a3a9-4bce-8476-d94915bc53cc",
+      "testScript": "fiji-evisa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 82.1,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-06_00-45-04/fiji-evisa/fiji-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T19:15:04.481Z",
+      "endTime": "2026-12-05T19:16:28.055Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "16c8a34fa309",
+        "Status Check": "b7f77f8d802f",
+        "Contact Us": "9f7e342c320f"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj4803578tvu-111-checkapplicationstatus-assertion-under-review.png",
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj4803578tvu-222-checkapplicationstatus-assertion-processing.png",
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj9598775hed-111-checkapplicationstatus-assertion-success.png",
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj3994409tcc-111-checkapplicationstatus-assertion-cancel.png",
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj2779898mgr-111-checkapplicationstatus-assertion-rejected.png",
+        "/screenshots/2026-12-06_00-45-04/fiji-evisa/fiji-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 82.1,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-06_00-45-04/fiji-evisa/fiji-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj4803578tvu-111-checkapplicationstatus-assertion-under-review.png",
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj4803578tvu-222-checkapplicationstatus-assertion-processing.png",
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj9598775hed-111-checkapplicationstatus-assertion-success.png",
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj3994409tcc-111-checkapplicationstatus-assertion-cancel.png",
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/status-fj2779898mgr-111-checkapplicationstatus-assertion-rejected.png",
+            "/screenshots/2026-12-06_00-45-04/fiji-evisa/fiji-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ]
+        }
+      ],
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "626116ca-3482-4fef-96d4-798322e7f5d1": {
+      "id": "626116ca-3482-4fef-96d4-798322e7f5d1",
+      "sessionId": "51741c16-a3a9-4bce-8476-d94915bc53cc",
+      "testScript": "evisa-tanzania.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Status Check"
+      ],
+      "disabledSections": [
+        "Application Flow",
+        "Contact Us"
+      ],
+      "duration": 70.5,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "about:blank"
+      ],
+      "urlHistory": [],
+      "screenshotPath": "/screenshots/2026-12-06_00-45-04/evisa-tanzania/evisa-tanzania-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-05T19:15:05.995Z",
+      "endTime": "2026-12-05T19:16:17.976Z",
+      "sectionsRun": [
+        "Status Check"
+      ],
+      "sectionHashes": {
+        "Application Flow": "64b5711f4bc3",
+        "Status Check": "7d8575e07b7c",
+        "Contact Us": "0c65dc7d079e"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-1-applicationstatus-assertion-under-review.png",
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-2-applicationstatus-assertion-processing.png",
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-3-applicationstatus-assertion-success.png",
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-4-applicationstatus-assertion-cancel.png",
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-5-applicationstatus-assertion-rejected.png",
+        "/screenshots/2026-12-06_00-45-04/evisa-tanzania/evisa-tanzania-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 70.5,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-06_00-45-04/evisa-tanzania/evisa-tanzania-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-1-applicationstatus-assertion-under-review.png",
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-2-applicationstatus-assertion-processing.png",
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-3-applicationstatus-assertion-success.png",
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-4-applicationstatus-assertion-cancel.png",
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/status-tz4850053eml-5-applicationstatus-assertion-rejected.png",
+            "/screenshots/2026-12-06_00-45-04/evisa-tanzania/evisa-tanzania-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
           ]
         }
       ],

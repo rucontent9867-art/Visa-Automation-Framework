@@ -21,6 +21,7 @@ const { REPORT_PATH } = require('../services/htmlReportGenerator');
 const sectionDetector = require('../services/sectionDetector');
 const sectionPolicy = require('../services/sectionPolicy');
 const reportViewer = require('../services/reportViewerService');
+const STATUS_VERIFICATIONS_PATH = path.resolve(process.cwd(), 'tests', 'status-verifications.json');
 const {
   getScriptStatuses,
 } = require('../services/scriptStatusService');
@@ -55,25 +56,49 @@ function describeTargetSkip({ testScript, browser, device, resolved, requestedSe
   return `No ${resolved.effectiveEnabled.join(', ') || 'selected'} test block in this spec — nothing to run`;
 }
 
+// ── Health-check helpers ── the dashboard polls this route, so the expensive/static parts
+// (resolving Playwright, reading CPUs and total RAM) are cached instead of recomputed per call.
+let playwrightAvailabilityCache = null;
+let osFactsCache = null;
+const OS_FACTS_TTL_MS = 10_000;
+
+function isPlaywrightAvailable() {
+  if (playwrightAvailabilityCache !== null) return playwrightAvailabilityCache;
+  let available = false;
+  try {
+    require.resolve('@playwright/test');
+    available = true;
+  } catch (e) {
+    try {
+      require.resolve('playwright-core');
+      available = true;
+    } catch (e2) {}
+  }
+  playwrightAvailabilityCache = available;
+  return available;
+}
+
+function readOsFacts() {
+  const now = Date.now();
+  if (osFactsCache && now - osFactsCache.at < OS_FACTS_TTL_MS) {
+    // Free memory changes quickly, so only the total/core count are reused.
+    return { ...osFactsCache.value, freeMemMB: Math.round(os.freemem() / (1024 * 1024)) };
+  }
+  const cpus = os.cpus();
+  const value = {
+    totalMemMB: Math.round(os.totalmem() / (1024 * 1024)),
+    freeMemMB: Math.round(os.freemem() / (1024 * 1024)),
+    cpuCores: cpus && cpus.length ? cpus.length : 1,
+  };
+  osFactsCache = { at: now, value };
+  return { ...value };
+}
+
 // ── GET /api/health-check ── lightweight system health check
 router.get('/health-check', (req, res) => {
   try {
-    const totalMemMB = Math.round(os.totalmem() / (1024 * 1024));
-    const freeMemMB = Math.round(os.freemem() / (1024 * 1024));
-    const cpus = os.cpus();
-    const cpuCores = cpus && cpus.length ? cpus.length : 1;
-
-    // Check Playwright package availability
-    let playwrightAvailable = false;
-    try {
-      require.resolve('@playwright/test');
-      playwrightAvailable = true;
-    } catch (e) {
-      try {
-        require.resolve('playwright-core');
-        playwrightAvailable = true;
-      } catch (e2) {}
-    }
+    const { totalMemMB, freeMemMB, cpuCores } = readOsFacts();
+    const playwrightAvailable = isPlaywrightAvailable();
 
     // Check installed browser binaries (instant path check, no launch)
     let chromiumInstalled = false;
@@ -486,7 +511,8 @@ router.post('/run-failed', (req, res) => {
     }
 
     const sessionOptions = sourceSession.options || {};
-    const finalRetries = retries !== undefined ? retries : (sessionOptions.retries ?? 1);
+    // 0 by default: a rerun of a live application flow is never replayed unless asked for.
+    const finalRetries = retries !== undefined ? retries : (sessionOptions.retries ?? 0);
     const finalHeadless = headless !== undefined ? headless : (sessionOptions.headless ?? true);
     const finalBatchSize = batchSize !== undefined ? batchSize : (sessionOptions.batchSize ?? 5);
     const finalTimeouts = timeouts !== undefined ? timeouts : (sessionOptions.timeouts || undefined);
@@ -622,7 +648,7 @@ router.post('/executions/:id/retry', (req, res) => {
       testFiles: [exec.testScript],
       browsers: [exec.browser],
       devices: [exec.device],
-      retries: sessionOptions.retries ?? 1,
+      retries: sessionOptions.retries ?? 0,
       headless: sessionOptions.headless ?? true,
       batchSize: 1,
       timeouts: sessionOptions.timeouts,
@@ -763,6 +789,44 @@ router.post('/settings', (req, res) => {
     const { updateReportDisk } = require('../services/htmlReportGenerator');
     updateReportDisk({ immediate: true });
     res.json({ success: true, settings: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── GET /api/status-verifications ── read the editable status verification data
+router.get('/status-verifications', (req, res) => {
+  try {
+    const content = fs.readFileSync(STATUS_VERIFICATIONS_PATH, 'utf8');
+    res.json({ path: 'tests/status-verifications.json', content });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── PUT /api/status-verifications ── validate and save the status verification data
+router.put('/status-verifications', (req, res) => {
+  const { content } = req.body || {};
+  if (typeof content !== 'string') {
+    return res.status(400).json({ error: 'JSON content must be provided as text.' });
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch (err) {
+    return res.status(400).json({ error: `Invalid JSON: ${err.message}` });
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      !parsed.portals || typeof parsed.portals !== 'object' || Array.isArray(parsed.portals)) {
+    return res.status(400).json({ error: 'The file must be a JSON object containing a "portals" object.' });
+  }
+
+  try {
+    const fileContent = content.endsWith('\n') ? content : `${content}\n`;
+    fs.writeFileSync(STATUS_VERIFICATIONS_PATH, fileContent, 'utf8');
+    res.json({ success: true, path: 'tests/status-verifications.json' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

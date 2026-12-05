@@ -83,6 +83,7 @@ The generator is fully capable of synthesizing and updating **all 4 primary test
    - Every application-flow spec must capture the same numbered stages so the report can line up runs:
      `01-registration-filled`, `02-application-detail-filled`, `03-preview-page`, `06-document-uploaded`, `09-payment-page`.
    - `verifyDirectUrls` adds the six lookup images automatically, named `<stage>-<lookup-slug>` (e.g. `preview-visa-status`, `document-upload-application-status`, `payment-complete-partially`). Do not hand-name them.
+   - A standalone Status Check screenshot records the exact matched `expectedStatus` variant as an `-assertion-<slug>` suffix. The HTML report resolves it against `tests/status-verifications.json` and shows the assertion beside the Order ID; do not display an unmatched alternative as the found status.
    - A run is only “complete evidence” when 01/02/03/06/09 exist and each executed stage has its Status + Complete lookups (where the portal exposes them).
 
 8. **Timeout Budget**:

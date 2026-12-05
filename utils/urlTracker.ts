@@ -104,6 +104,37 @@ export function setupUrlTracker(page: Page): TrackedUrlRecord[] {
       });
     }
 
+    // A checkout that opens in a new tab (payment gateways often do) never navigates the main
+    // page, so its URL would otherwise be missing from capturedUrls and the payment column.
+    if (typeof page.on === 'function') {
+      page.on('popup', (popup: Page) => {
+        const recordPopupUrl = () => {
+          try {
+            const cleanUrl = normalizeUrl(popup.url());
+            if (!cleanUrl) return;
+            const last = records[records.length - 1];
+            if (!last || last.url !== cleanUrl) {
+              records.push({
+                url: cleanUrl,
+                timestamp: getFormattedTimestamp(),
+                label: 'New tab (popup)',
+              });
+            }
+          } catch {}
+        };
+        try {
+          popup.on('framenavigated', (frame) => {
+            try {
+              if (typeof popup.mainFrame === 'function' && frame === popup.mainFrame()) {
+                recordPopupUrl();
+              }
+            } catch {}
+          });
+          recordPopupUrl();
+        } catch {}
+      });
+    }
+
     // Check if page already has an active URL at setup time
     try {
       if (typeof page.isClosed === 'function' && !page.isClosed() && typeof page.url === 'function') {

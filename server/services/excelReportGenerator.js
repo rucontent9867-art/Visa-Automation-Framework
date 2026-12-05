@@ -36,6 +36,7 @@ const COLUMNS = [
   { header: 'Date & Time', key: 'date', width: 20 },
   { header: 'Script', key: 'script', width: 26 },
   { header: 'Environment', key: 'env', width: 19 },
+  { header: 'Sections Run', key: 'sectionsRun', width: 30 },
   { header: 'Duration (s)', key: 'duration', width: 11 },
   { header: 'Attempts', key: 'attempts', width: 10 },
   { header: 'Error', key: 'error', width: 36 },
@@ -60,7 +61,7 @@ const COLUMNS = [
 ];
 
 // Columns that wrap their text; used to size each row so nothing spills over.
-const WRAP_COLS = [3, 7, 8, 9, 14, 16];
+const WRAP_COLS = [3, 5, 8, 9, 10, 15, 17];
 
 const STATUS_STYLE = {
   PASS: { fill: 'FFE8F7EE', font: 'FF15803D', accent: 'FF22C55E' },
@@ -177,11 +178,23 @@ function extractOrderId(url, stage) {
   if (!url) return '';
   try {
     const parsed = new URL(url);
+    let orderId = '';
     if (stage === 'preview') {
-      return parsed.searchParams.get('o') || parsed.searchParams.get('order') || '';
+      orderId = parsed.searchParams.get('o') || parsed.searchParams.get('order') || '';
+    } else {
+      const match = parsed.pathname.match(/\/(?:document-upload|visa-payment|payment)\/([^/?#]+)/i);
+      orderId = match
+        ? decodeURIComponent(match[1])
+        : (parsed.searchParams.get('o') || parsed.searchParams.get('order') || '');
     }
-    const match = parsed.pathname.match(/\/(?:document-upload|visa-payment|payment)\/([^/?#]+)/i);
-    return match ? decodeURIComponent(match[1]) : '';
+    if (!orderId) return '';
+
+    const base64 = orderId.replace(/-/g, '+').replace(/_/g, '/');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return orderId;
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const decoded = Buffer.from(padded, 'base64').toString('utf8');
+    const roundTrip = Buffer.from(decoded, 'utf8').toString('base64').replace(/=+$/, '');
+    return decoded && roundTrip === padded.replace(/=+$/, '') ? decoded : orderId;
   } catch (e) {
     return '';
   }
@@ -199,6 +212,43 @@ function stageUrls(exec, stage) {
     }
   }
   return [...new Set(urls)];
+}
+
+// Payment routes, most specific first. A generic /payment/ page is often only the chooser
+// the user clicked through, while /visa-payment/<order>/ is the page that was actually reached.
+const PAYMENT_ROUTES = [
+  /\/(?:visa-)?payment\/[^/?#]+/i,
+  /\/payment-page/i,
+  /\/payment(?:\/|[?#]|$)/i,
+];
+// A lookup page is never the payment page, even when the stage it ran in is called "payment".
+// A generic /application/payment/ checkout is kept: only the lookup routes are dropped.
+const LOOKUP_ROUTE = /\/(?:[a-z0-9-]*status|track-application|track|complete-partially)\b/i;
+
+function findPaymentPageUrl(exec) {
+  const candidates = [
+    ...(Array.isArray(exec.capturedUrls)
+      ? exec.capturedUrls.map((u) => (typeof u === 'string' ? u : u && u.url))
+      : []),
+    ...(Array.isArray(exec.urlHistory) ? exec.urlHistory.map((entry) => entry && entry.url) : []),
+    // Resolved lookup URLs are kept as a last resort: a checkout opened in a new tab is only
+    // recorded there, and the lookup-route filter below drops the pages that are not payments.
+    ...(Array.isArray(exec.directUrlVerifications)
+      ? exec.directUrlVerifications.map((v) => v && v.resolvedUrl)
+      : []),
+    exec.paymentUrl,
+  ].filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url));
+
+  const pathOf = (url) => url.replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0];
+  for (const route of PAYMENT_ROUTES) {
+    // The last URL of a given rank is the most recent one: that is where the flow ended up.
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const path = pathOf(candidates[i]);
+      if (LOOKUP_ROUTE.test(path)) continue;
+      if (route.test(path)) return candidates[i];
+    }
+  }
+  return '';
 }
 
 /** The lookup captures per stage, preferring a "-result" capture over its lookup form. */
@@ -227,17 +277,15 @@ function executionEvidence(exec) {
     .filter((s) => typeof s === 'string' && s && s !== 'N/A');
   if (exec.screenshotPath && exec.screenshotPath !== 'N/A') shots.push(exec.screenshotPath);
 
-  // Payment URL: stage metadata first, then path sniffing. exec.paymentUrl is unreliable
-  // (it often holds the Contact Us URL), so it is deliberately not used here.
-  let paymentUrl = stageUrls(exec, 'payment')[0] || '';
-  if (!paymentUrl && Array.isArray(exec.capturedUrls)) {
-    paymentUrl = exec.capturedUrls
-      .map((u) => (typeof u === 'string' ? u : u && u.url))
-      .filter(Boolean)
-      .find((u) => /visa-payment|payment-page|\/payment\//i.test(u)) || '';
-  }
+  // A payment-stage direct-URL verification usually points at the lookup page, so URLs are
+  // ranked by how specific their payment route is and lookup routes are skipped.
+  const paymentUrl = findPaymentPageUrl(exec);
 
-  const paymentShot = shots.find((p) => /payment-page\.png$/i.test(p)) || shots.find((p) => /payment/i.test(p)) || '';
+  // The payment page capture, never a payment-stage lookup capture (those show the form, not
+  // the checkout page) — hence the lookup/assertion names are excluded from the fallback.
+  const paymentShot = shots.find((p) => /payment-page\.png$/i.test(p))
+    || shots.find((p) => /payment/i.test(p) && !/status|assertion|partial/i.test(p))
+    || '';
   const contactShot = (exec.contactUsScreenshot && exec.contactUsScreenshot !== 'N/A' ? exec.contactUsScreenshot : '')
     || shots.find((p) => /contact-us.*success/i.test(p))
     || shots.find((p) => /contact-us/i.test(p))
@@ -248,13 +296,15 @@ function executionEvidence(exec) {
     || (exec.completePartiallyUrl && exec.completePartiallyUrl !== 'N/A' ? exec.completePartiallyUrl : '')
     || '';
   const docUrl = stageUrls(exec, 'document-upload')[0] || '';
+  const previewOrderId = extractOrderId(previewUrl, 'preview')
+    || extractOrderId(paymentUrl, 'document');
 
   return {
     paymentUrl,
     paymentShot,
     contactShot,
     watchShot,
-    previewOrderId: extractOrderId(previewUrl, 'preview'),
+    previewOrderId,
     previewOrderUrl: previewUrl,
     docOrderId: extractOrderId(docUrl, 'document'),
     docOrderUrl: docUrl,
@@ -337,6 +387,16 @@ function buildRows() {
 
       const evidence = executionEvidence(exec);
       const attempts = exec.retries != null ? exec.retries + 1 : 1;
+      // Compact intent summary: user-selected sections intersected with what this spec declares.
+      const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
+      const specSections = new Set(planned.map((b) => normalizeSection(b.section)).filter(Boolean));
+      const enabledSections = Array.isArray(exec.enabledSections)
+        ? exec.enabledSections
+        : (Array.isArray(session.options && session.options.enabledSections) ? session.options.enabledSections : []);
+      const enabledLower = new Set(enabledSections.map((n) => norm(n)));
+      const sectionsRun = canonicalSections
+        .filter((name) => enabledLower.has(norm(name)) && specSections.has(name))
+        .join(', ') || '—';
       const dateStr = formatDateTime(exec.startTime || session.createdAt);
       const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
       const isFailure = /^FAIL/i.test(String(exec.status || ''));
@@ -348,6 +408,7 @@ function buildRows() {
         dateKey: formatDateKey(session.createdAt || exec.startTime),
         script: script || '—',
         env: envStr,
+        sectionsRun,
         duration: exec.duration != null ? exec.duration : '—',
         attempts,
         error: isFailure ? (condenseError(rawError) || '—') : '—',
@@ -387,7 +448,7 @@ function paint(cell, argb) {
 }
 
 function styleTitleBar(worksheet, titleText, meta) {
-  worksheet.mergeCells('A1:W1');
+  worksheet.mergeCells('A1:X1');
   const title = worksheet.getCell('A1');
   title.value = titleText;
   title.font = { name: 'Segoe UI', size: 16, bold: true, color: { argb: THEME.white } };
@@ -403,7 +464,7 @@ function styleTitleBar(worksheet, titleText, meta) {
   };
   worksheet.getRow(1).height = 42;
 
-  worksheet.mergeCells('A2:W2');
+  worksheet.mergeCells('A2:X2');
   const subtitle = worksheet.getCell('A2');
   subtitle.value = meta;
   subtitle.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF475569' } };
@@ -464,7 +525,7 @@ function wrappedLines(value, width) {
 
 function styleRow(row, values, index) {
   const band = index % 2 === 1 ? THEME.zebra : THEME.white;
-  const statusCols = [8, 9, 14, 16];
+  const statusCols = [9, 10, 15, 17];
   let lines = 1;
 
   row.eachCell({ includeEmpty: true }, (cell, col) => {
@@ -475,7 +536,7 @@ function styleRow(row, values, index) {
     }
     cell.alignment = {
       vertical: 'middle',
-      horizontal: [1, 5, 6].includes(col) ? 'center' : 'left',
+      horizontal: [1, 6, 7].includes(col) ? 'center' : 'left',
       wrapText: WRAP_COLS.includes(col),
     };
     cell.border = { bottom: { style: 'hair', color: { argb: THEME.line } } };
@@ -489,19 +550,19 @@ function styleRow(row, values, index) {
   row.height = 12 * lines + 8;
 
   if (values && values.errorFull) {
-    row.getCell(7).note = { texts: [{ text: values.errorFull.slice(0, 2000) }] };
+    row.getCell(8).note = { texts: [{ text: values.errorFull.slice(0, 2000) }] };
   }
 
-  const durationCell = row.getCell(5);
+  const durationCell = row.getCell(6);
   if (typeof durationCell.value === 'number') durationCell.numFmt = '0.0';
   if (typeof row.getCell(1).value === 'number') row.getCell(1).numFmt = '0';
-  if (typeof row.getCell(6).value === 'number') row.getCell(6).numFmt = '0';
+  if (typeof row.getCell(7).value === 'number') row.getCell(7).numFmt = '0';
 
   const statuses = [
-    { col: 8, value: values.appStatus },
-    { col: 9, value: values.statusCheckStatus },
-    { col: 14, value: values.contactStatus },
-    { col: 16, value: values.watchStatus },
+    { col: 9, value: values.appStatus },
+    { col: 10, value: values.statusCheckStatus },
+    { col: 15, value: values.contactStatus },
+    { col: 17, value: values.watchStatus },
   ];
   for (const { col, value } of statuses) {
     if (!value) continue;
@@ -520,7 +581,7 @@ function styleRow(row, values, index) {
 
 function styleFooter(worksheet, text) {
   const row = worksheet.addRow([]);
-  worksheet.mergeCells(`A${row.number}:W${row.number}`);
+  worksheet.mergeCells(`A${row.number}:X${row.number}`);
   const cell = worksheet.getCell(`A${row.number}`);
   cell.value = text;
   cell.font = { name: 'Segoe UI', size: 8.5, italic: true, color: { argb: 'FF94A3B8' } };
@@ -596,7 +657,7 @@ async function updateExcelReportDisk() {
       }
 
       const lastDataRow = worksheet.rowCount;
-      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `W${lastDataRow}` };
+      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `X${lastDataRow}` };
 
       styleFooter(
         worksheet,

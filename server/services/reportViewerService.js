@@ -279,6 +279,49 @@ function collectShots(exec, diskShots) {
   return shots;
 }
 
+function statusAssertionSlug(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function addStatusAssertionLabels(exec, shots) {
+  if (!shots.some((shot) => /-assertion-[a-z0-9-]+(?:\.[a-z0-9]+)?$/i.test(String(shot.name || '')))) {
+    return shots;
+  }
+
+  const specKey = path.basename(String(exec.testScript || '')).replace(/\.spec\.ts$/i, '').toLowerCase();
+  const portalKey = specKey === 'bahrain-visa' ? 'bahrain-visas' : specKey;
+  let entries = [];
+  try {
+    const configPath = path.join(process.cwd(), 'tests', 'status-verifications.json');
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const portal = config.portals && config.portals[portalKey];
+    entries = portal && Array.isArray(portal.entries) ? portal.entries : [];
+  } catch (err) {
+    console.error('[reportViewerService] Could not load status assertions:', err.message);
+  }
+
+  return shots.map((shot) => {
+    const name = String(shot.name || '');
+    const assertionMatch = name.match(/-assertion-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.[a-z0-9]+)?$/i);
+    const identity = name.match(/^status-([a-z0-9]+)-([^-]+)-/i);
+    if (!assertionMatch || !identity) return shot;
+
+    const entry = entries.find((candidate) =>
+      String(candidate.orderId || '').toLowerCase() === identity[1].toLowerCase() &&
+      String(candidate.passportNumber || '') === identity[2]
+    );
+    const expected = entry && Array.isArray(entry.expectedStatus)
+      ? entry.expectedStatus
+      : entry && typeof entry.expectedStatus === 'string'
+        ? [entry.expectedStatus]
+        : [];
+    const assertion = expected.find((value) => statusAssertionSlug(value) === assertionMatch[1]) ||
+      assertionMatch[1].split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+
+    return { ...shot, statusAssertion: assertion };
+  });
+}
+
 /** Every test() declared in the spec, so the report shows what ran and what did not. */
 function plannedTestsFor(specFile) {
   try {
@@ -287,6 +330,17 @@ function plannedTestsFor(specFile) {
   } catch {
     return [];
   }
+}
+
+function sectionsRunFor(exec, enabledSections) {
+  const canonical = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
+  const specSections = new Set(
+    plannedTestsFor(exec.testScript).map((test) => String(test.section || '').toLowerCase()).filter(Boolean)
+  );
+  const enabled = new Set(
+    (Array.isArray(enabledSections) ? enabledSections : []).map((section) => String(section).toLowerCase())
+  );
+  return canonical.filter((name) => enabled.has(name.toLowerCase()) && specSections.has(name.toLowerCase()));
 }
 
 function sectionOf(title) {
@@ -317,6 +371,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
   const passCount = num(exec.passCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'PASS').length;
   const failCount = num(exec.failCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'FAIL').length;
   const skipCount = num(exec.skipCount) || blocks.filter((b) => /SKIP/i.test(String(b.status))).length;
+  const shots = addStatusAssertionLabels(exec, collectShots(exec, diskShots));
   return {
     id: exec.id,
     testScript: exec.testScript,
@@ -351,7 +406,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
     failCount,
     skipCount,
     urls: collectUrls(exec),
-    shots: collectShots(exec, diskShots),
+    shots,
     planned: plannedTestsFor(exec.testScript),
     // Shared resolver: N/A vs Not run vs PASS/FAIL, never a fake Application Flow pass.
     sectionStatuses: (() => {
@@ -363,6 +418,13 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
         label: sectionStatusResolver.labelFor(s),
       }));
     })(),
+    // Compact summary of which sections this run was configured to execute (user selection
+    // intersected with the sections the spec actually declares). Per-section results live in
+    // sectionStatuses above; this field is the "intent" view for the report column.
+    sectionsRun: sectionsRunFor(
+      exec,
+      Array.isArray(runOptions.enabledSections) ? runOptions.enabledSections : exec.enabledSections
+    ),
   };
 }
 
@@ -578,6 +640,10 @@ function getHub(options = {}) {
         startTime: e.startTime || '',
         endTime: e.endTime || '',
         testName: e.testName || '',
+        sectionsRun: sectionsRunFor(
+          e,
+          Array.isArray(e.enabledSections) ? e.enabledSections : session.options && session.options.enabledSections
+        ),
       });
     }
     pass += sPass;
@@ -706,6 +772,8 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
 .step-meta .file{color:var(--muted);overflow-wrap:anywhere}
 .order-id{display:inline-block;margin-left:10px;font-size:12px;font-weight:700;color:#1d4ed8;
   background:#eff6ff;border:1px solid #c7d7fe;border-radius:999px;padding:2px 9px;vertical-align:middle}
+.status-assertion{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:#047857;
+  background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px;vertical-align:middle}
 .step-urls{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px}
 .step-urls a{max-width:100%;overflow-wrap:anywhere;background:#f8fafc;border:1px solid var(--line);
   border-radius:7px;padding:2px 7px;color:#334155}
@@ -896,6 +964,9 @@ function withUrls(exec, steps) {
 
 function flowStepHtml(step) {
   const shot = step.shot;
+  const shotName = String(shot.name || '');
+  const nameParts = shotName.split(/[-_]/);
+  const orderId = /^status[-_]/i.test(shotName) && nameParts.length > 1 ? nameParts[1] : '';
   return `<div class="step">
     <div class="step-head">
       <span class="step-num">${step.n}</span>
@@ -907,7 +978,7 @@ function flowStepHtml(step) {
         <img src="${esc(shot.url)}" alt="${esc(step.title)} — ${esc(step.note)}" loading="lazy" />
       </a>
       <div class="step-meta">
-        <div class="name">${esc(shot.name)}</div>
+        <div class="name">${esc(shot.name)}${orderId ? ` <span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? ` <span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}</div>
         <div class="file">${esc(shot.portal || '')}${shot.sizeLabel ? ' · ' + esc(shot.sizeLabel) : ''}</div>
         <div><a href="${esc(shot.url)}" target="_blank" rel="noopener">Open image ↗</a></div>
         ${
@@ -979,6 +1050,7 @@ function executionCard(exec, index) {
         <div class="row"><div class="k">Browser / device</div><div class="v">${esc(exec.browser || '—')} / ${esc(exec.device || '—')}${
           exec.viewport && exec.viewport !== 'N/A' ? ' · ' + esc(exec.viewport) : ''
         }</div></div>
+        <div class="row"><div class="k">Sections run</div><div class="v">${esc((Array.isArray(exec.sectionsRun) && exec.sectionsRun.length ? exec.sectionsRun.join(', ') : '—'))}</div></div>
       </div>
 
       ${exec.error ? `<details class="err" open><summary>Failure — ${esc(exec.failedStep || 'error')}</summary><pre>${esc(exec.error)}</pre></details>` : ''}

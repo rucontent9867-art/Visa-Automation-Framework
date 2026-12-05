@@ -717,16 +717,24 @@ test.describe('Sa Evisa status verification', () => {
                     const expectedVariants = Array.isArray(entry.expectedStatus)
                         ? entry.expectedStatus
                         : [entry.expectedStatus];
-                    const matched = expectedVariants.some((variant) =>
+                    const matchedVariant = expectedVariants.find((variant) =>
                         new RegExp(variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(resultText)
                     );
+                    const matched = matchedVariant !== undefined;
                     console.log(
                         `[status] ${entry.orderId} / ${entry.passportNumber} on ${lookupPath} => "${resultText}" (expected: ${expectedVariants.join(' | ')})`
                     );
 
+                    const assertionSlug = matchedVariant
+                        ? matchedVariant.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+                        : '';
+                    const captureName =
+                        `status-${entry.orderId}-${entry.passportNumber}-${lookupPath.replace(/[^a-z0-9]+/gi, '')}` +
+                        (assertionSlug ? `-assertion-${assertionSlug}` : '');
                     await capturescreenshot(
                         captureTarget,
-                        `status-${entry.passportNumber}-${lookupPath.replace(/[^a-z0-9]+/gi, '')}`
+                        captureName,
+                        test.info().file ? String(test.info().file!).split('/').pop()!.split('\\').pop()!.replace(/\.(spec|test)\.(ts|js)$/i, '') : undefined
                     );
 
                     if (!matched) {

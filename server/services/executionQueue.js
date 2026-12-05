@@ -120,8 +120,15 @@ function broadcast(sessionId, payload) {
     try {
       client.write(data);
       if (client.flush) client.flush();
+      // Reset failure counter on success
+      client.__sseFailCount = 0;
     } catch (err) {
+      client.__sseFailCount = (client.__sseFailCount || 0) + 1;
       console.error('[executionQueue] SSE write error:', err.message);
+      if (client.__sseFailCount >= 3) {
+        try { clients.delete(client); } catch (e) {}
+        try { client.end && client.end(); } catch (e) {}
+      }
     }
   }
 }
@@ -161,8 +168,10 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
     assertionTimeout: typeof timeouts?.assertionTimeout === 'number' && timeouts.assertionTimeout > 0 ? timeouts.assertionTimeout : 15000,
   };
 
-  // Live application flows must never be automatically replayed after a failure.
-  const validatedRetries = 0;
+  // Honor the dashboard's retry setting, bounded so a live application flow is never replayed
+  // more than a few times. 0 (the default) keeps a single attempt per target.
+  const parsedRetries = parseInt(retries, 10);
+  const validatedRetries = Number.isNaN(parsedRetries) ? 0 : Math.min(10, Math.max(0, parsedRetries));
 
   const executionIds = [];
   const execsToCreate = [];
@@ -308,7 +317,7 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
 
   updateReportDisk({ immediate: true });
 
-  process.nextTick(processQueue);
+  setImmediate(processQueue);
 
   return session;
 }
@@ -397,6 +406,18 @@ function processQueue() {
 
 async function runSingleTestTask(exec, session) {
   exec.status = 'RUNNING';
+  const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
+  const sessionEnabledSections = session.options && session.options.enabledSections;
+  const enabledSections = Array.isArray(exec.enabledSections)
+    ? exec.enabledSections
+    : (Array.isArray(sessionEnabledSections) ? sessionEnabledSections : []);
+  const enabledNames = new Set(enabledSections.map((section) => String(section).toLowerCase()));
+  const specSections = new Set(
+    sectionDetector.getTestsForSpec(exec.testScript).map((test) => String(test.section || '').toLowerCase())
+  );
+  exec.sectionsRun = canonicalSections.filter(
+    (section) => enabledNames.has(section.toLowerCase()) && specSections.has(section.toLowerCase())
+  );
   // Fingerprint every section as the code stands when this run starts. Status is tracked
   // per test block, so a later edit to one block (e.g. Contact Us) invalidates only that
   // section's evidence - the blocks that did not change keep their green/red verdict.
@@ -504,7 +525,7 @@ async function runSingleTestTask(exec, session) {
     checkSessionCompletion(session.id);
 
     // Immediately trigger processQueue to pull the next test into the freed slot
-    process.nextTick(processQueue);
+    setImmediate(processQueue);
   }
 }
 
@@ -601,7 +622,7 @@ function resumePendingExecutions() {
     }
   }
   if (hasPending) {
-    process.nextTick(processQueue);
+    setImmediate(processQueue);
   }
 }
 

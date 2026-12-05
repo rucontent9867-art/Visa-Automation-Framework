@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const store = require('./sessionStore');
+const sectionDetector = require('./sectionDetector');
 
 const REPORT_PATH = path.join(process.cwd(), 'reports', 'execution-report.html');
 
@@ -225,6 +226,24 @@ function generateReportHtml(data) {
   const errorStoreObj = {};
   const urlsStoreObj = {};
   const testBlocksStoreObj = {};
+  const sectionPlanCache = new Map();
+  const sectionsRunFor = (exec, session) => {
+    const script = String(exec.testScript || '');
+    if (!sectionPlanCache.has(script)) {
+      sectionPlanCache.set(
+        script,
+        new Set(sectionDetector.getTestsForSpec(script).map((test) => String(test.section || '').toLowerCase()))
+      );
+    }
+    const sessionEnabledSections = session.options && session.options.enabledSections;
+    const enabledSections = Array.isArray(exec.enabledSections)
+      ? exec.enabledSections
+      : (Array.isArray(sessionEnabledSections) ? sessionEnabledSections : []);
+    const enabled = new Set(enabledSections.map((section) => String(section).toLowerCase()));
+    return ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page']
+      .filter((section) => enabled.has(section.toLowerCase()) && sectionPlanCache.get(script).has(section.toLowerCase()))
+      .join(', ') || '—';
+  };
 
   if (sessions.length === 0) {
     contentHtml = '<div style="text-align: center; padding: 48px 24px; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); max-width: 640px; margin: 30px auto; box-shadow: var(--shadow);">' +
@@ -283,6 +302,9 @@ function generateReportHtml(data) {
       const sessionDateKey = formatDateKey(session.createdAt);
       const execIds = session.executionIds || [];
       let execs = execIds.map(id => executionsById[id]).filter(Boolean);
+      const sessionLabel = /^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(session.status || '').toUpperCase())
+        ? 'Live Execution Session'
+        : 'Execution Session';
 
       if (settings.hideIncompleteTests) {
         execs = execs.filter(exec => exec && (exec.status === 'PASS' || exec.status === 'FAIL' || exec.status === 'RETRY_PASS' || exec.status === 'SKIPPED'));
@@ -290,7 +312,7 @@ function generateReportHtml(data) {
 
       cardsHtml += '<div class="session-card" data-session-date="' + sessionDateKey + '">' +
         '<div class="session-header">' +
-          '<div class="session-title"><i class="fas fa-layer-group" style="color: var(--accent);"></i> Live Execution Session #' + session.runNumber + '</div>' +
+          '<div class="session-title"><i class="fas fa-layer-group" style="color: var(--accent);"></i> ' + sessionLabel + ' #' + session.runNumber + '</div>' +
           '<div class="session-meta">' +
             '<span><i class="far fa-clock"></i> Date & Time: ' + new Date(session.createdAt).toLocaleString() + '</span>' +
             '<span><i class="fas fa-tasks"></i> Total Executions: ' + execs.length + '</span>' +
@@ -303,6 +325,7 @@ function generateReportHtml(data) {
               '<tr>' +
                 '<th>Test Script</th>' +
                 '<th>Environment</th>' +
+                '<th>Sections</th>' +
                 '<th>Status</th>' +
                 '<th>Attempts</th>' +
                 '<th>Captured URL(s)</th>' +
@@ -314,7 +337,7 @@ function generateReportHtml(data) {
             '<tbody>';
 
       if (execs.length === 0) {
-        cardsHtml += '<tr><td colspan="8" style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 13px;"><i class="fas fa-filter"></i> No completed (PASS/FAIL) test executions in this session.</td></tr>';
+        cardsHtml += '<tr><td colspan="9" style="text-align:center; padding: 20px; color: var(--text-muted); font-size: 13px;"><i class="fas fa-filter"></i> No completed (PASS/FAIL) test executions in this session.</td></tr>';
       } else {
         for (const exec of execs) {
           const formattedTitle = formatTestTitle(exec.testScript);
@@ -473,6 +496,7 @@ function generateReportHtml(data) {
               '<span class="platform-chip"><i class="' + (exec.device === 'Android' ? 'fab' : exec.device === 'iOS' ? 'fab' : 'fas') + ' ' + getDeviceIcon(exec.device) + '"></i> ' + escapeHtml(exec.device) + '</span>' +
               '<span class="engine-chip"><i class="fab ' + getBrowserIcon(exec.browser) + '"></i> ' + escapeHtml(exec.browser) + '</span>' +
             '</div></td>' +
+            '<td>' + escapeHtml(sectionsRunFor(exec, session)) + '</td>' +
             '<td>' + getStatusBadgeHtml(exec.status) + '</td>' +
             '<td>' + attemptBadge + '</td>' +
             '<td>' + payUrl + '</td>' +

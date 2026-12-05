@@ -24,6 +24,7 @@ import { waitForPageLoad, WaitForPageLoadOptions } from './pageLoad';
 import { submitContactUsForm } from './contactUs';
 import {
   captureScreenshot,
+  setSpecKey,
   captureDom,
   getCapturedScreenshots,
   clearCapturedScreenshots,
@@ -51,6 +52,9 @@ import fs from 'fs';
 export {
   captureScreenshot,
   captureScreenshot as capturescreenshot,
+  setSpecKey,
+  setSpecKey as setSpecKeyFn,
+
   verifyDirectUrls,
   extractOrderId,
   trackUrl,
@@ -215,14 +219,21 @@ export const test = base.extend<MyFixtures>({
 export { expect };
 
 // ─── BeforeEach: Auto-skip test blocks belonging to disabled sections ───
-test.beforeEach(async ({}, testInfo: TestInfo) => {
+test.beforeEach(async ({ page }, testInfo: TestInfo) => {
   // Direct CLI runs do not get CURRENT_SPEC_KEY from the dashboard runner, which used to
   // file verifier screenshots under screenshots/<timestamp>/general/. Derive it here so
-  // evidence always lands under the spec's own folder.
-  if (!process.env.CURRENT_SPEC_KEY && testInfo.file) {
-    process.env.CURRENT_SPEC_KEY = path
+  // evidence always lands under the spec's own folder. Store on the Page via a WeakMap so
+  // concurrent tests in the same worker never overwrite each other's spec key.
+  if (testInfo.file) {
+    const specKey = path
       .basename(testInfo.file)
       .replace(/.(spec|test).(ts|js)$/i, '');
+    process.env.CURRENT_SPEC_KEY = specKey;
+    try {
+      setSpecKey(page, specKey);
+    } catch {
+      /* ignore */
+    }
   }
 
   const disabledSectionsEnv = process.env.DISABLED_SECTIONS;

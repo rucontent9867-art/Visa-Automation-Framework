@@ -22,6 +22,33 @@ if (!globalThis.__capturedScreenshots__) {
   globalThis.__capturedScreenshots__ = [];
 }
 
+// Concurrency-safe spec key store: keyed by Page so screenshots land in the correct
+// spec folder even when multiple tests share a worker process.
+const specKeyByPage = new WeakMap<any, string>();
+
+export function setSpecKey(page: any, specKey: string): void {
+  if (page) specKeyByPage.set(page, specKey);
+}
+
+export function getSpecKey(page: any): string {
+  if (!page) return process.env.CURRENT_SPEC_KEY || 'general';
+  if (specKeyByPage.has(page)) return specKeyByPage.get(page) as string;
+  // Walk up to the opener page for popups/new tabs.
+  try {
+    const opener = typeof page.opener === 'function' ? page.opener() : null;
+    if (opener) {
+      const k = getSpecKey(opener);
+      if (k && k !== 'general') {
+        specKeyByPage.set(page, k);
+        return k;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return process.env.CURRENT_SPEC_KEY || 'general';
+}
+
 /**
  * Captures a named screenshot if Screenshot Capture mode is enabled in dashboard settings.
  *
@@ -40,7 +67,7 @@ if (!globalThis.__capturedScreenshots__) {
  * @param screenshotName Descriptive name supplied by user (e.g., 'home-page', 'application-form')
  * @returns Promise<string | null> Relative screenshot path or null if disabled/skipped
  */
-export async function captureScreenshot(page: Page, screenshotName: string): Promise<string | null> {
+export async function captureScreenshot(page: Page, screenshotName: string, specKeyOverride?: string): Promise<string | null> {
   // Check whether Screenshot Capture is enabled in execution environment
   const isEnabled = process.env.ENABLE_SCREENSHOT_CAPTURE === 'true';
   if (!isEnabled) {
@@ -56,7 +83,7 @@ export async function captureScreenshot(page: Page, screenshotName: string): Pro
     const sessionTimestamp = process.env.SESSION_TIMESTAMP || getFallbackTimestamp();
 
     // Determine spec key (e.g., azerbaijan-visa)
-    const specKey = process.env.CURRENT_SPEC_KEY || 'general';
+    const specKey = (specKeyOverride && specKeyOverride.trim()) ? specKeyOverride.trim() : getSpecKey(page);
 
     // Clean up screenshot filename
     let cleanName = screenshotName.trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '-');
@@ -135,7 +162,7 @@ export async function captureDom(page: Page, domName: string): Promise<string | 
     if (!page || page.isClosed()) return null;
 
     const sessionTimestamp = process.env.SESSION_TIMESTAMP || getFallbackTimestamp();
-    const specKey = process.env.CURRENT_SPEC_KEY || 'general';
+    const specKey = getSpecKey(page);
     let cleanName = domName.trim().toLowerCase().replace(/[^a-z0-9\-_]/g, '-');
     cleanName = cleanName.replace(/\.html$/i, '');
 

@@ -78,6 +78,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const settingExcludeStopped = document.getElementById('settingExcludeStopped');
   const settingHideIncomplete = document.getElementById('settingHideIncomplete');
   const settingEnableScreenshot = document.getElementById('settingEnableScreenshot');
+  const editStatusVerificationsBtn = document.getElementById('editStatusVerificationsBtn');
+  const statusVerificationsModal = document.getElementById('statusVerificationsModal');
+  const statusVerificationsEditor = document.getElementById('statusVerificationsEditor');
+  const statusVerificationsEditorMessage = document.getElementById('statusVerificationsEditorMessage');
+  const closeStatusVerificationsModalBtn = document.getElementById('closeStatusVerificationsModalBtn');
+  const closeStatusVerificationsFooterBtn = document.getElementById('closeStatusVerificationsFooterBtn');
+  const saveStatusVerificationsBtn = document.getElementById('saveStatusVerificationsBtn');
 
   // State
   let allTests = [];
@@ -350,10 +357,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const set = new Set();
     const appFlow = availableSections.find((s) => /application/i.test(s.name) && !DISABLED_SECTIONS.has(s.name));
     if (appFlow) set.add(appFlow.name);
-    // Read-only status verification is enabled by default so its standalone spec runs
-    // from the dashboard without having to tick a section first.
-    const statusCheck = availableSections.find((s) => /status\s*check/i.test(s.name) && !DISABLED_SECTIONS.has(s.name));
-    if (statusCheck) set.add(statusCheck.name);
+    // Only Application Flow is active on load. Contact Us, Status Check and Watch Page
+    // must be explicitly ticked by the user before they run.
     if (set.size > 0) return set;
     {
       const first = availableSections.find((s) => !DISABLED_SECTIONS.has(s.name));
@@ -535,7 +540,9 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const saved = JSON.parse(localStorage.getItem('enabledSections') || 'null');
         if (Array.isArray(saved) && saved.length > 0 && availableSections.length > 0) {
-          const valid = saved.filter((name) => availableSections.some((s) => s.name === name));
+          // Only Application Flow is restored on load; Contact Us, Status Check and Watch Page
+        // must be (re)selected by the user each session.
+        const valid = saved.filter((name) => availableSections.some((s) => s.name === name) && /application/i.test(name));
           if (valid.length > 0) {
             valid.forEach((name) => enabledSections.add(name));
             restored = true;
@@ -547,9 +554,9 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         // If new sections were discovered, activate only Application Flow (if not manually cleared)
         availableSections.forEach((s) => {
-          if (!enabledSections.has(s.name) && !DISABLED_SECTIONS.has(s.name) && (/application/i.test(s.name) || /status\s*check/i.test(s.name))) {
-            // Application Flow and the read-only Status Check are on by default; they stay
-            // runnable from the dashboard without ticking a section first.
+          if (!enabledSections.has(s.name) && !DISABLED_SECTIONS.has(s.name) && /application/i.test(s.name)) {
+            // Only Application Flow is auto-activated for newly discovered sections;
+            // Contact Us, Status Check and Watch Page stay off until the user ticks them.
             enabledSections.add(s.name);
           }
         });
@@ -562,7 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       console.error('Failed to load tests:', err);
       if (testList) {
-        testList.innerHTML = `<div class="error-state"><p>Error loading tests: ${err.message}</p></div>`;
+        testList.innerHTML = `<div class="error-state"><p>Error loading tests: ${escapeHtml(err.message)}</p></div>`;
       }
     } finally {
       updateButtonStates();
@@ -1451,6 +1458,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     isRunActive = hasActive;
+    if (executions.length > 0 && completed === executions.length && sessionHeader) {
+      sessionHeader.textContent = sessionHeader.textContent.replace(/^Live\s+/, '');
+    }
     updateButtonStates();
     updateProgressUI(passed, failed, pending, completed, executions.length, skipped);
   }
@@ -1478,6 +1488,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     isRunActive = hasActive;
+    if (executionMap.size > 0 && completed === executionMap.size && sessionHeader) {
+      sessionHeader.textContent = sessionHeader.textContent.replace(/^Live\s+/, '');
+    }
     updateButtonStates();
     updateProgressUI(passed, failed, pending, completed, executionMap.size, skipped);
   }
@@ -1580,6 +1593,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!errorModal) return;
     errorModal.classList.add('hidden');
     document.body.style.overflow = '';
+    // Clear the closed modal so reopening it never flashes the previous execution's error.
+    const title = document.getElementById('errorModalTitle');
+    const meta = document.getElementById('errorModalMeta');
+    const trace = document.getElementById('errorModalTrace');
+    if (title) title.innerHTML = '';
+    if (meta) meta.innerHTML = '';
+    if (trace) trace.textContent = '';
   }
 
   if (errorModalCloseBtn) errorModalCloseBtn.addEventListener('click', closeErrorModal);
@@ -1693,6 +1713,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!urlsModal) return;
     urlsModal.classList.add('hidden');
     document.body.style.overflow = '';
+    urlsModal.removeAttribute('data-active-exec');
+    // Clear the closed modal so reopening it never flashes the previous execution's URLs.
+    const meta = document.getElementById('urlsModalMeta');
+    const list = document.getElementById('urlsModalList');
+    const count = document.getElementById('urlsModalCount');
+    if (meta) meta.innerHTML = '';
+    if (list) list.innerHTML = '';
+    if (count) count.textContent = '0';
   }
 
   window.copySingleUrl = function(urlText, btn) {
@@ -1801,6 +1829,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!testBlocksModal) return;
     testBlocksModal.classList.add('hidden');
     document.body.style.overflow = '';
+    // Clear the closed modal so reopening it never flashes the previous spec's test cases.
+    const meta = document.getElementById('testBlocksModalMeta');
+    const list = document.getElementById('testBlocksModalList');
+    const count = document.getElementById('testBlocksModalCount');
+    if (meta) meta.innerHTML = '';
+    if (list) list.innerHTML = '';
+    if (count) count.textContent = '0';
   }
 
   if (testBlocksModalCloseBtn) testBlocksModalCloseBtn.addEventListener('click', closeTestBlocksModal);
@@ -1964,6 +1999,14 @@ document.addEventListener('DOMContentLoaded', () => {
         : '<span class="empty-cell">—</span>';
 
     const statusBadge = getStatusBadgeHtml(exec.status);
+    const sectionsRun = Array.isArray(exec.sectionsRun)
+      ? exec.sectionsRun
+      : (Array.isArray(exec.sectionStatuses)
+          ? exec.sectionStatuses.filter((s) => s && s.status && s.status !== 'N/A').map((s) => s.section)
+          : (Array.isArray(exec.enabledSections) ? exec.enabledSections : []));
+    const sectionsHtml = sectionsRun.length
+      ? sectionsRun.map((s) => `<span class="section-chip">${escapeHtml(s)}</span>`).join(' ')
+      : '<span class="empty-cell">—</span>';
     const durationText = exec.duration != null ? `${exec.duration}s` : '—';
 
     let errorHtml = '<span class="empty-cell">—</span>';
@@ -2032,6 +2075,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <span class="engine-chip"><i class="fab ${getBrowserIcon(exec.browser)}"></i> ${escapeHtml(exec.browser)}</span>
         </div>
       </td>
+      <td>${sectionsHtml}</td>
       <td>${statusBadge}</td>
       <td>${attemptBadge}</td>
       <td>${payUrlHtml}</td>
@@ -2172,7 +2216,10 @@ document.addEventListener('DOMContentLoaded', () => {
               <span class="rs-pill info"><i class="fas fa-list-check"></i> ${r.tests} Test${r.tests === 1 ? '' : 's'}${r.pass ? ` · <span class="rs-inline-ok">✓ ${r.pass} passed</span>` : ''}${r.fail ? ` · <span class="rs-inline-bad">✗ ${r.fail} failed</span>` : ''}</span>
             </div>
           </td>
-          <td class="rs-env">${envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')}${envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')}</td>
+          <td class="rs-env"><div class="rs-env-stack">${envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')}${envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')}</div></td>
+          <td>${Array.isArray(r.sectionsRun) && r.sectionsRun.length
+            ? r.sectionsRun.map((section) => `<span class="section-chip">${escapeHtml(section)}</span>`).join(' ')
+            : '<span class="rs-dash">—</span>'}</td>
           <td><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span></td>
           <td><span class="rs-attempt">Attempt #${escapeHtml(r.attempts || 1)}</span></td>
           <td class="rs-pay">${r.paymentUrl
@@ -2207,10 +2254,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="rs-table-wrap">
         <table class="rs-table">
           <thead><tr>
-            <th>Test Script</th><th>Environment</th><th>Status</th><th>Attempts</th>
+            <th>Test Script</th><th>Environment</th><th>Sections</th><th>Status</th><th>Attempts</th>
             <th>Payment Page URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>
           </tr></thead>
-          <tbody>${rows || '<tr><td colspan="9" class="muted">No executions in this session.</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="10" class="muted">No executions in this session.</td></tr>'}</tbody>
         </table>
       </div>
     </div>`;
@@ -2686,6 +2733,100 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (settingEnableScreenshot) {
     settingEnableScreenshot.addEventListener('change', updateSettings);
+  }
+
+  function setStatusVerificationsMessage(message, isError = false) {
+    if (!statusVerificationsEditorMessage) return;
+    statusVerificationsEditorMessage.textContent = message;
+    statusVerificationsEditorMessage.style.color = isError ? 'var(--danger)' : 'var(--text-secondary)';
+  }
+
+  async function readStatusVerificationsResponse(response) {
+    const contentType = response.headers.get('content-type') || '';
+    if (!/application\/json/i.test(contentType)) {
+      if (response.status === 404) {
+        throw new Error('The dashboard server has not loaded this editor API yet. Restart the server, refresh the dashboard, and try again.');
+      }
+      throw new Error(`Unexpected server response (${response.status}; ${contentType || 'unknown content type'}).`);
+    }
+
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+  }
+
+  async function loadStatusVerifications() {
+    if (!statusVerificationsEditor || !saveStatusVerificationsBtn) return;
+    statusVerificationsEditor.disabled = true;
+    saveStatusVerificationsBtn.disabled = true;
+    setStatusVerificationsMessage('Loading tests/status-verifications.json...');
+    try {
+      const response = await fetch('/api/status-verifications');
+      const data = await readStatusVerificationsResponse(response);
+      if (typeof data.content !== 'string') throw new Error('The server response did not include the JSON file contents.');
+      statusVerificationsEditor.value = data.content;
+      statusVerificationsEditor.disabled = false;
+      saveStatusVerificationsBtn.disabled = false;
+      setStatusVerificationsMessage(`Loaded ${data.path}.`);
+    } catch (err) {
+      setStatusVerificationsMessage(`Could not load the JSON file: ${err.message}`, true);
+    }
+  }
+
+  function openStatusVerificationsModal() {
+    if (!statusVerificationsModal) return;
+    statusVerificationsModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    loadStatusVerifications();
+  }
+
+  function closeStatusVerificationsModal() {
+    if (!statusVerificationsModal) return;
+    statusVerificationsModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  async function saveStatusVerifications() {
+    if (!statusVerificationsEditor || !saveStatusVerificationsBtn) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(statusVerificationsEditor.value);
+    } catch (err) {
+      setStatusVerificationsMessage(`Invalid JSON: ${err.message}`, true);
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+        !parsed.portals || typeof parsed.portals !== 'object' || Array.isArray(parsed.portals)) {
+      setStatusVerificationsMessage('The file must contain a top-level "portals" object.', true);
+      return;
+    }
+
+    saveStatusVerificationsBtn.disabled = true;
+    setStatusVerificationsMessage('Saving tests/status-verifications.json...');
+    try {
+      const response = await fetch('/api/status-verifications', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: statusVerificationsEditor.value }),
+      });
+      const data = await readStatusVerificationsResponse(response);
+      if (!data.success) throw new Error(data.error || 'The server did not confirm the save.');
+      setStatusVerificationsMessage(`Saved ${data.path}.`);
+    } catch (err) {
+      setStatusVerificationsMessage(`Could not save the JSON file: ${err.message}`, true);
+    } finally {
+      saveStatusVerificationsBtn.disabled = false;
+    }
+  }
+
+  if (editStatusVerificationsBtn) editStatusVerificationsBtn.addEventListener('click', openStatusVerificationsModal);
+  if (closeStatusVerificationsModalBtn) closeStatusVerificationsModalBtn.addEventListener('click', closeStatusVerificationsModal);
+  if (closeStatusVerificationsFooterBtn) closeStatusVerificationsFooterBtn.addEventListener('click', closeStatusVerificationsModal);
+  if (saveStatusVerificationsBtn) saveStatusVerificationsBtn.addEventListener('click', saveStatusVerifications);
+  if (statusVerificationsModal) {
+    statusVerificationsModal.addEventListener('click', (event) => {
+      if (event.target === statusVerificationsModal) closeStatusVerificationsModal();
+    });
   }
 
   // ── Help Guide Modal ──
@@ -3525,10 +3666,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     }).join('');
                   }
                 } else {
-                  diffBox.innerHTML = `<div style="padding: 8px; color: #f87171;">Failed to load diff: ${diffData.error || 'Unknown error'}</div>`;
+                  diffBox.innerHTML = `<div style="padding: 8px; color: #f87171;">Failed to load diff: ${escapeHtml(diffData.error || 'Unknown error')}</div>`;
                 }
               } catch (e) {
-                diffBox.innerHTML = `<div style="padding: 8px; color: #f87171;">Diff fetch error: ${e.message}</div>`;
+                diffBox.innerHTML = `<div style="padding: 8px; color: #f87171;">Diff fetch error: ${escapeHtml(e.message)}</div>`;
               }
             });
           });
@@ -4745,7 +4886,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       console.error('[Generator] load guide error:', err);
       if (genGuideFormattedContainer) {
-        genGuideFormattedContainer.innerHTML = `<p style="color: #ef4444;"><i class="fas fa-triangle-exclamation"></i> Error loading guide: ${err.message}</p>`;
+        genGuideFormattedContainer.innerHTML = `<p style="color: #ef4444;"><i class="fas fa-triangle-exclamation"></i> Error loading guide: ${escapeHtml(err.message)}</p>`;
       }
     }
   }

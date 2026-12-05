@@ -355,6 +355,19 @@
                 </div>
               </label>
             </div>
+
+            <h3 class="section-subheading" style="margin-top: 14px;"><i class="fas fa-file-code"></i> Status Verification Data</h3>
+            <div class="option-group">
+              <div class="option-tile" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                <div class="option-info">
+                  <span class="option-title"><i class="fas fa-list-check"></i> Status Verification JSON</span>
+                  <span class="option-desc">Manage portal lookup entries</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="editStatusVerificationsBtn">
+                  <i class="fas fa-pen-to-square"></i> View / Edit JSON
+                </button>
+              </div>
+            </div>
           </div>
 
         </div>
@@ -528,6 +541,7 @@
               <tr>
                 <th>Test Script</th>
                 <th>Environment</th>
+                <th>Sections</th>
                 <th>Status</th>
                 <th>Attempts</th>
                 <th>Captured URL(s)</th>
@@ -698,6 +712,35 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary btn-sm" id="closeBackupsModalFooterBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ STATUS VERIFICATION JSON EDITOR ═══════════════ -->
+  <div class="modal-backdrop hidden" id="statusVerificationsModal" role="dialog" aria-modal="true" aria-labelledby="statusVerificationsModalTitle">
+    <div class="modal-container" style="max-width: 900px; width: 100%;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="statusVerificationsModalTitle">
+          <i class="fas fa-file-code" style="color: var(--accent);"></i> Edit Status Verification JSON
+        </h3>
+        <button type="button" class="modal-close-btn" id="closeStatusVerificationsModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;">
+        <p style="margin: 0; color: var(--text-secondary); font-size: 13px;">
+          Editing <code>tests/status-verifications.json</code>. Changes are saved to the project file and used by status-verification tests.
+        </p>
+        <div id="statusVerificationsEditorMessage" role="status" aria-live="polite" style="min-height: 18px; font-size: 12px;"></div>
+        <textarea id="statusVerificationsEditor" spellcheck="false" aria-label="Status verification JSON contents" disabled
+          style="width: 100%; height: min(65vh, 680px); min-height: 300px; padding: 12px; resize: vertical; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace; font-size: 12px; line-height: 1.5; tab-size: 2;"></textarea>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <span style="font-size: 12px; color: var(--text-muted);">The file is checked for valid JSON and a top-level <code>portals</code> object before saving.</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="closeStatusVerificationsFooterBtn">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" id="saveStatusVerificationsBtn" disabled>
+            <i class="fas fa-save"></i> Save JSON
+          </button>
+        </div>
       </div>
     </div>
   </div>
