@@ -72,6 +72,10 @@ test('eta-egypt.info — Egypt Visa Application', async ({ page, waitForCaptcha,
     // and the submit is the "Register & Continue" button.
     await page.locator('#name').fill('Rupesh');
     await page.locator('#email_id').fill('dm443790@gmail.com');
+    await page.evaluate(() => {
+      const iti = (window as any).iti;
+      if (iti && typeof iti.setCountry === 'function') iti.setCountry('in');
+    }).catch(() => {});
     await page.locator('#phn_num').fill('78945 63214');
 
     const arrival = getArrivalDate();

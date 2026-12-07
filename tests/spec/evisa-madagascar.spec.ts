@@ -44,7 +44,12 @@ test('evisa-madagascar.it.com — Madagascar Visa Application', async ({ page, w
 
     // intl-tel-input is initialised with initialCountry "auto" and already shows "India +91" for
     // this connection (probed live), so the number is typed straight into the control instead of
-    // driving the picker.
+    // driving the picker. Pin the country defensively so the number stays valid even if the
+    // auto-detected country changes.
+    await page.evaluate(() => {
+      const iti = (window as any).iti;
+      if (iti && typeof iti.setCountry === 'function') iti.setCountry('in');
+    }).catch(() => {});
     await page.locator('#phn_num').fill('9876543210');
 
     // The registration-level nationality list is the full 238-entry country list; `30` is India.
