@@ -2077,7 +2077,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
     let shotPath = '';
     let shotLabel = 'Screenshot';
-    if (String(exec.status || '').toUpperCase() === 'FAIL') {
+    if (/^FAIL/i.test(String(exec.status || ''))) {
       const failedShot = allShots.find((shot) => /-failed\.png$/i.test(String(shot)));
       if (failedShot) {
         shotPath = failedShot;
