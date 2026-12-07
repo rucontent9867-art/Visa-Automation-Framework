@@ -150,8 +150,13 @@ function shotCell(shotPath) {
   return rel ? { text: 'View', hyperlink: rel, tooltip: shotPath } : '—';
 }
 
+function normalizeUrl(url) {
+  return String(url == null ? '' : url).replace(/&amp;/gi, '&').trim();
+}
+
 function urlCell(url) {
-  return url ? { text: url, hyperlink: url, tooltip: url } : '—';
+  const clean = normalizeUrl(url);
+  return clean ? { text: clean, hyperlink: clean, tooltip: clean } : '—';
 }
 
 function idCell(id, url) {
@@ -228,7 +233,7 @@ function stageUrls(exec, stage) {
 const PAYMENT_ROUTES = [
   /\/(?:visa-)?payment\/[^/?#]+/i,
   /\/payment-page/i,
-  /\/payment(?:\/|[?#]|$)/i,
+  /\/(?:visa-)?payment(?:\/|[?#]|$)/i,
 ];
 // A lookup page is never the payment page, even when the stage it ran in is called "payment".
 // A generic /application/payment/ checkout is kept: only the lookup routes are dropped.
@@ -237,15 +242,15 @@ const LOOKUP_ROUTE = /\/(?:[a-z0-9-]*status|track-application|track|complete-par
 function findPaymentPageUrl(exec) {
   const candidates = [
     ...(Array.isArray(exec.capturedUrls)
-      ? exec.capturedUrls.map((u) => (typeof u === 'string' ? u : u && u.url))
+      ? exec.capturedUrls.map((u) => normalizeUrl(typeof u === 'string' ? u : u && u.url))
       : []),
-    ...(Array.isArray(exec.urlHistory) ? exec.urlHistory.map((entry) => entry && entry.url) : []),
+    ...(Array.isArray(exec.urlHistory) ? exec.urlHistory.map((entry) => normalizeUrl(entry && entry.url)) : []),
     // Resolved lookup URLs are kept as a last resort: a checkout opened in a new tab is only
     // recorded there, and the lookup-route filter below drops the pages that are not payments.
     ...(Array.isArray(exec.directUrlVerifications)
-      ? exec.directUrlVerifications.map((v) => v && v.resolvedUrl)
+      ? exec.directUrlVerifications.map((v) => normalizeUrl(v && v.resolvedUrl))
       : []),
-    exec.paymentUrl,
+    normalizeUrl(exec.paymentUrl),
   ].filter((url) => typeof url === 'string' && /^https?:\/\//i.test(url));
 
   const pathOf = (url) => url.replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0];

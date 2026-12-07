@@ -190,7 +190,7 @@ test('india-evisa.it.com — India Visa Application', async ({ page, waitForCapt
         page.getByRole('heading', { name: 'Your Temporary Application ID' })
     ).toBeVisible({ timeout: 30000 });
 
-    process.env.PAYMENT_PAGE_URL = page.url();
+    process.env.PAYMENT_PAGE_URL = page.url().replace(/&amp;/gi, '&');
     const paymentPageUrl = page.url();
     console.log(
         `\n================ PAYMENT PAGE URL ================\n${paymentPageUrl}\n====================================================\n`

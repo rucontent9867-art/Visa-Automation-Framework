@@ -171,7 +171,13 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
         console.log('Network never went idle, continuing anyway');
     }
 
-    await page.waitForTimeout(1000);
+    // The preview page fills #order_id_spn asynchronously after Submit & Preview; wait for it
+    // instead of a fixed 1 s so extraction never races the AJAX that populates it.
+    await page.waitForFunction(() => {
+        const el = document.querySelector('#order_id_spn');
+        return !!el && (el.textContent ?? '').trim().length > 0;
+    }, undefined, { timeout: 60_000 });
+    await page.waitForTimeout(500);
     await capturescreenshot(page, '03-preview-page');
 
     // Copy the Order ID once, from the preview page, and reuse it everywhere.

@@ -265,21 +265,15 @@ test('ivory-coast-evisa.info — Ivory Coast Visa Application', async ({ page, w
     const name = (await input.getAttribute('name').catch(() => null)) ?? `slot${i}`;
     const src = (await input.getAttribute('data-src').catch(() => null)) ?? '';
     await input.setInputFiles(uploadFile).catch((e) => console.log(`[ivory-coast] ${name}: attach failed — ${String(e).split('\n')[0]}`));
+    // Playwright's setInputFiles does not always fire the portal's delegated change handler on these
+    // hidden inputs, so dispatch it explicitly; that is what drives the upload AJAX and the flag flip.
+    await input.dispatchEvent('change').catch(() => {});
     const flag = page.locator(src ? `#${name}_uplod_${src}` : `[id^="${name}_uplod_"]`).first();
     let signal = '';
-    for (let attempt = 0; attempt < 20 && !signal; attempt++) {
+    for (let attempt = 0; attempt < 30 && !signal; attempt++) {
       if (await flag.count()) {
         const value = await flag.inputValue().catch(() => '');
         if (value === '1' || value === 'true') signal = 'flag';
-      }
-      if (!signal) {
-        const sectionText = await input
-          .evaluate((el) => {
-            const box = el.closest('.upload-container, .file-upload, .form-group, .row, .panel') as HTMLElement | null;
-            return (box?.innerText ?? '').slice(0, 500);
-          })
-          .catch(() => '');
-        if (/uploaded|success|completed|✓/i.test(sectionText)) signal = 'marker';
       }
       if (!signal) await page.waitForTimeout(1000);
     }
@@ -312,17 +306,14 @@ test('ivory-coast-evisa.info — Ivory Coast Visa Application', async ({ page, w
     await page.waitForTimeout(1000);
   }
 
-  const continueBtn = page
-    .locator('#save_continue_btn:visible, button:visible:has-text("Save & Continue"), button:visible:has-text("Continue")')
-    .first();
+  const continueBtn = page.locator('#save_continue_btn').first();
   await continueBtn.click({ timeout: 30_000 });
-  await page.waitForURL(/visa-payment/, { timeout: 90_000 }).catch(() => {});
-  if (!/visa-payment/.test(page.url())) {
-    const pageText = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-    throw new Error(`Document page did not advance to payment. url=${page.url()} text=${pageText.slice(0, 600)}`);
-  }
+  await page.waitForURL(/visa-payment/, { timeout: 90_000 });
+  expect(page.url(), 'Document page did not advance to payment').toMatch(/visa-payment/);
 
   console.log(`[ivory-coast] payment page: ${page.url()}`);
+  await expect(page.getByRole('heading', { name: /eVisa Application Payment|Pay Application Processing Fee/i })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('dm443790@gmail.com')).toBeVisible({ timeout: 30_000 });
   const feeText = page.getByText('Pay Application Processing Fee').first();
   console.log(`[ivory-coast] fee section visible: ${await feeText.isVisible().catch(() => false)}`);
 
