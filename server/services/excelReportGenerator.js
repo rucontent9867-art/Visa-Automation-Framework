@@ -70,7 +70,7 @@ const COLUMNS = [
 ];
 
 // Columns that wrap their text; used to size each row so nothing spills over.
-const WRAP_COLS = [3, 5, 8, 9, 10, 15, 17];
+const WRAP_COLS = [3, 5, 8, 9, 10, 15, 17, 28];
 
 const STATUS_STYLE = {
   PASS: { fill: 'FFE8F7EE', font: 'FF15803D', accent: 'FF22C55E' },
