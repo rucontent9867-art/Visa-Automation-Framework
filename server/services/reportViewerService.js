@@ -19,6 +19,17 @@ const fs = require('fs');
 const path = require('path');
 const store = require('./sessionStore');
 const sectionDetector = require('./sectionDetector');
+
+// scanAllSections() re-parses every spec on each call (expensive); cache for the life of
+// the process since specs only change on a server restart.
+let _scanCache = null;
+function scanAllSectionsCached() {
+  if (!_scanCache) {
+    try { _scanCache = sectionDetector.scanAllSections(); }
+    catch (e) { _scanCache = { specMap: {} }; }
+  }
+  return _scanCache;
+}
 const sectionStatusResolver = require('./sectionStatusResolver');
 
 const SHOTS_ROOT = path.join(process.cwd(), 'screenshots');
@@ -325,7 +336,7 @@ function addStatusAssertionLabels(exec, shots) {
 /** Every test() declared in the spec, so the report shows what ran and what did not. */
 function plannedTestsFor(specFile) {
   try {
-    const map = sectionDetector.scanAllSections().specMap || {};
+    const map = scanAllSectionsCached().specMap || {};
     return (map[specFile] || []).map((b) => ({ title: b.title, section: b.section }));
   } catch {
     return [];
@@ -457,14 +468,14 @@ function buildSessionModel(sessionId) {
   const session = sessions.find((s) => s.id === sessionId);
   if (!session) return null;
   const ts = session.options && session.options.sessionTimestamp;
-  const diskShots = diskCaptures(ts);
+  const diskShots = diskShotsCached(ts);
   const enabledSections = (session.options && Array.isArray(session.options.enabledSections)) ? session.options.enabledSections : [];
   const disabledSections = (session.options && Array.isArray(session.options.disabledSections)) ? session.options.disabledSections : [];
   // Hide ghost specs from the recorded run config as well, so a Contact-Us-only session
   // does not advertise Albania/Botswana/Philippines among its selected files.
   let filteredOptions = session.options || {};
   if (Array.isArray(filteredOptions.testFiles)) {
-    const specMap = sectionDetector.scanAllSections().specMap || {};
+    const specMap = scanAllSectionsCached().specMap || {};
     const enabledLower = enabledSections.map((s) => String(s).toLowerCase());
     const disabledLower = disabledSections.map((s) => String(s).toLowerCase());
     const hasNoRunnableBlock = (file) => {
@@ -611,7 +622,7 @@ function getHub(options = {}) {
     const execs = allExecs.filter((e) => !isGhostExecution(e));
     executions += execs.length;
     const ts = session.options && session.options.sessionTimestamp;
-    const diskShots = diskCaptures(ts).length;
+    const diskShots = diskShotsCached(ts).length;
     let sPass = 0;
     let sFail = 0;
     const scripts = [];
@@ -1224,14 +1235,6 @@ function renderSessionHtml(sessionId) {
   })();
 </script>
 </body></html>`;
-}
-
-
-/** One execution with every detail, for the expandable row on the dashboard. */
-function getExecution(sessionId, executionId) {
-  const model = buildSessionModel(sessionId);
-  if (!model) return null;
-  return model.executions.find((e) => e.id === executionId) || null;
 }
 
 module.exports = {
