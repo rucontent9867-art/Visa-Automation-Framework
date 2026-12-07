@@ -367,11 +367,24 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
     // The block's own images, so each test in the file gets its own flow (the application
     // test never shows the Contact Us confirmation and vice versa).
     screenshots: (Array.isArray(b.screenshots) ? b.screenshots : []).map((p) => path.basename(String(p))),
+    // Visual verdicts are evidence only; they never change b.status above.
+    visual: b.visual || null,
   }));
   const passCount = num(exec.passCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'PASS').length;
   const failCount = num(exec.failCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'FAIL').length;
   const skipCount = num(exec.skipCount) || blocks.filter((b) => /SKIP/i.test(String(b.status))).length;
-  const shots = addStatusAssertionLabels(exec, collectShots(exec, diskShots));
+  // Visual verdicts live on the block; surface them on the shot the report renders so a
+  // mismatch can link to its baseline, the actual image and the diff.
+  const labelledShots = addStatusAssertionLabels(exec, collectShots(exec, diskShots));
+  const visualByShot = new Map();
+  for (const block of blocks) {
+    const items = block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
+    for (const item of items) visualByShot.set(String(item.name || ''), item);
+  }
+  const shots = labelledShots.map((shot) => {
+    const visual = visualByShot.get(String(shot.name || ''));
+    return visual ? { ...shot, visual } : shot;
+  });
   return {
     id: exec.id,
     testScript: exec.testScript,
@@ -774,6 +787,12 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
   background:#eff6ff;border:1px solid #c7d7fe;border-radius:999px;padding:2px 9px;vertical-align:middle}
 .status-assertion{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:#047857;
   background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px;vertical-align:middle}
+.visual-diff{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px;font-size:12px;
+  font-weight:700;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;
+  padding:4px 9px}
+.visual-diff a{color:#b45309;text-decoration:underline}
+.visual-warn{margin-top:2px;font-size:12px;font-weight:600;color:#64748b;background:#f1f5f9;
+  border:1px solid #e2e8f0;border-radius:8px;padding:3px 9px}
 .step-urls{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px}
 .step-urls a{max-width:100%;overflow-wrap:anywhere;background:#f8fafc;border:1px solid var(--line);
   border-radius:7px;padding:2px 7px;color:#334155}
@@ -962,6 +981,26 @@ function withUrls(exec, steps) {
   });
 }
 
+/** Amber detail, rendered only when a reviewed baseline says the page changed. */
+function visualDiffHtml(visual) {
+  // A comparison problem is its own state: visible, but never dressed up as a difference.
+  if (visual && visual.status === 'COMPARE_ERROR') {
+    const reason = visual.reason || (Array.isArray(visual.items) && visual.items.find((i) => i.reason) || {}).reason || '';
+    return `<div class="visual-warn">Visual comparison unavailable${reason ? ` — ${esc(reason)}` : ''}</div>`;
+  }
+  if (!visual || visual.status !== 'MISMATCH') return '';
+  const pct = ((Number(visual.ratio) || 0) * 100).toFixed(2);
+  const px = Number(visual.changedPixels || 0).toLocaleString('en-US');
+  const links = [
+    visual.baselineUrl ? `<a href="${esc(visual.baselineUrl)}" target="_blank" rel="noopener">baseline</a>` : '',
+    visual.actualUrl ? `<a href="${esc(visual.actualUrl)}" target="_blank" rel="noopener">actual</a>` : '',
+    visual.diffUrl ? `<a href="${esc(visual.diffUrl)}" target="_blank" rel="noopener">diff</a>` : '',
+  ].filter(Boolean).join(' · ');
+  return `<div class="visual-diff"><span>Visual difference — ${esc(px)} px (${esc(pct)}%)${
+    visual.reason ? ` · ${esc(visual.reason)}` : ''
+  }</span>${links ? `<span>${links}</span>` : ''}</div>`;
+}
+
 function flowStepHtml(step) {
   const shot = step.shot;
   const shotName = String(shot.name || '');
@@ -979,6 +1018,7 @@ function flowStepHtml(step) {
       </a>
       <div class="step-meta">
         <div class="name">${esc(shot.name)}${orderId ? ` <span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? ` <span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}</div>
+        ${visualDiffHtml(shot.visual)}
         <div class="file">${esc(shot.portal || '')}${shot.sizeLabel ? ' · ' + esc(shot.sizeLabel) : ''}</div>
         <div><a href="${esc(shot.url)}" target="_blank" rel="noopener">Open image ↗</a></div>
         ${
@@ -1002,7 +1042,13 @@ function testRows(exec) {
     (b) => `<tr>
       <td><strong>${esc(b.title)}</strong></td>
       <td>${esc(b.section)}</td>
-      <td>${statusPill(b.status)}</td>
+      <td>${statusPill(b.status)}${
+        b.visual && b.visual.status === 'MISMATCH'
+          ? ' <span class="pill warn" title="Visual difference — the functional result is unchanged">visual diff</span>'
+          : b.visual && b.visual.status === 'COMPARE_ERROR'
+            ? ' <span class="pill muted" title="Visual comparison could not run — this is not a match">visual n/a</span>'
+            : ''
+      }</td>
       <td>${b.durationMs ? fmtDuration(b.durationMs) : '—'}</td>
       <td>${esc(b.failedStep || '—')}</td>
     </tr>`

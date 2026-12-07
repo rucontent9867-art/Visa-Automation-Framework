@@ -1,0 +1,7 @@
+{
+  "_readme": "Narrow masks for volatile fields. Each rule: { namePattern, selectors }. Selectors are CSS; a rule is skipped for captures whose name does not match namePattern. Mass-masking (body/html/main/#app/form/section/*) is refused by utils/screenshot.ts, and so are selectors deeper than four combinators. Keep masks to the exact field, never a whole section.",
+  "defaults": {
+    "captures": []
+  },
+  "specs": {}
+}

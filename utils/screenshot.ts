@@ -49,6 +49,101 @@ export function getSpecKey(page: any): string {
   return process.env.CURRENT_SPEC_KEY || 'general';
 }
 
+// ── Narrow masks for volatile fields (order ids, dates, captchas) ──────────────────
+// Rules live in visual-baselines/masks.json: { namePattern?, selectors[] } per spec. A rule is
+// skipped when the capture name does not match namePattern. Mass-masking is refused: a selector
+// that is a whole page/section (body, html, main, #app, form, section, article, * ) is ignored,
+// and so is anything deeper than four combinators.
+const WIDE_SELECTOR = /^(body|html|main|#app|#root|form|section|article|div|\*)$/i;
+
+let maskCache: { mtime: number; config: any } | null = null;
+
+export function loadMaskConfig(): any {
+  try {
+    const file = path.join(process.cwd(), 'visual-baselines', 'masks.json');
+    const stat = fs.statSync(file);
+    if (maskCache && maskCache.mtime === stat.mtimeMs) return maskCache.config;
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    maskCache = { mtime: stat.mtimeMs, config };
+    return config;
+  } catch {
+    return null;
+  }
+}
+
+/** Locators to mask for one capture. Missing rules mean "mask nothing". */
+export function masksFor(page: Page, specKey: string, captureName: string): any[] {
+  const config = loadMaskConfig();
+  if (!config) return [];
+  const rules: Array<{ namePattern?: string; selectors?: string[] }> = [];
+  if (config.defaults && Array.isArray(config.defaults.captures)) rules.push(...config.defaults.captures);
+  const spec = config.specs && config.specs[specKey];
+  if (spec && Array.isArray(spec.captures)) rules.push(...spec.captures);
+
+  const selectors: string[] = [];
+  for (const rule of rules) {
+    if (rule && rule.namePattern) {
+      try {
+        if (!new RegExp(rule.namePattern, 'i').test(captureName)) continue;
+      } catch {
+        continue; // a broken pattern must not break the capture
+      }
+    }
+    for (const raw of rule && Array.isArray(rule.selectors) ? rule.selectors : []) {
+      const selector = String(raw || '').trim();
+      if (!selector || WIDE_SELECTOR.test(selector)) continue;
+      if (selector.split(/\s*[>+~]\s*|\s+/).filter(Boolean).length > 4) continue;
+      if (!selectors.includes(selector)) selectors.push(selector);
+    }
+  }
+  return selectors.map((selector) => page.locator(selector));
+}
+
+// ── Captcha gate ─────────────────────────────────────────────────────────────────
+// A reCAPTCHA / hCaptcha challenge renders on top of the page and dims it, so a capture taken
+// while it is up shows the widget instead of the page. Such an image is useless as evidence and
+// poisons a visual baseline, so we wait for the solver extension to clear it and skip the capture
+// entirely if it is still there afterwards.
+const CAPTCHA_CHALLENGE_SELECTORS = [
+  'iframe[title*="recaptcha challenge" i]:visible',
+  'iframe[src*="hcaptcha"][src*="challenge" i]:visible',
+  'iframe[src*="recaptcha"][src*="bframe" i]:visible',
+  '.g-recaptcha-bubble-zone:visible',
+];
+
+function captchaClearTimeoutMs(): number {
+  const raw = parseInt(process.env.CAPTCHA_CLEAR_TIMEOUT_MS || '', 10);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 20000;
+}
+
+/** True while a captcha challenge widget is visible on the page. */
+export async function isCaptchaChallengeVisible(page: Page): Promise<boolean> {
+  for (const selector of CAPTCHA_CHALLENGE_SELECTORS) {
+    try {
+      if (await page.locator(selector).first().isVisible({ timeout: 200 }).catch(() => false)) {
+        return true;
+      }
+    } catch {
+      /* a selector Playwright rejects must not break the capture */
+    }
+  }
+  return false;
+}
+
+/**
+ * Waits for a captcha challenge to clear (the extension solves it), up to the configured
+ * timeout. Returns true when the page is free of a challenge.
+ */
+export async function waitForCaptchaToClear(page: Page, timeoutMs = captchaClearTimeoutMs()): Promise<boolean> {
+  if (!(await isCaptchaChallengeVisible(page))) return true;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(500);
+    if (!(await isCaptchaChallengeVisible(page))) return true;
+  }
+  return false;
+}
+
 /**
  * Captures a named screenshot if Screenshot Capture mode is enabled in dashboard settings.
  *
@@ -104,11 +199,30 @@ export async function captureScreenshot(page: Page, screenshotName: string, spec
     fs.mkdirSync(reportsDir, { recursive: true });
     const reportsFullPath = path.join(reportsDir, cleanName);
 
+    // Never photograph a captcha overlay: wait for the solver extension to clear it, and if it
+    // is still up, skip the capture so no unusable image enters the report or a baseline.
+    // Explicit `*-captcha` shots are the exception: there the widget *is* the evidence wanted.
+    const isCaptchaEvidence = /captcha/i.test(cleanName);
+    if (!isCaptchaEvidence) {
+      const captchaCleared = await waitForCaptchaToClear(page);
+      if (!captchaCleared) {
+        console.warn(`[captureScreenshot] skipped '${screenshotName}': captcha challenge still on screen after ${captchaClearTimeoutMs()}ms`);
+        return null;
+      }
+    }
+
     // Capture screenshot
+    // Stable capture: animations frozen, caret hidden, CSS pixels (device scale ignored) and
+    // only the narrowly configured masks, so a diff means the page changed, not the browser.
+    const masks = masksFor(page, specKey, cleanName);
     await page.screenshot({
       path: fullPath,
       fullPage: true,
       timeout: 5000,
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+      ...(masks.length ? { mask: masks } : {}),
     });
 
     // Copy to reports directory for static report embedding

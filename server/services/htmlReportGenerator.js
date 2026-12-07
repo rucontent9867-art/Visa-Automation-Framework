@@ -453,7 +453,14 @@ function generateReportHtml(data) {
               error: exec.error,
               testBlocks: exec.testBlocks || [],
               failureUrl: exec.failureUrl || 'N/A',
-              failureDomPath: exec.failureDomPath || 'N/A'
+              failureDomPath: exec.failureDomPath || 'N/A',
+              failureScreenshot: (function () {
+                var shots = Array.isArray(exec.screenshots) ? exec.screenshots : [];
+                var hit = shots.find(function (s) { return /-failed\.png$/i.test(String(s)); });
+                if (hit) return hit;
+                if (/-failed\.png$/i.test(String(exec.screenshotPath || ''))) return exec.screenshotPath;
+                return 'N/A';
+              })()
             };
 
             const shortErr = exec.error.length > 35 ? exec.error.substring(0, 35) + '…' : exec.error;
@@ -903,13 +910,16 @@ function generateReportHtml(data) {
         }
 
         let failureContext = '';
-        if ((errorData.failureUrl && errorData.failureUrl !== 'N/A') || (errorData.failureDomPath && errorData.failureDomPath !== 'N/A')) {
+        if ((errorData.failureUrl && errorData.failureUrl !== 'N/A') || (errorData.failureDomPath && errorData.failureDomPath !== 'N/A') || (errorData.failureScreenshot && errorData.failureScreenshot !== 'N/A')) {
           failureContext = '<div style="margin-top:8px;font-size:11.5px;color:#475569;">' +
             (errorData.failureUrl && errorData.failureUrl !== 'N/A'
               ? '<div><strong>Failed at:</strong> <a href="' + escapeHtml(errorData.failureUrl) + '" target="_blank" style="color:#0284c7;text-decoration:underline;">' + escapeHtml(errorData.failureUrl) + '</a></div>'
               : '') +
             (errorData.failureDomPath && errorData.failureDomPath !== 'N/A'
               ? '<div style="margin-top:2px;"><strong>DOM snapshot:</strong> <a href="' + escapeHtml(errorData.failureDomPath) + '" target="_blank" style="color:#0284c7;text-decoration:underline;">open HTML</a></div>'
+              : '') +
+            (errorData.failureScreenshot && errorData.failureScreenshot !== 'N/A'
+              ? '<div style="margin-top:2px;"><strong>Failure screenshot:</strong> <a href="' + escapeHtml(errorData.failureScreenshot) + '" target="_blank" style="color:#0284c7;text-decoration:underline;">view image</a></div>'
               : '') +
             '</div>';
         }

@@ -35,3 +35,6 @@ backups/
 
 # Keep extension icons (otherwise *.png ignores them)
 !extensions/**/*.png
+
+# Reviewed visual baselines are reference images, not run evidence (screenshots/ stays ignored)
+!visual-baselines/**/*.png

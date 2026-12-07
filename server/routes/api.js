@@ -794,6 +794,30 @@ router.post('/settings', (req, res) => {
   }
 });
 
+// ── POST /api/visual-baselines/queue ── queue a one-time baseline update for a mismatched block
+// Never starts a test: it records the request; executionQueue applies it on the next run the
+// user starts themselves, and only if that block passes with its capture set complete.
+router.post('/visual-baselines/queue', (req, res) => {
+  try {
+    const { executionId, blockTitle } = req.body || {};
+    const exec = store.getExecution(executionId);
+    if (!exec) return res.status(404).json({ error: 'Execution not found' });
+    const request = require('../services/visualBaselineUpdates').queueRequest(exec, { blockTitle });
+    res.json({ success: true, request });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ── GET /api/visual-baselines/updates ── queued requests and what happened to recent ones
+router.get('/visual-baselines/updates', (req, res) => {
+  try {
+    res.json({ success: true, ...require('../services/visualBaselineUpdates').list() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── GET /api/status-verifications ── read the editable status verification data
 router.get('/status-verifications', (req, res) => {
   try {

@@ -167,6 +167,9 @@ app.use('/api', (req, res, next) => {
 app.use(express.static(path.join(process.cwd(), 'web')));
 app.use('/reports', express.static(path.join(process.cwd(), 'reports')));
 app.use('/screenshots', express.static(path.join(process.cwd(), 'screenshots')));
+// Reviewed visual baselines are reference images, served read-only so a mismatch in the
+// report can link to the baseline it was compared against.
+app.use('/visual-baselines', express.static(path.join(process.cwd(), 'visual-baselines')));
 
 // API routes
 // Rich per-session report page (opened in its own tab from the dashboard)

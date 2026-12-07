@@ -805,22 +805,55 @@ document.addEventListener('DOMContentLoaded', () => {
     const testCountNum = selectedTests.size;
 
     if (summaryTests) summaryTests.textContent = `${testCountNum} Test${testCountNum === 1 ? '' : 's'}`;
-    if (summaryBrowsers) summaryBrowsers.textContent = `${browsers.length} (${browsers.join(', ') || 'None'})`;
-    if (summaryDevices) summaryDevices.textContent = `${devices.length} (${devices.join(', ') || 'None'})`;
+    // Long name lists collapse to "N selected" (names in the tooltip) so the bar stays one row.
+    const formatSelection = (names) => {
+      if (names.length === 0) return 'None';
+      const joined = names.join(', ');
+      return joined.length <= 18 ? `${names.length} (${joined})` : `${names.length} selected`;
+    };
+    if (summaryBrowsers) {
+      summaryBrowsers.textContent = formatSelection(browsers);
+      summaryBrowsers.title = browsers.join(', ') || 'None selected';
+    }
+    if (summaryDevices) {
+      summaryDevices.textContent = formatSelection(devices);
+      summaryDevices.title = devices.join(', ') || 'None selected';
+    }
 
     // Count only executions with a compatible browser/platform for each section, so the
     // equation never promises Contact Us runs on Firefox/Android.
     const totalExecs = getPlannedExecutionCount();
     const disabledList = getDisabledSections();
     if (summaryEquation) {
-      const disabledNote = disabledList.length > 0 ? ` (${disabledList.length} section${disabledList.length === 1 ? '' : 's'} off)` : '';
       const incompatibleNames = availableSections
         .filter((sec) => enabledSections.has(sec.name) && sectionCompatibility[sec.name] && sectionCompatibility[sec.name].compatible === false)
         .map((sec) => sec.name);
-      const compatNote = incompatibleNames.length > 0
-        ? ` — skipped: ${incompatibleNames.join(', ')} (not supported on the selected browsers)`
-        : '';
-      summaryEquation.textContent = `${testCountNum} Tests × ${browsers.length} Engine${browsers.length === 1 ? '' : 's'} × ${devices.length} Platform${devices.length === 1 ? '' : 's'} = ${totalExecs} Executions${disabledNote}${compatNote}`;
+      // Structured equation: numbers accent-coloured, the total in a pill that stays glued to the "=".
+      const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const part = (value, label) => `<span><span class="eq-num">${value}</span> ${label}</span>`;
+      summaryEquation.innerHTML =
+        part(testCountNum, testCountNum === 1 ? 'Test' : 'Tests') +
+        `<span class="eq-op">×</span>${part(browsers.length, browsers.length === 1 ? 'Engine' : 'Engines')}` +
+        `<span class="eq-op">×</span>${part(devices.length, devices.length === 1 ? 'Platform' : 'Platforms')}` +
+        `<span class="eq-result"><span class="eq-op">=</span><span class="eq-total">${totalExecs} ${totalExecs === 1 ? 'Execution' : 'Executions'}</span></span>`;
+
+      // Notes stay short chips beside the title; the wording behind them lives in the tooltip.
+      const summaryNote = document.getElementById('summaryNote');
+      if (summaryNote) {
+        const chips = [];
+        if (disabledList.length > 0) {
+          chips.push(`<span class="target-note" title="Skipped sections: ${esc(disabledList.join(', '))}">${disabledList.length} section${disabledList.length === 1 ? '' : 's'} off</span>`);
+        }
+        if (incompatibleNames.length > 0) {
+          chips.push(`<span class="target-note target-note-muted" title="${esc(incompatibleNames.join(', '))} — not supported on the selected browsers">${incompatibleNames.length} skipped</span>`);
+        }
+        summaryNote.innerHTML = chips.join('');
+      }
+
+      // Tests picked but nothing schedulable is a conflict worth warning about; an empty
+      // selection is simply the initial state.
+      const targetPanel = document.getElementById('summaryTargetPanel');
+      if (targetPanel) targetPanel.classList.toggle('target-empty', testCountNum > 0 && totalExecs === 0);
     }
 
     updateButtonStates();
@@ -1574,10 +1607,21 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }
 
+    let failureContext = '';
+    if (errorData.failureUrl && errorData.failureUrl !== 'N/A') {
+      failureContext += `<div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);"><strong>Failed at:</strong> <a href="${escapeHtml(errorData.failureUrl)}" target="_blank" style="color:#0284c7;text-decoration:underline;">${escapeHtml(errorData.failureUrl)}</a></div>`;
+    }
+    if (errorData.failureDomPath && errorData.failureDomPath !== 'N/A') {
+      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>DOM snapshot:</strong> <a href="${escapeHtml(errorData.failureDomPath)}" target="_blank" style="color:#0284c7;text-decoration:underline;">open HTML</a></div>`;
+    }
+    if (errorData.failureScreenshot && errorData.failureScreenshot !== 'N/A') {
+      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>Failure screenshot:</strong> <a href="${escapeHtml(errorData.failureScreenshot)}" target="_blank" style="color:#0284c7;text-decoration:underline;">view image</a></div>`;
+    }
     if (errorModalMeta) {
       errorModalMeta.innerHTML = `
         <strong>${escapeHtml(errorData.title)}</strong> &bull; 
         <span>${escapeHtml(errorData.device)} / ${escapeHtml(errorData.browser)}</span>
+        ${failureContext}
         ${blocksHtml}
       `;
     }
@@ -1762,6 +1806,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const executionTestBlocksStore = new Map();
 
+  // Queue a one-time baseline update for the mismatched block. This never starts a test: the
+  // request is applied by the next run the user starts, and only if that block passes.
+  if (testBlocksModalList) {
+    testBlocksModalList.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-baseline-update]');
+      if (!btn || btn.disabled) return;
+      const executionId = btn.getAttribute('data-exec');
+      const blockTitle = btn.getAttribute('data-block') || '';
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Queuing…';
+      try {
+        const res = await fetch('/api/visual-baselines/queue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ executionId, blockTitle }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not queue the update');
+        btn.innerHTML = '<i class="fas fa-check"></i> Queued for next run';
+        showToast('Baseline update queued — it applies on the next run you start', 'success');
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = original;
+        showToast(err.message, 'error');
+      }
+    });
+  }
+
   window.openTestBlocksModal = function(execId) {
     const data = executionTestBlocksStore.get(execId);
     if (!data || !testBlocksModal) return;
@@ -1800,6 +1873,33 @@ document.addEventListener('DOMContentLoaded', () => {
           screenshotLink = `<a href="${escapeHtml(b.screenshotPath)}" target="_blank" class="btn-table btn-table-screenshot" style="padding: 4px 10px; font-size: 11px;"><i class="fas fa-image"></i> Screenshot</a>`;
         }
 
+        // Visual evidence is informational: amber only when a reviewed baseline differs.
+        let visualBox = '';
+        const visual = b.visual;
+        if (visual && visual.status === 'MISMATCH') {
+          const items = (visual.items || []).filter((i) => i.status === 'MISMATCH');
+          const first = items[0] || {};
+          const pct = ((Number(first.ratio) || 0) * 100).toFixed(2);
+          const px = Number(first.changedPixels || 0).toLocaleString();
+          const links = [
+            first.baselineUrl ? `<a href="${escapeHtml(first.baselineUrl)}" target="_blank" rel="noopener">baseline</a>` : '',
+            first.diffUrl ? `<a href="${escapeHtml(first.diffUrl)}" target="_blank" rel="noopener">diff</a>` : '',
+          ].filter(Boolean).join(' · ');
+          visualBox = `
+            <div class="visual-diff-box">
+              <div class="visual-diff-line"><i class="fas fa-triangle-exclamation"></i>
+                Visual difference — ${items.length} capture${items.length === 1 ? '' : 's'} differ (${escapeHtml(px)} px, ${escapeHtml(pct)}%)${links ? ' · ' + links : ''}
+              </div>
+              <button type="button" class="btn btn-sm btn-amber" data-baseline-update
+                data-exec="${escapeHtml(execId)}" data-block="${escapeHtml(b.title)}">
+                <i class="fas fa-camera"></i> Update baselines on next run
+              </button>
+            </div>`;
+        } else if (visual && visual.status === 'COMPARE_ERROR') {
+          const reason = (visual.items || []).find((i) => i.reason);
+          visualBox = `<div class="visual-note">Visual comparison unavailable${reason ? ' — ' + escapeHtml(reason.reason) : ''}</div>`;
+        }
+
         itemsHtml += `
           <div style="background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
@@ -1815,6 +1915,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             ${b.failedStep ? `<div style="font-size: 12px; color: var(--text-muted);"><i class="fas fa-step-forward" style="color:var(--danger);"></i> Failed at step: <strong style="color:var(--text-primary);">${escapeHtml(b.failedStep)}</strong></div>` : ''}
             ${errorBox}
+            ${visualBox}
           </div>
         `;
       });
@@ -1976,12 +2077,21 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
     let shotPath = '';
     let shotLabel = 'Screenshot';
-    for (const kind of shotKinds) {
-      const hit = allShots.find((shot) => kind.test.test(shot));
-      if (hit) {
-        shotPath = hit;
-        shotLabel = kind.label;
-        break;
+    if (String(exec.status || '').toUpperCase() === 'FAIL') {
+      const failedShot = allShots.find((shot) => /-failed\.png$/i.test(String(shot)));
+      if (failedShot) {
+        shotPath = failedShot;
+        shotLabel = 'Failure Screenshot';
+      }
+    }
+    if (!shotPath) {
+      for (const kind of shotKinds) {
+        const hit = allShots.find((shot) => kind.test.test(shot));
+        if (hit) {
+          shotPath = hit;
+          shotLabel = kind.label;
+          break;
+        }
       }
     }
     if (!shotPath && allShots.length > 0) shotPath = allShots[allShots.length - 1];
@@ -2011,12 +2121,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let errorHtml = '<span class="empty-cell">—</span>';
     if (exec.error && exec.error.trim()) {
+      const failedShot = (Array.isArray(exec.screenshots) ? exec.screenshots : [])
+        .find((s) => /-failed\.png$/i.test(String(s)))
+        || (/-failed\.png$/i.test(String(exec.screenshotPath || '')) ? exec.screenshotPath : '');
       executionErrorStore.set(exec.id, {
         title: formattedTitle || exec.testScript,
         device: exec.device,
         browser: exec.browser,
         error: exec.error,
         testBlocks: exec.testBlocks || [],
+        failureUrl: exec.failureUrl || 'N/A',
+        failureDomPath: exec.failureDomPath || 'N/A',
+        failureScreenshot: failedShot || 'N/A',
       });
 
       const shortErr = exec.error.length > 35 ? exec.error.substring(0, 35) + '…' : exec.error;
@@ -2255,7 +2371,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <table class="rs-table">
           <thead><tr>
             <th>Test Script</th><th>Environment</th><th>Sections</th><th>Status</th><th>Attempts</th>
-            <th>Payment Page URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>
+            <th>URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>
           </tr></thead>
           <tbody>${rows || '<tr><td colspan="10" class="muted">No executions in this session.</td></tr>'}</tbody>
         </table>

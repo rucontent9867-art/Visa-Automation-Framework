@@ -26,6 +26,8 @@ const sectionDetector = require('./sectionDetector');
 const store = require('./sessionStore');
 const { updateReportDisk, scheduleReportDiskUpdate } = require('./htmlReportGenerator');
 const { updateExcelReportDisk } = require('./excelReportGenerator');
+const visualBaselines = require('./visualBaselineService');
+const visualBaselineUpdates = require('./visualBaselineUpdates');
 
 // Tracking worker startup staggering
 let lastWorkerLaunchTime = 0;
@@ -489,6 +491,19 @@ async function runSingleTestTask(exec, session) {
       if (rj.testName) exec.testName = rj.testName;
       if (rj.retries !== undefined) exec.retries = rj.retries;
       if (Array.isArray(rj.testBlocks)) exec.testBlocks = rj.testBlocks;
+      // Visual comparison happens here, after the test has finished: a missing library, a bad
+      // PNG or a dimension mismatch can never touch the Playwright status, the block status or
+      // failCount. It only attaches evidence.
+      try {
+        visualBaselines.evaluateExecution(exec, {
+          sessionTimestamp: session.options && session.options.sessionTimestamp,
+        });
+        // A queued update is applied only here, after this run finished and passed: the
+        // request was placed by a human click on a mismatched block and never starts a run itself.
+        visualBaselineUpdates.applyForExecution(exec);
+      } catch (visualError) {
+        console.warn('[executionQueue] Visual comparison skipped:', visualError.message);
+      }
       if (rj.passCount !== undefined) exec.passCount = rj.passCount;
       if (rj.failCount !== undefined) exec.failCount = rj.failCount;
       if (rj.skipCount !== undefined) exec.skipCount = rj.skipCount;

@@ -58,6 +58,15 @@ const COLUMNS = [
   { header: 'Document Complete Screenshot', key: 'docCompleteShot', width: 14 },
   { header: 'Payment Status Screenshot', key: 'paymentStatusShot', width: 14 },
   { header: 'Payment Complete Screenshot', key: 'paymentCompleteShot', width: 14 },
+  // Visual-regression evidence. Blank unless a reviewed baseline differs for this run; the
+  // functional status columns above are untouched by it.
+  { header: 'Visual Difference', key: 'visualDiff', width: 26 },
+  { header: 'Visual Diff Image', key: 'visualDiffShot', width: 15 },
+  // Failure evidence: the last screen, URL and DOM captured when a run died, so a failed
+  // execution's cause is visible in the workbook without opening the run folder.
+  { header: 'Failure Screenshot', key: 'failureShot', width: 13 },
+  { header: 'Failure URL', key: 'failureUrl', width: 44 },
+  { header: 'Failure DOM Snapshot', key: 'failureDom', width: 15 },
 ];
 
 // Columns that wrap their text; used to size each row so nothing spills over.
@@ -345,6 +354,37 @@ function sectionStatus(section, executedBlocks, plannedBlocks, exec, sessionOpti
   return 'N/A — not in spec';
 }
 
+function visualCells(exec) {
+  const blocks = Array.isArray(exec.testBlocks) ? exec.testBlocks : [];
+  let mismatches = 0;
+  let errors = 0;
+  let changed = 0;
+  let total = 0;
+  let firstDiff = '';
+  for (const block of blocks) {
+    const items = block && block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
+    for (const item of items) {
+      if (item.status === 'COMPARE_ERROR') errors += 1;
+      if (item.status !== 'MISMATCH') continue;
+      mismatches += 1;
+      changed += Number(item.changedPixels) || 0;
+      total += Number(item.totalPixels) || 0;
+      if (!firstDiff && item.diffUrl) firstDiff = item.diffUrl;
+    }
+  }
+  // Blank for matches and for slots with no baseline yet; a comparison that could not run is
+  // its own state and must never look like a clean match.
+  if (!mismatches) {
+    return errors ? { text: `COMPARE_ERROR — ${errors} capture${errors === 1 ? '' : 's'}`, url: '' } : { text: '', url: '' };
+  }
+  const pct = total ? ((changed / total) * 100).toFixed(2) : '0.00';
+  return {
+    text: `MISMATCH — ${mismatches} capture${mismatches === 1 ? '' : 's'}, ${pct}% px`,
+    // Diff images live under reports/visual-diffs, next to this workbook.
+    url: firstDiff ? firstDiff.replace(/^\/reports\//, './') : '',
+  };
+}
+
 function buildRows() {
   const data = store.getAllData();
   const sessions = (data.sessions || []).slice().sort((a, b) => (a.runNumber || 0) - (b.runNumber || 0));
@@ -386,6 +426,7 @@ function buildRows() {
       }
 
       const evidence = executionEvidence(exec);
+      const visual = visualCells(exec);
       const attempts = exec.retries != null ? exec.retries + 1 : 1;
       // Compact intent summary: user-selected sections intersected with what this spec declares.
       const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
@@ -401,6 +442,8 @@ function buildRows() {
       const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
       const isFailure = /^FAIL/i.test(String(exec.status || ''));
       const rawError = isFailure ? stripAnsi(exec.error || exec.failedStep || '') : '';
+      const failedShot = (Array.isArray(exec.screenshots) ? exec.screenshots : []).find((s) => /-failed\.png$/i.test(String(s)))
+        || (/-failed\.png$/i.test(String(exec.screenshotPath || '')) ? exec.screenshotPath : '');
 
       rows.push({
         run: session.runNumber != null ? session.runNumber : '—',
@@ -429,6 +472,11 @@ function buildRows() {
         docCompleteShot: shotCell(evidence.docCompleteShot),
         paymentStatusShot: shotCell(evidence.paymentStatusShot),
         paymentCompleteShot: shotCell(evidence.paymentCompleteShot),
+        visualDiff: visual.text,
+        visualDiffShot: visual.url ? { text: 'View diff', hyperlink: visual.url, tooltip: visual.url } : '',
+        failureShot: shotCell(failedShot || ''),
+        failureUrl: urlCell(exec.failureUrl && exec.failureUrl !== 'N/A' ? exec.failureUrl : ''),
+        failureDom: shotCell(exec.failureDomPath && exec.failureDomPath !== 'N/A' ? exec.failureDomPath : ''),
       });
     }
   }
@@ -448,7 +496,7 @@ function paint(cell, argb) {
 }
 
 function styleTitleBar(worksheet, titleText, meta) {
-  worksheet.mergeCells('A1:X1');
+  worksheet.mergeCells('A1:AC1');
   const title = worksheet.getCell('A1');
   title.value = titleText;
   title.font = { name: 'Segoe UI', size: 16, bold: true, color: { argb: THEME.white } };
@@ -464,7 +512,7 @@ function styleTitleBar(worksheet, titleText, meta) {
   };
   worksheet.getRow(1).height = 42;
 
-  worksheet.mergeCells('A2:X2');
+  worksheet.mergeCells('A2:AC2');
   const subtitle = worksheet.getCell('A2');
   subtitle.value = meta;
   subtitle.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF475569' } };
@@ -581,7 +629,7 @@ function styleRow(row, values, index) {
 
 function styleFooter(worksheet, text) {
   const row = worksheet.addRow([]);
-  worksheet.mergeCells(`A${row.number}:X${row.number}`);
+  worksheet.mergeCells(`A${row.number}:AC${row.number}`);
   const cell = worksheet.getCell(`A${row.number}`);
   cell.value = text;
   cell.font = { name: 'Segoe UI', size: 8.5, italic: true, color: { argb: 'FF94A3B8' } };
@@ -657,7 +705,7 @@ async function updateExcelReportDisk() {
       }
 
       const lastDataRow = worksheet.rowCount;
-      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `X${lastDataRow}` };
+      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `AC${lastDataRow}` };
 
       styleFooter(
         worksheet,

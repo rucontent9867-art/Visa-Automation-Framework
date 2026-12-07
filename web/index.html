@@ -119,7 +119,7 @@
                   <label for="batchSize"><i class="fas fa-layer-group"></i> Batch Concurrency</label>
                   <span class="input-badge" id="memoryGuardBadge">Auto-Detecting Specs...</span>
                 </div>
-                <div class="input-card-body">
+                <div class="input-card-body input-card-body-stacked">
                   <input type="number" id="batchSize" value="2" min="1" max="10" title="Number of test scripts to execute simultaneously in batches (auto-calculated for your hardware)">
                   <span class="input-hint" id="memoryGuardHint">Auto-calculated according to device CPU and RAM specifications</span>
                 </div>
@@ -358,7 +358,7 @@
 
             <h3 class="section-subheading" style="margin-top: 14px;"><i class="fas fa-file-code"></i> Status Verification Data</h3>
             <div class="option-group">
-              <div class="option-tile" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+              <div class="option-tile option-tile-stacked">
                 <div class="option-info">
                   <span class="option-title"><i class="fas fa-list-check"></i> Status Verification JSON</span>
                   <span class="option-desc">Manage portal lookup entries</span>
@@ -465,24 +465,27 @@
 
     <!-- ─── Action Bar & Selection Summary ─── -->
     <section class="action-bar-card" id="actionBar">
-      <div class="summary-details-grid">
-        <div class="summary-box">
-          <div class="summary-box-title"><i class="fas fa-file-code"></i> Selected Tests</div>
-          <div class="summary-box-value" id="summaryTests">0 Tests</div>
+      <div class="summary-stats">
+        <div class="summary-stat">
+          <span class="summary-stat-label"><i class="fas fa-file-code"></i> Selected Tests</span>
+          <span class="summary-box-value" id="summaryTests">0 Tests</span>
         </div>
-        <div class="summary-box">
-          <div class="summary-box-title"><i class="fas fa-layer-group"></i> Selected Engines</div>
-          <div class="summary-box-value" id="summaryBrowsers">1 (Chromium)</div>
+        <div class="summary-stat">
+          <span class="summary-stat-label"><i class="fas fa-layer-group"></i> Selected Engines</span>
+          <span class="summary-box-value" id="summaryBrowsers">1 (Chromium)</span>
         </div>
-        <div class="summary-box">
-          <div class="summary-box-title"><i class="fas fa-laptop-code"></i> Selected Platforms</div>
-          <div class="summary-box-value" id="summaryDevices">1 (Desktop)</div>
+        <div class="summary-stat">
+          <span class="summary-stat-label"><i class="fas fa-laptop-code"></i> Selected Platforms</span>
+          <span class="summary-box-value" id="summaryDevices">1 (Desktop)</span>
         </div>
       </div>
 
-      <div class="summary-target-container">
+      <div class="summary-target-container" id="summaryTargetPanel">
         <div class="target-box">
-          <div class="target-title">Execution Target</div>
+          <div class="target-head">
+            <span class="target-title"><i class="fas fa-bullseye"></i> Execution Target</span>
+            <span class="target-notes" id="summaryNote"></span>
+          </div>
           <div class="target-equation" id="summaryEquation">0 Tests × 1 Engine × 1 Platform = 0 Executions</div>
         </div>
       </div>
@@ -491,10 +494,10 @@
         <button class="btn btn-warning-dark btn-lg" id="rerunFailedBtn" title="Rerun all failed test cases from the latest run" disabled>
           <i class="fas fa-rotate-right"></i> Rerun Failed (<span id="actionFailedCount">0</span>)
         </button>
-        <button class="btn btn-primary btn-lg" id="runSelectedBtn" disabled>
+        <button class="btn btn-secondary btn-lg" id="runSelectedBtn" disabled>
           <i class="fas fa-play"></i> Run Selected
         </button>
-        <button class="btn btn-secondary btn-lg" id="runAllBtn">
+        <button class="btn btn-primary btn-lg" id="runAllBtn">
           <i class="fas fa-forward"></i> Run All
         </button>
       </div>

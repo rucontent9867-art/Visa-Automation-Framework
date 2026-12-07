@@ -47,6 +47,19 @@ npx playwright test tests/spec/<file>.spec.ts --project=Desktop-Chromium \
 
 Dashboard: `node server/index.js` → <http://127.0.0.1:3000/> (leave it running).
 
+## Current standing restrictions (read before running anything)
+
+1. **Status Check blocks only.** Until this note is removed, run no other `test()` block: no
+   Application Flow, no Contact Us, no Watch Page. In the dashboard that means
+   `enabledSections: ["Status Check"]`; from the CLI use the status-check `--grep`
+   (`"asserts the status shown"`).
+2. **No screenshot while a captcha is on screen.** Every capture waits for the solver extension
+   (`utils/screenshot.ts` → `waitForCaptchaToClear`, `CAPTCHA_CLEAR_TIMEOUT_MS`, default 20000ms)
+   and is skipped if the challenge never clears, so a dimmed captcha frame never becomes evidence
+   or a visual baseline. Exceptions: failure screenshots (evidence wins, a warning is logged) and
+   explicit `*-captcha` captures (the widget is the subject). Never add a capture path that calls
+   `page.screenshot()` directly without this gate.
+
 ## Where things are
 
 - `tests/spec/*.spec.ts` — one spec per portal.

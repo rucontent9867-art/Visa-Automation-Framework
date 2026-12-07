@@ -1,0 +1,5 @@
+{
+  "pixelThreshold": 0.1,
+  "maxDiffRatio": 0.005,
+  "ignore": ["^test-failed", "^error-context"]
+}

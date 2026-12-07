@@ -28,6 +28,7 @@ import {
   captureDom,
   getCapturedScreenshots,
   clearCapturedScreenshots,
+  waitForCaptchaToClear,
 } from './screenshot';
 import {
   setupUrlTracker,
@@ -168,6 +169,10 @@ export const test = base.extend<MyFixtures>({
       headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
       viewport: { width: 1920, height: 1080 },
       locale: 'en-US',
+      // Deterministic rendering for visual comparison: no reduced-motion animations and a
+      // fixed light colour scheme, so captures do not depend on OS preferences.
+      reducedMotion: 'reduce',
+      colorScheme: 'light',
       userAgent: process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
       args: [
         `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
@@ -378,17 +383,24 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
           fs.mkdirSync(reportsDir, { recursive: true });
           const reportsFullPath = path.join(reportsDir, cleanName);
 
-          await page.screenshot({
-            path: fullPath,
-            fullPage: true,
-            timeout: 5000,
-          });
+          // Never photograph a captcha overlay: wait for the solver extension, and skip the
+          // capture if the challenge never clears (a dimmed frame is not useful evidence).
+          const landingCaptchaCleared = await waitForCaptchaToClear(page);
+          if (!landingCaptchaCleared) {
+            console.warn(`[baseTest] Skipped final landing capture for ${scriptName}: captcha challenge still on screen`);
+          } else {
+            await page.screenshot({
+              path: fullPath,
+              fullPage: true,
+              timeout: 5000,
+            });
 
-          if (fs.existsSync(fullPath)) {
-            fs.copyFileSync(fullPath, reportsFullPath);
+            if (fs.existsSync(fullPath)) {
+              fs.copyFileSync(fullPath, reportsFullPath);
+            }
+
+            capturedUrlScreenshot = relativePath;
           }
-
-          capturedUrlScreenshot = relativePath;
         } catch (screenshotErr: any) {
           console.warn(
             `[baseTest] Failed to capture screenshot of URL page for ${scriptName}:`,
@@ -420,9 +432,14 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
 
       let saved = false;
 
-      // 1. If page is open, capture full screen immediately (with fallback if fullPage times out)
+      // 1. If page is open, capture full screen immediately (with fallback if fullPage times out).
+      // Wait for a captcha overlay first; on failure evidence outweighs a clean frame, so the
+      // capture still happens if the challenge never clears (with a warning).
       if (page && !page.isClosed()) {
         try {
+          if (!(await waitForCaptchaToClear(page))) {
+            console.warn(`[baseTest] Capturing failure screenshot for ${scriptName} while a captcha challenge is still on screen`);
+          }
           await page.screenshot({
             path: fullPath,
             fullPage: true,
