@@ -1131,6 +1131,16 @@
             "Canceled",
             "Closed"
           ]
+        },
+        {
+          "orderId": "BF0118975VKI",
+          "passportNumber": "5",
+          "expectedStatus": [
+            "Rejected",
+            "Declined",
+            "Not Approved",
+            "not been approved"
+          ]
         }
       ]
     },
@@ -2886,6 +2896,16 @@
             "Under review",
             "processing",
             "Progressing"
+          ]
+        },
+        {
+          "orderId": "IQ4009588JYO",
+          "passportNumber": "111",
+          "expectedStatus": [
+            "Success",
+            "Successful",
+            "SUCCESS",
+            "Approved"
           ]
         },
         {

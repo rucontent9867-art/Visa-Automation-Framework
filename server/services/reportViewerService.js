@@ -283,6 +283,12 @@ function collectShots(exec, diskShots) {
       source: 'execution record',
     });
   };
+  // Fallback: use the execution record's own screenshot list when the disk scan missed them.
+  if (Array.isArray(exec.screenshots)) {
+    for (const shot of exec.screenshots) {
+      push(typeof shot === 'string' ? shot : (shot && shot.url), 'Execution record');
+    }
+  }
   push(exec.screenshotPath, 'Failure capture');
   push(exec.contactUsScreenshot, 'Contact Us');
   push(exec.visaStatusScreenshot, 'Status lookup');
@@ -542,15 +548,10 @@ function getExecution(sessionId, executionId) {
 }
 
 // ── hub (dashboard tiles) ──────────────────────────────────────────
-/** diskCaptures with a tiny cache: getHub walks the same folder once per session. */
-const diskCache = new Map();
+/** Always re-scan the disk so screenshots created later in the run are not missed. */
 function diskShotsCached(ts) {
   if (!ts) return [];
-  const hit = diskCache.get(ts);
-  if (hit) return hit;
-  const shots = diskCaptures(ts);
-  diskCache.set(ts, shots);
-  return shots;
+  return diskCaptures(ts);
 }
 
 /**
