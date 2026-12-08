@@ -31,8 +31,280 @@ function scanAllSectionsCached() {
   return _scanCache;
 }
 const sectionStatusResolver = require('./sectionStatusResolver');
+const { BASELINE_ROOT, baselineIdentity } = require('./visualBaselineService');
 
 const SHOTS_ROOT = path.join(process.cwd(), 'screenshots');
+
+function baselineSlug(value, max = 60) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, max);
+}
+
+function encodeRelUrl(prefix, rel) {
+  return prefix + '/' + String(rel).split('/').map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function safeBaselineFileInfo(rel) {
+  const clean = String(rel || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!clean || clean.includes('\0') || clean.includes('..') || !/\.png$/i.test(clean)) return null;
+  if (clean.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return null;
+  const rootResolved = path.resolve(BASELINE_ROOT);
+  if (!fs.existsSync(rootResolved)) return null;
+  const candidate = path.resolve(rootResolved, clean);
+  if (!candidate.startsWith(rootResolved + path.sep) || !fs.existsSync(candidate)) return null;
+  try {
+    const stat = fs.lstatSync(candidate);
+    if (stat.isSymbolicLink() || !stat.isFile()) return null;
+    const rootReal = fs.realpathSync(rootResolved);
+    const fileReal = fs.realpathSync(candidate);
+    if (!fileReal.startsWith(rootReal + path.sep)) return null;
+    const parts = clean.split('/');
+    return {
+      rel: clean,
+      url: encodeRelUrl('/visual-baselines', clean),
+      platform: parts[0] || '',
+      project: parts[1] || '',
+      viewport: parts[2] || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function baselinePlatformDirs() {
+  try {
+    if (!fs.existsSync(BASELINE_ROOT)) return [process.platform];
+    const dirs = fs.readdirSync(BASELINE_ROOT, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !d.name.startsWith('_'))
+      .map((d) => d.name);
+    return [...new Set([process.platform, ...dirs])];
+  } catch {
+    return [process.platform];
+  }
+}
+
+function resolveBaselinePreview(shot, visual, exec, blocks) {
+  // 1. Prefer the exact baseline recorded on the visual verdict if the PNG exists on disk.
+  if (visual) {
+    if (visual.baselineRel) {
+      const hit = safeBaselineFileInfo(visual.baselineRel);
+      if (hit) return { ...hit, exact: true };
+    }
+    const rawUrl = String(visual.baselineUrl || '').replace(/\\/g, '/').trim();
+    if (rawUrl.startsWith('/visual-baselines/')) {
+      const decoded = rawUrl.slice('/visual-baselines/'.length)
+        .split('/')
+        .map((s) => { try { return decodeURIComponent(s); } catch { return s; } })
+        .join('/');
+      const hit = safeBaselineFileInfo(decoded);
+      if (hit) return { ...hit, exact: true };
+    }
+  }
+
+  // 2. Fall back to matching a saved reference PNG in visual-baselines/ for this script & capture slot.
+  const shotName = String((shot && shot.name) || '').trim();
+  if (!shotName || !/\.png$/i.test(shotName)) return null;
+  const specKey = baselineSlug(path.basename(String((exec && exec.testScript) || '')).replace(/\.spec\.ts$/i, '')) || '';
+  if (!specKey) return null;
+
+  const deviceBrowser = exec && (exec.device || exec.deviceType) && exec.browser
+    ? `${exec.device || exec.deviceType}-${exec.browser}`
+    : '';
+  const projects = [...new Set([
+    String((exec && exec.project) || '').trim(),
+    deviceBrowser.trim(),
+    'Desktop-Chromium',
+  ].filter(Boolean))];
+
+  const rawVp = String((exec && exec.viewport) || '').trim();
+  const viewports = [...new Set([
+    /^\d+x\d+$/i.test(rawVp) ? rawVp.toLowerCase() : '',
+    'default',
+  ].filter(Boolean))];
+
+  const blockSlugs = [...new Set(
+    (Array.isArray(blocks) ? blocks : [])
+      .map((b) => (b && b.visual && b.visual.blockSlug) || baselineSlug(b && b.title))
+      .filter(Boolean)
+  )];
+  if (!blockSlugs.length) blockSlugs.push('block');
+
+  const platforms = baselinePlatformDirs();
+  for (const platform of platforms) {
+    for (const project of projects) {
+      for (const viewport of viewports) {
+        for (const blockSlug of blockSlugs) {
+          const id = baselineIdentity({ name: shotName, specKey, blockSlug, project, platform, viewport });
+          const hit = safeBaselineFileInfo(id.rel);
+          if (hit) {
+            return {
+              ...hit,
+              exact: platform === process.platform && !!(visual && (visual.status === 'MATCH' || visual.status === 'MISMATCH')),
+            };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function safeShotFileExists(shotUrl, src) {
+  const raw = String(shotUrl || '').replace(/\\/g, '/').trim();
+  if (!raw || raw.includes('\0') || raw.includes('..')) return false;
+  const prefix = (src && src.shotsUrlPrefix ? src.shotsUrlPrefix : '/screenshots').replace(/\/+$/, '') + '/';
+  let rel = '';
+  if (raw.startsWith(prefix)) rel = raw.slice(prefix.length);
+  else if (raw.startsWith('/screenshots/')) rel = raw.slice('/screenshots/'.length);
+  else return false;
+
+  const decoded = rel.split('/').map((seg) => {
+    try { return decodeURIComponent(seg); } catch { return seg; }
+  }).join('/');
+  if (!decoded || decoded.includes('\0') || decoded.includes('..')) return false;
+  if (decoded.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
+
+  const rootResolved = path.resolve((src && src.shotsRoot) || SHOTS_ROOT);
+  if (!fs.existsSync(rootResolved)) return false;
+  const candidate = path.resolve(rootResolved, decoded);
+  if (!candidate.startsWith(rootResolved + path.sep) || !fs.existsSync(candidate)) return false;
+  try {
+    const stat = fs.lstatSync(candidate);
+    if (stat.isSymbolicLink() || !stat.isFile()) return false;
+    const rootReal = fs.realpathSync(rootResolved);
+    const fileReal = fs.realpathSync(candidate);
+    return fileReal.startsWith(rootReal + path.sep);
+  } catch {
+    return false;
+  }
+}
+
+function createStoreAdapter(data) {
+  const sessions = Array.isArray(data && data.sessions) ? data.sessions : [];
+  const executionsById = (data && data.executionsById && typeof data.executionsById === 'object') ? data.executionsById : {};
+  return {
+    getAllSessions: () => sessions,
+    getExecution: (executionId) => (
+      typeof executionId === 'string' && Object.prototype.hasOwnProperty.call(executionsById, executionId)
+        ? executionsById[executionId]
+        : null
+    ),
+    getExecutionsForSession: (sessionId) => {
+      const s = sessions.find((x) => x.id === sessionId);
+      if (!s || !Array.isArray(s.executionIds)) return [];
+      return s.executionIds.map((id) => executionsById[id]).filter(Boolean);
+    },
+  };
+}
+
+function normalizeSource(source) {
+  const src = source || {};
+  const shotsUrlPrefix = typeof src.shotsUrlPrefix === 'string' && src.shotsUrlPrefix.startsWith('/')
+    ? src.shotsUrlPrefix.replace(/\/+$/, '')
+    : '/screenshots';
+  const diffsUrlPrefix = typeof src.diffsUrlPrefix === 'string' && src.diffsUrlPrefix.startsWith('/')
+    ? src.diffsUrlPrefix.replace(/\/+$/, '')
+    : '/reports/visual-diffs';
+  const sessionUrlBase = typeof src.sessionUrlBase === 'string' && src.sessionUrlBase.startsWith('/')
+    ? src.sessionUrlBase.replace(/\/+$/, '')
+    : '/reports/session';
+  return {
+    store: src.store || store,
+    shotsRoot: src.shotsRoot || SHOTS_ROOT,
+    shotsUrlPrefix,
+    diffsUrlPrefix,
+    sessionUrlBase,
+    reportUpdatedAt: src.reportUpdatedAt || null,
+    backHref: typeof src.backHref === 'string' && src.backHref.startsWith('/') ? src.backHref : '/',
+    backLabel: src.backLabel || 'Back to dashboard',
+    archiveName: src.archiveName || '',
+  };
+}
+
+function rewriteShotUrl(urlPath, shotsUrlPrefix) {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  if (shotsUrlPrefix && shotsUrlPrefix !== '/screenshots' && urlPath.startsWith('/screenshots/')) {
+    return shotsUrlPrefix + urlPath.slice('/screenshots'.length);
+  }
+  return urlPath;
+}
+
+function rewriteDiffUrl(urlPath, diffsUrlPrefix) {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  if (diffsUrlPrefix && diffsUrlPrefix !== '/reports/visual-diffs' && urlPath.startsWith('/reports/visual-diffs/')) {
+    return diffsUrlPrefix + urlPath.slice('/reports/visual-diffs'.length);
+  }
+  return urlPath;
+}
+
+function summarizeVisualForExec(exec) {
+  const blocks = Array.isArray(exec && exec.testBlocks) ? exec.testBlocks : [];
+  let matches = 0;
+  let mismatches = 0;
+  let created = 0;
+  let unbaselined = 0;
+  let errors = 0;
+  let compared = 0;
+  let hasBlockVisual = false;
+
+  for (const b of blocks) {
+    if (!b || !b.visual) continue;
+    hasBlockVisual = true;
+    const items = Array.isArray(b.visual.items) ? b.visual.items : null;
+    if (items) {
+      for (const it of items) {
+        if (!it) continue;
+        if (it.status === 'MATCH') { matches += 1; compared += 1; }
+        else if (it.status === 'MISMATCH') { mismatches += 1; compared += 1; }
+        else if (it.status === 'CREATED') created += 1;
+        else if (it.status === 'UNBASELINED') unbaselined += 1;
+        else if (it.status === 'COMPARE_ERROR') errors += 1;
+      }
+    } else {
+      matches += num(b.visual.matches);
+      mismatches += num(b.visual.mismatches);
+      created += num(b.visual.created);
+      unbaselined += num(b.visual.unbaselined);
+      errors += num(b.visual.errors);
+      compared += num(b.visual.compared);
+    }
+  }
+
+  if (!hasBlockVisual && exec && exec.visualSummary) {
+    matches = num(exec.visualSummary.matches);
+    mismatches = num(exec.visualSummary.mismatches);
+    created = num(exec.visualSummary.created);
+    unbaselined = num(exec.visualSummary.unbaselined);
+    errors = num(exec.visualSummary.errors);
+    compared = num(exec.visualSummary.compared) || (matches + mismatches);
+  }
+
+  const status = mismatches > 0
+    ? 'MISMATCH'
+    : errors > 0
+      ? 'COMPARE_ERROR'
+      : unbaselined > 0
+        ? 'UNBASELINED'
+        : matches > 0
+          ? 'MATCH'
+          : created > 0
+            ? 'CREATED'
+            : 'NONE';
+
+  return { status, compared, matches, mismatches, created, unbaselined, errors };
+}
+
+function safeInlineJson(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
 
 // ── small utilities ────────────────────────────────────────────────
 const esc = (v) =>
@@ -149,8 +421,8 @@ function mtimeStamp(target) {
   }
 }
 
-function captureUrlsFor(sessionTimestamp, portal) {
-  const dir = sessionTimestamp && portal ? path.join(SHOTS_ROOT, String(sessionTimestamp), portal) : '';
+function captureUrlsFor(sessionTimestamp, portal, shotsRoot = SHOTS_ROOT) {
+  const dir = sessionTimestamp && portal ? path.join(shotsRoot, String(sessionTimestamp), portal) : '';
   // Key on the files this function actually reads, not just the directory: rewriting
   // captures.json in place leaves the parent directory's mtime untouched, so a re-run used
   // to keep serving the previous run's URL map.
@@ -200,12 +472,13 @@ function captureUrlsFor(sessionTimestamp, portal) {
   return map;
 }
 
-/** Every image under screenshots/<sessionTimestamp>/<portal>/, keyed by portal key. */
-function diskCaptures(sessionTimestamp) {
+/** Every image under <shotsRoot>/<sessionTimestamp>/<portal>/, keyed by portal key. */
+function diskCaptures(sessionTimestamp, shotsRoot = SHOTS_ROOT, shotsUrlPrefix = '/screenshots') {
   const out = [];
   if (!sessionTimestamp) return out;
-  const dir = path.join(SHOTS_ROOT, String(sessionTimestamp));
+  const dir = path.join(shotsRoot, String(sessionTimestamp));
   if (!fs.existsSync(dir)) return out;
+  const cleanPrefix = String(shotsUrlPrefix || '/screenshots').replace(/\/+$/, '');
   const walk = (abs, portal) => {
     let entries = [];
     try {
@@ -226,11 +499,11 @@ function diskCaptures(sessionTimestamp) {
       } catch {
         /* keep 0 */
       }
-      const rel = path.relative(process.cwd(), full).split(path.sep).join('/');
+      const rel = path.relative(shotsRoot, full).split(path.sep).join('/');
       out.push({
         name: entry.name,
         portal: portal || entry.name,
-        url: '/' + rel,
+        url: `${cleanPrefix}/${rel}`,
         bytes: size,
         sizeLabel: fileSizeLabel(size),
         label: stageLabel(entry.name),
@@ -262,7 +535,7 @@ function collectUrls(exec) {
   return [...seen.values()];
 }
 
-function collectShots(exec, diskShots) {
+function collectShots(exec, diskShots, shotsUrlPrefix = '/screenshots') {
   const portal = String(exec.testScript || '').replace(/\.spec\.ts$/, '');
   const mine = diskShots.filter((s) => s.portal === portal);
   const shots = mine.map((s) => ({ ...s, source: 'run folder' }));
@@ -270,16 +543,17 @@ function collectShots(exec, diskShots) {
     // Only real image paths: some records carry placeholders like "N/A" here.
     if (!urlPath || typeof urlPath !== 'string') return;
     if (!/^\//.test(urlPath) || !/\.(png|jpe?g|webp)$/i.test(urlPath)) return;
-    const exists = shots.some((s) => s.url === urlPath);
+    const rewritten = rewriteShotUrl(urlPath, shotsUrlPrefix);
+    const exists = shots.some((s) => s.url === rewritten || s.name === path.basename(rewritten));
     if (exists) return;
     shots.push({
-      name: path.basename(urlPath),
+      name: path.basename(rewritten),
       portal,
-      url: urlPath,
+      url: rewritten,
       bytes: 0,
       sizeLabel: '',
       label,
-      role: captureRole(urlPath),
+      role: captureRole(rewritten),
       source: 'execution record',
     });
   };
@@ -367,7 +641,8 @@ function sectionOf(title) {
   return 'Application Flow';
 }
 
-function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {}) {
+function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {}, source = null) {
+  const src = normalizeSource(source);
   // Prefer the spec's own detected section (Application Flow / Status Check / Contact Us …)
   // so a Status Check block is not relabelled as Application Flow by the title heuristic.
   const plannedSections = new Map(
@@ -380,7 +655,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
     durationMs: toMs(b.duration),
     error: stripAnsi(b.error || ''),
     failedStep: b.failedStep || '',
-    screenshot: b.screenshotPath || '',
+    screenshot: rewriteShotUrl(b.screenshotPath || '', src.shotsUrlPrefix),
     // The block's own images, so each test in the file gets its own flow (the application
     // test never shows the Contact Us confirmation and vice versa).
     screenshots: (Array.isArray(b.screenshots) ? b.screenshots : []).map((p) => path.basename(String(p))),
@@ -392,20 +667,35 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
   const skipCount = num(exec.skipCount) || blocks.filter((b) => /SKIP/i.test(String(b.status))).length;
   // Visual verdicts live on the block; surface them on the shot the report renders so a
   // mismatch can link to its baseline, the actual image and the diff.
-  const labelledShots = addStatusAssertionLabels(exec, collectShots(exec, diskShots));
+  const labelledShots = addStatusAssertionLabels(exec, collectShots(exec, diskShots, src.shotsUrlPrefix));
   const visualByShot = new Map();
   for (const block of blocks) {
     const items = block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
-    for (const item of items) visualByShot.set(String(item.name || ''), item);
+    for (const item of items) {
+      visualByShot.set(String(item.name || ''), {
+        ...item,
+        actualUrl: rewriteShotUrl(item.actualUrl || '', src.shotsUrlPrefix),
+        diffUrl: rewriteDiffUrl(item.diffUrl || '', src.diffsUrlPrefix),
+      });
+    }
   }
   const shots = labelledShots.map((shot) => {
     const visual = visualByShot.get(String(shot.name || ''));
-    return visual ? { ...shot, visual } : shot;
+    const baselinePreview = resolveBaselinePreview(shot, visual, exec, blocks);
+    const fileExists = safeShotFileExists(shot.url, src);
+    return {
+      ...shot,
+      fileExists,
+      ...(visual ? { visual } : {}),
+      ...(baselinePreview ? { baselinePreview } : {}),
+    };
   });
+  const visualSummary = summarizeVisualForExec(exec);
   return {
     id: exec.id,
     testScript: exec.testScript,
     testName: exec.testName,
+    visualSummary,
     project: exec.project || '',
     browser: exec.browser || '',
     device: exec.device || '',
@@ -424,7 +714,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {})
     failedStep: exec.failedStep || '',
     orderId: orderIdFromExec(exec),
     // Page each capture was taken on, and the page each lookup actually landed on.
-    captureUrls: captureUrlsFor(sessionTimestamp, String(exec.testScript || '').replace(/\.spec\.ts$/, '')),
+    captureUrls: captureUrlsFor(sessionTimestamp, String(exec.testScript || '').replace(/\.spec\.ts$/, ''), src.shotsRoot),
     verifications: (Array.isArray(exec.directUrlVerifications) ? exec.directUrlVerifications : []).map((v) => ({
       stage: v.stage || '',
       slug: v.slug || '',
@@ -469,12 +759,13 @@ function isGhostExecution(exec) {
   return (status === 'PASS' || status === 'RETRY_PASS') && blocks === 0 && pass === 0 && fail === 0;
 }
 
-function buildSessionModel(sessionId) {
-  const sessions = store.getAllSessions();
+function buildSessionModel(sessionId, source = null) {
+  const src = normalizeSource(source);
+  const sessions = src.store.getAllSessions();
   const session = sessions.find((s) => s.id === sessionId);
   if (!session) return null;
   const ts = session.options && session.options.sessionTimestamp;
-  const diskShots = diskShotsCached(ts);
+  const diskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
   const enabledSections = (session.options && Array.isArray(session.options.enabledSections)) ? session.options.enabledSections : [];
   const disabledSections = (session.options && Array.isArray(session.options.disabledSections)) ? session.options.disabledSections : [];
   // Hide ghost specs from the recorded run config as well, so a Contact-Us-only session
@@ -497,10 +788,10 @@ function buildSessionModel(sessionId) {
       testFiles: filteredOptions.testFiles.filter((f) => !hasNoRunnableBlock(f)),
     };
   }
-  const executions = store
+  const executions = src.store
     .getExecutionsForSession(sessionId)
     .filter((e) => !isGhostExecution(e))
-    .map((e) => buildExecutionModel(e, diskShots, ts, session.options || {}));
+    .map((e) => buildExecutionModel(e, diskShots, ts, session.options || {}, src));
   const totals = executions.reduce(
     (acc, e) => {
       acc.executions += 1;
@@ -541,17 +832,17 @@ function buildSessionModel(sessionId) {
  * One execution, in full: the row the dashboard expands. Same shape the HTML page uses,
  * so a row expanded inline and the printable report can never disagree.
  */
-function getExecution(sessionId, executionId) {
-  const model = buildSessionModel(sessionId);
+function getExecution(sessionId, executionId, source = null) {
+  const model = buildSessionModel(sessionId, source);
   if (!model) return null;
   return model.executions.find((e) => e.id === executionId) || null;
 }
 
 // ── hub (dashboard tiles) ──────────────────────────────────────────
 /** Always re-scan the disk so screenshots created later in the run are not missed. */
-function diskShotsCached(ts) {
+function diskShotsCached(ts, shotsRoot = SHOTS_ROOT, shotsUrlPrefix = '/screenshots') {
   if (!ts) return [];
-  return diskCaptures(ts);
+  return diskCaptures(ts, shotsRoot, shotsUrlPrefix);
 }
 
 /**
@@ -606,8 +897,10 @@ function localDateKey(value) {
 }
 
 function getHub(options = {}) {
+  const src = normalizeSource(options.source);
   const filterDate = String(options.date || '').trim();
-  const allSessions = store.getAllSessions();
+  const limit = options.limit === null ? Infinity : (Number.isFinite(options.limit) ? options.limit : 12);
+  const allSessions = src.store.getAllSessions();
   const sessions = filterDate
     ? allSessions.filter((s) => localDateKey(s.createdAt || s.completedAt) === filterDate)
     : allSessions;
@@ -619,11 +912,12 @@ function getHub(options = {}) {
   const recent = [];
 
   for (const session of sessions) {
-    const allExecs = store.getExecutionsForSession(session.id);
+    const allExecs = src.store.getExecutionsForSession(session.id);
     const execs = allExecs.filter((e) => !isGhostExecution(e));
     executions += execs.length;
     const ts = session.options && session.options.sessionTimestamp;
-    const diskShots = diskShotsCached(ts).length;
+    const sessionDiskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
+    const diskShots = sessionDiskShots.length;
     let sPass = 0;
     let sFail = 0;
     const scripts = [];
@@ -634,18 +928,26 @@ function getHub(options = {}) {
       urls += execUrls.length;
       const portal = String(e.testScript || '').replace(/\.spec\.ts$/, '');
       const shot = previewShotFor(e);
+      const visual = summarizeVisualForExec(e);
       scripts.push({
         executionId: e.id,
-        shot: shot.path,
+        shot: rewriteShotUrl(shot.path, src.shotsUrlPrefix),
         shotKind: shot.kind,
         statusOnly: shot.statusOnly === true,
         script: e.testScript,
         title: prettyScript(e.testScript),
         status: e.status,
+        visualStatus: visual.status,
+        visualMismatches: visual.mismatches,
+        visualMatches: visual.matches,
+        visualCreated: visual.created,
+        visualErrors: visual.errors,
+        visualUnbaselined: visual.unbaselined,
+        visualSummary: visual,
         attempts: num(e.retries) + 1,
         durationMs: toMs(e.duration),
         urls: execUrls.length,
-        screenshots: diskShotsCached(ts).filter((s) => s.portal === portal).length,
+        screenshots: sessionDiskShots.filter((s) => s.portal === portal).length,
         tests: Array.isArray(e.testBlocks) ? e.testBlocks.length : 0,
         pass: num(e.passCount),
         fail: num(e.failCount),
@@ -702,12 +1004,12 @@ function getHub(options = {}) {
       urls,
       latestSessionId: recent[0] ? recent[0].id : null,
     },
-    recent: recent.slice(0, 12),
+    recent: limit === Infinity ? recent : recent.slice(0, limit),
     filterDate: filterDate || null,
     availableDates: [...new Set(allSessions.map((s) => localDateKey(s.createdAt)).filter(Boolean))].sort().reverse(),
     reportExists: fs.existsSync(reportPath),
     excelExists: fs.existsSync(excelPath),
-    reportUpdatedAt: fs.existsSync(reportPath) ? fs.statSync(reportPath).mtime.toISOString() : null,
+    reportUpdatedAt: src.reportUpdatedAt || (fs.existsSync(reportPath) ? fs.statSync(reportPath).mtime.toISOString() : null),
   };
 }
 
@@ -758,6 +1060,7 @@ a:hover{text-decoration:underline}
 .pill.ok{background:var(--ok-bg);color:var(--ok);border-color:#a7f3d0}
 .pill.bad{background:var(--bad-bg);color:var(--bad);border-color:#fecaca}
 .pill.warn{background:var(--warn-bg);color:var(--warn);border-color:#fde68a}
+.pill.info{background:#eff6ff;color:#1d4ed8;border-color:#c7d7fe}
 .pill.muted{background:var(--muted-bg);color:#475569;border-color:#e2e8f0}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px}
 .kv .row{min-width:0}
@@ -792,19 +1095,87 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
 .step-body .thumb{display:block;flex:0 0 300px;max-width:44%;border:1px solid var(--line);
   border-radius:10px;overflow:hidden;background:#f1f5f9}
 .step-body .thumb img{width:100%;display:block}
+.step-body .thumb.thumb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;min-height:94px;padding:14px 12px;border:1px dashed #cbd5e1;background:#f8fafc;
+  color:#64748b;font-size:12px;font-weight:600;text-align:center}
+.step-body .thumb.thumb-missing svg{width:20px;height:20px;color:#94a3b8}
+.step-body .thumb.thumb-missing small{font-size:11px;font-weight:500;color:#94a3b8}
+.shot-missing-note{color:#94a3b8;font-size:12px;font-weight:500}
 .step-meta{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12.5px}
-.step-meta .name{font-weight:700;overflow-wrap:anywhere}
+.step-meta .name{font-weight:700;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;align-items:center;gap:6px;line-height:1.4}
 .step-meta .file{color:var(--muted);overflow-wrap:anywhere}
-.order-id{display:inline-block;margin-left:10px;font-size:12px;font-weight:700;color:#1d4ed8;
-  background:#eff6ff;border:1px solid #c7d7fe;border-radius:999px;padding:2px 9px;vertical-align:middle}
-.status-assertion{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:#047857;
-  background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px;vertical-align:middle}
-.visual-diff{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px;font-size:12px;
-  font-weight:700;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;
-  padding:4px 9px}
-.visual-diff a{color:#b45309;text-decoration:underline}
-.visual-warn{margin-top:2px;font-size:12px;font-weight:600;color:#64748b;background:#f1f5f9;
-  border:1px solid #e2e8f0;border-radius:8px;padding:3px 9px}
+.order-id{display:inline-flex;align-items:center;font-size:12px;font-weight:700;color:#1d4ed8;
+  background:#eff6ff;border:1px solid #c7d7fe;border-radius:999px;padding:2px 9px}
+.card.exec summary h2 .order-id{margin-left:10px;vertical-align:middle}
+.status-assertion{display:inline-flex;align-items:center;font-size:12px;font-weight:700;color:#047857;
+  background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px}
+.shot-visual{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;
+  border-radius:999px;padding:2px 9px;border:1px solid transparent;white-space:nowrap}
+.shot-visual.ok{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+.shot-visual.bad{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+.shot-visual.warn{color:#b45309;background:#fffbeb;border-color:#fde68a}
+.shot-visual.info{color:#1d4ed8;background:#eff6ff;border-color:#c7d7fe}
+.shot-visual.muted{color:#475569;background:#f1f5f9;border-color:#cbd5e1;font-weight:600}
+.vdot{width:7px;height:7px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.18);display:inline-block;flex:0 0 auto}
+.pill.visual-pill{display:inline-flex;align-items:center;gap:5px}
+.visual-diff{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:2px;font-size:12px;
+  font-weight:600;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;
+  padding:5px 10px}
+.visual-diff a{color:#b91c1c;font-weight:700;text-decoration:underline}
+.visual-warn{margin-top:2px;font-size:12px;font-weight:600;color:#92400e;background:#fffbeb;
+  border:1px solid #fde68a;border-radius:8px;padding:4px 10px}
+.visual-update-wrap{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.btn-vu{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:700;
+  padding:4px 10px;border-radius:8px;border:1px solid #fecaca;background:#fff;color:#b91c1c;
+  cursor:pointer;line-height:1.25;white-space:nowrap;transition:background .12s,border-color .12s}
+.btn-vu:hover{background:#fef2f2;border-color:#f87171}
+.btn-vu:disabled{opacity:.6;cursor:wait}
+.btn-vu.confirm{background:#dc2626;border-color:#dc2626;color:#fff}
+.btn-vu.confirm:hover{background:#b91c1c;border-color:#b91c1c}
+.btn-vu.cancel{border-color:#cbd5e1;color:#475569;background:#fff;font-weight:600}
+.btn-vu.cancel:hover{background:#f1f5f9;border-color:#94a3b8}
+.vu-prompt{font-size:12px;font-weight:600;color:#991b1b;white-space:nowrap}
+.vu-done{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 10px;
+  border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;white-space:nowrap}
+.vu-err{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:3px 9px;
+  border-radius:8px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+.vu-hidden{display:none!important}
+.step-head-actions{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.btn-bl{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:11.5px;font-weight:700;
+  padding:3px 10px;border-radius:7px;border:1px solid #c7d7fe;background:#fff;color:#1d4ed8;
+  cursor:pointer;line-height:1.3;white-space:nowrap;transition:background .12s,border-color .12s}
+.btn-bl:hover{background:#eff6ff;border-color:#93c5fd}
+.btn-bl svg{width:13px;height:13px;flex:0 0 auto}
+.step-bl-none{font-size:11.5px;font-weight:600;color:#94a3b8;padding:2px 8px;border-radius:7px;
+  border:1px dashed #cbd5e1;background:#fff;white-space:nowrap}
+.bl-modal{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.62);backdrop-filter:blur(2px);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+.bl-modal.vu-hidden{display:none!important}
+.bl-dialog{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);
+  width:min(1220px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.bl-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  padding:13px 16px;border-bottom:1px solid var(--line);background:#f8fafc}
+.bl-title{font-size:14.5px;font-weight:800;color:var(--ink);overflow-wrap:anywhere}
+.bl-sub{font-size:12px;color:var(--muted);margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.bl-controls{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bl-tabs{display:inline-flex;background:#e2e8f0;padding:2px;border-radius:8px;gap:2px}
+.bl-tab{border:0;background:transparent;color:#334155;font:inherit;font-size:12px;font-weight:700;
+  padding:4px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.bl-tab.active{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.1)}
+.bl-close{border:1px solid #cbd5e1;background:#fff;color:#334155;width:30px;height:30px;border-radius:8px;
+  font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.bl-close:hover{background:#f1f5f9;color:var(--ink)}
+.bl-body{padding:16px;overflow:auto;background:#f1f5f9;flex:1 1 auto}
+.bl-grid{display:grid;gap:14px;grid-template-columns:1fr}
+.bl-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:780px){.bl-grid.two{grid-template-columns:1fr}}
+.bl-pane{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.bl-pane-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;
+  font-size:12px;font-weight:700;color:#334155;background:#f8fafc;border-bottom:1px solid var(--line)}
+.bl-pane-cap a{font-size:11.5px;font-weight:600}
+.bl-pane-img{padding:10px;display:flex;align-items:center;justify-content:center;background:#fff;min-height:180px}
+.bl-pane-img img{max-width:100%;max-height:68vh;height:auto;display:block;border:1px solid #e2e8f0;border-radius:6px}
+.bl-pane-empty{padding:36px 16px;text-align:center;color:var(--muted);font-size:13px}
 .step-urls{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px}
 .step-urls a{max-width:100%;overflow-wrap:anywhere;background:#f8fafc;border:1px solid var(--line);
   border-radius:7px;padding:2px 7px;color:#334155}
@@ -812,7 +1183,7 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
 .block-title:first-of-type{margin-top:4px}
 .step-note{font-size:12px;color:#94a3b8;font-weight:500}
 
-@media print{body{background:#fff}.btn,.nav{display:none}.card{break-inside:avoid;box-shadow:none}.step{break-inside:avoid}}
+@media print{body{background:#fff}.btn,.nav,.visual-update-wrap,.step-head-actions,.bl-modal{display:none!important}.card{break-inside:avoid;box-shadow:none}.step{break-inside:avoid}}
 `;
 
 function statusPill(status) {
@@ -993,22 +1364,64 @@ function withUrls(exec, steps) {
   });
 }
 
-/** Amber detail, rendered only when a reviewed baseline says the page changed. */
+/** Inline per-image visual comparison badge matching the "Asserted: ..." pill style. */
+function visualBadgeHtml(visual) {
+  if (!visual || !visual.status) {
+    return '<span class="shot-visual muted" title="No visual comparison record was saved for this capture">Screenshot: Not compared</span>';
+  }
+  const st = String(visual.status).toUpperCase();
+  const ratioNum = Number(visual.ratio) || 0;
+  const pct = (ratioNum * 100).toFixed(2);
+  const px = Number(visual.changedPixels || 0).toLocaleString('en-US');
+  const dims = visual.width && visual.height ? ` (${visual.width}×${visual.height})` : '';
+
+  if (st === 'MATCH') {
+    const diffSuffix = ratioNum > 0 ? ` (${pct}% diff)` : '';
+    return `<span class="shot-visual ok" title="Matched baseline image — ${esc(px)} px changed (${esc(pct)}% diff)${esc(dims)}">✓ Screenshot: Passed${esc(diffSuffix)}</span>`;
+  }
+  if (st === 'MISMATCH') {
+    const isDim = /dimension/i.test(String(visual.reason || ''));
+    const label = isDim ? 'Screenshot: Failed (size changed)' : `Screenshot: Failed (${pct}% diff)`;
+    const tip = isDim
+      ? `Image size changed compared to baseline${dims}${visual.baselineWidth && visual.baselineHeight ? ` vs baseline ${visual.baselineWidth}×${visual.baselineHeight}` : ''}`
+      : `${px} px differed from baseline (${pct}% diff)${dims}`;
+    return `<span class="shot-visual bad" title="${esc(tip)}"><span class="vdot"></span>${esc(label)}</span>`;
+  }
+  if (st === 'CREATED') {
+    return `<span class="shot-visual info" title="Saved automatically as the reference baseline image${esc(dims)}. Future runs will compare against it until updated.">✓ Screenshot: Baseline created</span>`;
+  }
+  if (st === 'UNBASELINED') {
+    const tip = visual.reason
+      ? `No baseline image yet — ${visual.reason}`
+      : 'No baseline image saved yet — will be created automatically on the next passing run';
+    return `<span class="shot-visual muted" title="${esc(tip)}">Screenshot: No baseline</span>`;
+  }
+  if (st === 'COMPARE_ERROR') {
+    const reason = visual.reason || (Array.isArray(visual.items) && visual.items.find((i) => i.reason) || {}).reason || '';
+    return `<span class="shot-visual warn" title="${esc(reason ? `Visual comparison could not run: ${reason}` : 'Visual comparison could not run')}">! Screenshot: Compare error</span>`;
+  }
+  return '<span class="shot-visual muted" title="No visual comparison record was saved for this capture">Screenshot: Not compared</span>';
+}
+
+/** Detail bar rendered underneath an image when comparison fails or errors. */
 function visualDiffHtml(visual) {
-  // A comparison problem is its own state: visible, but never dressed up as a difference.
   if (visual && visual.status === 'COMPARE_ERROR') {
     const reason = visual.reason || (Array.isArray(visual.items) && visual.items.find((i) => i.reason) || {}).reason || '';
-    return `<div class="visual-warn">Visual comparison unavailable${reason ? ` — ${esc(reason)}` : ''}</div>`;
+    return `<div class="visual-warn">Screenshot comparison could not run${reason ? ` — ${esc(reason)}` : ''}</div>`;
   }
   if (!visual || visual.status !== 'MISMATCH') return '';
   const pct = ((Number(visual.ratio) || 0) * 100).toFixed(2);
   const px = Number(visual.changedPixels || 0).toLocaleString('en-US');
+  const safeHref = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') ? u : '');
+  const baseHref = safeHref(visual.baselineUrl);
+  const actualHref = safeHref(visual.actualUrl);
+  const diffHref = safeHref(visual.diffUrl);
   const links = [
-    visual.baselineUrl ? `<a href="${esc(visual.baselineUrl)}" target="_blank" rel="noopener">baseline</a>` : '',
-    visual.actualUrl ? `<a href="${esc(visual.actualUrl)}" target="_blank" rel="noopener">actual</a>` : '',
-    visual.diffUrl ? `<a href="${esc(visual.diffUrl)}" target="_blank" rel="noopener">diff</a>` : '',
+    baseHref ? `<a href="${esc(baseHref)}" target="_blank" rel="noopener noreferrer">View baseline</a>` : '',
+    actualHref ? `<a href="${esc(actualHref)}" target="_blank" rel="noopener noreferrer">View actual</a>` : '',
+    diffHref ? `<a href="${esc(diffHref)}" target="_blank" rel="noopener noreferrer">View diff</a>` : '',
   ].filter(Boolean).join(' · ');
-  return `<div class="visual-diff"><span>Visual difference — ${esc(px)} px (${esc(pct)}%)${
+  return `<div class="visual-diff"><span>Visual mismatch — ${esc(px)} px changed (${esc(pct)}%)${
     visual.reason ? ` · ${esc(visual.reason)}` : ''
   }</span>${links ? `<span>${links}</span>` : ''}</div>`;
 }
@@ -1018,27 +1431,70 @@ function flowStepHtml(step) {
   const shotName = String(shot.name || '');
   const nameParts = shotName.split(/[-_]/);
   const orderId = /^status[-_]/i.test(shotName) && nameParts.length > 1 ? nameParts[1] : '';
+  const safePath = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') ? u : '');
+  const bl = shot.baselinePreview && safePath(shot.baselinePreview.url) ? shot.baselinePreview : null;
+  const diffHref = shot.visual ? safePath(shot.visual.diffUrl) : '';
+  const actualHref = safePath(shot.url);
+  const baselineActionHtml = bl
+    ? (() => {
+        const meta = [bl.platform, bl.project, bl.viewport].filter(Boolean).join(' · ');
+        const isCreated = !!(shot.visual && String(shot.visual.status || '').toUpperCase() === 'CREATED');
+        const tip = isCreated
+          ? `View reference baseline image created from this run (${meta || bl.rel})`
+          : bl.exact
+            ? `View reference baseline image used for comparison (${meta || bl.rel})`
+            : `View saved reference baseline image (${meta || bl.rel})`;
+        const note = isCreated
+          ? `Baseline created from this run · ${bl.rel}`
+          : bl.exact
+            ? `Baseline used for comparison · ${bl.rel}`
+            : `Saved reference baseline (${bl.platform || 'other OS'}) · ${bl.rel}`;
+        return `<span class="step-head-actions">
+          <button type="button" class="btn-bl" data-bl-open
+            data-bl-url="${esc(bl.url)}"
+            data-bl-actual="${esc(actualHref)}"
+            data-bl-diff="${esc(diffHref)}"
+            data-bl-name="${esc(shotName)}"
+            data-bl-note="${esc(note)}"
+            title="${esc(tip)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            View baseline
+          </button>
+        </span>`;
+      })()
+    : '<span class="step-head-actions"><span class="step-bl-none" title="No baseline PNG saved yet — will be created automatically on the next passing run">No baseline image</span></span>';
+  const thumbHtml = shot.fileExists
+    ? `<a class="thumb" href="${esc(shot.url)}" target="_blank" rel="noopener noreferrer" title="Open the full image in a new tab">
+        <img src="${esc(shot.url)}" alt="${esc(step.title)} — ${esc(step.note)}" loading="lazy" />
+      </a>`
+    : `<div class="thumb thumb-missing" title="The screenshot PNG file is not stored on disk for this run">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m2 2 20 20"/><path d="M10.4 10.4a2 2 0 1 0 2.8 2.8"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+        <span>Screenshot not stored</span>
+        <small>PNG file not in this archive</small>
+      </div>`;
+  const openLinkHtml = shot.fileExists
+    ? `<div><a href="${esc(shot.url)}" target="_blank" rel="noopener noreferrer">Open image ↗</a></div>`
+    : `<div class="shot-missing-note">Image file not stored on disk${bl ? ' · Use View baseline above to inspect reference PNG' : ''}</div>`;
   return `<div class="step">
     <div class="step-head">
       <span class="step-num">${step.n}</span>
       <span class="step-name">${esc(step.title)}</span>
       <span class="step-note">${esc(step.note)}</span>
+      ${baselineActionHtml}
     </div>
     <div class="step-body">
-      <a class="thumb" href="${esc(shot.url)}" target="_blank" rel="noopener" title="Open the full image in a new tab">
-        <img src="${esc(shot.url)}" alt="${esc(step.title)} — ${esc(step.note)}" loading="lazy" />
-      </a>
+      ${thumbHtml}
       <div class="step-meta">
-        <div class="name">${esc(shot.name)}${orderId ? ` <span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? ` <span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}</div>
+        <div class="name"><span>${esc(shot.name)}</span>${orderId ? `<span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? `<span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}${visualBadgeHtml(shot.visual)}</div>
         ${visualDiffHtml(shot.visual)}
         <div class="file">${esc(shot.portal || '')}${shot.sizeLabel ? ' · ' + esc(shot.sizeLabel) : ''}</div>
-        <div><a href="${esc(shot.url)}" target="_blank" rel="noopener">Open image ↗</a></div>
+        ${openLinkHtml}
         ${
           step.urls && step.urls.length
             ? `<div class="step-urls">${step.urls
                 .map((u) => {
                   const short = String(u.url).replace(/^https?:\/\//, '').replace(/\/$/, '');
-                  return `<a href="${esc(u.url)}" target="_blank" rel="noopener" title="${esc(u.url)}">${esc(short)}</a>`;
+                  return `<a href="${esc(u.url)}" target="_blank" rel="noopener noreferrer" title="${esc(u.url)}">${esc(short)}</a>`;
                 })
                 .join('')}</div>`
             : ''
@@ -1056,10 +1512,20 @@ function testRows(exec) {
       <td>${esc(b.section)}</td>
       <td>${statusPill(b.status)}${
         b.visual && b.visual.status === 'MISMATCH'
-          ? ' <span class="pill warn" title="Visual difference — the functional result is unchanged">visual diff</span>'
-          : b.visual && b.visual.status === 'COMPARE_ERROR'
-            ? ' <span class="pill muted" title="Visual comparison could not run — this is not a match">visual n/a</span>'
-            : ''
+          ? ` <span class="pill bad visual-pill" title="Screenshot comparison failed — functional test status is unchanged"><span class="vdot"></span>${esc(b.visual.mismatches || 1)} screenshot${(b.visual.mismatches || 1) === 1 ? '' : 's'} failed</span>`
+          : b.visual && b.visual.status === 'MATCH'
+            ? ` <span class="pill ok" title="All compared screenshots matched their baseline">✓ screenshots passed</span>${
+                b.visual.created > 0
+                  ? ` <span class="pill info" title="${esc(b.visual.created)} new baseline PNG${b.visual.created === 1 ? '' : 's'} created for future runs">${esc(b.visual.created)} baseline${b.visual.created === 1 ? '' : 's'} created</span>`
+                  : ''
+              }`
+            : b.visual && b.visual.status === 'CREATED'
+              ? ` <span class="pill info" title="Saved ${esc(b.visual.created || 1)} reference baseline PNG${(b.visual.created || 1) === 1 ? '' : 's'} for future comparisons">${esc(b.visual.created || 1)} baseline${(b.visual.created || 1) === 1 ? '' : 's'} created</span>`
+              : b.visual && b.visual.status === 'COMPARE_ERROR'
+                ? ' <span class="pill warn" title="Visual comparison could not run — this is not a match">screenshot compare error</span>'
+                : b.visual && b.visual.status === 'UNBASELINED'
+                  ? ' <span class="pill muted" title="No baseline saved yet — will auto-create on the next passing run">no baseline</span>'
+                  : ''
       }</td>
       <td>${b.durationMs ? fmtDuration(b.durationMs) : '—'}</td>
       <td>${esc(b.failedStep || '—')}</td>
@@ -1083,8 +1549,37 @@ function testRows(exec) {
   </table>`;
 }
 
-function executionCard(exec, index) {
+function executionCard(exec, index, src) {
   const sections = flowSections(exec);
+  const vs = exec.visualSummary || { status: 'NONE', matches: 0, mismatches: 0, created: 0, errors: 0, unbaselined: 0 };
+  const archiveName = src && src.archiveName ? String(src.archiveName) : '';
+  const visualHeaderPills = [
+    vs.mismatches > 0
+      ? `<span class="pill bad visual-pill" title="${vs.mismatches} screenshot${vs.mismatches === 1 ? '' : 's'} failed visual comparison"><span class="vdot"></span>${vs.mismatches} visual fail</span>`
+      : '',
+    vs.matches > 0 && vs.mismatches === 0 && vs.errors === 0 && vs.unbaselined === 0
+      ? `<span class="pill ok" title="All ${vs.matches} compared screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} visual pass</span>`
+      : (vs.matches > 0 && vs.mismatches > 0
+          ? `<span class="pill ok" title="${vs.matches} screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} matched</span>`
+          : ''),
+    vs.created > 0
+      ? `<span class="pill info" title="Automatically saved ${vs.created} new baseline PNG${vs.created === 1 ? '' : 's'} for future comparisons">${vs.created} baseline${vs.created === 1 ? '' : 's'} created</span>`
+      : '',
+    vs.errors > 0
+      ? `<span class="pill warn" title="${vs.errors} screenshot comparison${vs.errors === 1 ? '' : 's'} could not run">${vs.errors} visual error</span>`
+      : '',
+  ].filter(Boolean).join('');
+  const updateBaselinesHtml = vs.mismatches > 0
+    ? `<span class="visual-update-wrap" data-vu-wrap data-exec-id="${esc(exec.id)}" data-archive="${esc(archiveName)}" data-count="${vs.mismatches}" data-script="${esc(exec.testScript)}">
+        <button type="button" class="btn-vu" data-vu-trigger title="Replace ${vs.mismatches} failing baseline PNG${vs.mismatches === 1 ? '' : 's'} with the new screenshot${vs.mismatches === 1 ? '' : 's'} for ${esc(exec.testScript)}">↻ Update baseline${vs.mismatches === 1 ? '' : 's'} (${vs.mismatches})</button>
+        <span class="vu-prompt vu-hidden" data-vu-confirm-box>
+          Replace ${vs.mismatches} old PNG${vs.mismatches === 1 ? '' : 's'}?
+        </span>
+        <button type="button" class="btn-vu confirm vu-hidden" data-vu-confirm>Confirm</button>
+        <button type="button" class="btn-vu cancel vu-hidden" data-vu-cancel>Cancel</button>
+        <span class="vu-err vu-hidden" data-vu-error role="alert"></span>
+      </span>`
+    : '';
   return `<details class="card exec" id="exec-${esc(exec.id)}">
     <summary class="hd">
       <div>
@@ -1095,10 +1590,12 @@ function executionCard(exec, index) {
           exec.durationMs ? fmtDuration(exec.durationMs) : '—'
         } · attempt ${exec.attempts}</div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto">
         <span class="pill ok">${exec.passCount} pass</span>
         ${exec.failCount ? `<span class="pill bad">${exec.failCount} fail</span>` : ''}
         ${exec.skipCount ? `<span class="pill muted">${exec.skipCount} skip</span>` : ''}
+        ${visualHeaderPills}
+        ${updateBaselinesHtml}
       </div>
     </summary>
     <div class="bd">
@@ -1141,8 +1638,9 @@ function executionCard(exec, index) {
   </details>`;
 }
 
-function renderSessionHtml(sessionId) {
-  const model = buildSessionModel(sessionId);
+function renderSessionHtml(sessionId, source = null) {
+  const src = normalizeSource(source);
+  const model = buildSessionModel(sessionId, src);
   if (!model) return null;
 
   const opts = model.options || {};
@@ -1167,18 +1665,31 @@ function renderSessionHtml(sessionId) {
     .filter(Boolean)
     .join(' · ');
 
+  const visualTotals = (model.executions || []).reduce(
+    (acc, e) => {
+      const vs = e.visualSummary || {};
+      acc.matches += num(vs.matches);
+      acc.mismatches += num(vs.mismatches);
+      acc.created += num(vs.created);
+      acc.errors += num(vs.errors);
+      return acc;
+    },
+    { matches: 0, mismatches: 0, created: 0, errors: 0 }
+  );
+  const hasVisualTotals = visualTotals.matches > 0 || visualTotals.mismatches > 0 || visualTotals.created > 0 || visualTotals.errors > 0;
+
   const body = `
   <div class="wrap">
     <div class="top">
       <div>
-        <div class="title"><span class="dot"></span> Execution session #${esc(model.runNumber != null ? model.runNumber : '—')}</div>
+        <div class="title"><span class="dot"></span> Execution session #${esc(model.runNumber != null ? model.runNumber : '—')}${src.archiveName ? ` <span class="pill" style="font-size:11px;font-weight:600;margin-left:6px">${esc(src.archiveName)}</span>` : ''}</div>
         <div class="sub">${esc(model.id)} · ${esc(fmtDate(model.createdAt))}${
           model.completedAt ? ' → ' + esc(fmtDate(model.completedAt)) : ''
         }</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${statusPill(model.status)}
-        <a class="btn" href="/">Back to dashboard</a>
+        <a class="btn" href="${esc(src.backHref)}">${esc(src.backLabel)}</a>
         <button class="btn primary" onclick="window.print()">Print / Save PDF</button>
       </div>
     </div>
@@ -1192,6 +1703,15 @@ function renderSessionHtml(sessionId) {
           <span style="color:var(--bad)"><b>${model.totals.fail}</b> failed</span>
           <span class="dotsep"></span>
           <span><b>${flowShots}</b> screenshots</span>
+          ${
+            hasVisualTotals
+              ? `<span class="dotsep"></span>` +
+                (visualTotals.matches > 0 ? `<span style="color:var(--ok)"><b>${visualTotals.matches}</b> visual pass</span>` : '') +
+                (visualTotals.mismatches > 0 ? `<span style="color:var(--bad);display:inline-flex;align-items:center;gap:5px"><span class="vdot"></span><b>${visualTotals.mismatches}</b> visual fail</span>` : '') +
+                (visualTotals.created > 0 ? `<span style="color:#1d4ed8"><b>${visualTotals.created}</b> baseline${visualTotals.created === 1 ? '' : 's'} created</span>` : '') +
+                (visualTotals.errors > 0 ? `<span style="color:var(--warn)"><b>${visualTotals.errors}</b> visual error</span>` : '')
+              : ''
+          }
           <span class="dotsep"></span>
           <span><b>${model.totals.durationMs ? fmtDuration(model.totals.durationMs) : '—'}</b> run time</span>
         </div>
@@ -1201,9 +1721,31 @@ function renderSessionHtml(sessionId) {
       </div>
     </div>
 
-    ${model.executions.length ? model.executions.map(executionCard).join('') : '<div class="card"><div class="empty">This session has no executions.</div></div>'}
+    ${model.executions.length ? model.executions.map((e, i) => executionCard(e, i, src)).join('') : '<div class="card"><div class="empty">This session has no executions.</div></div>'}
 
     <div class="foot">Generated from the session store and the screenshots folder · Freebuff Visa Automation</div>
+  </div>
+  <div class="bl-modal vu-hidden" id="baseline-modal" role="dialog" aria-modal="true" aria-labelledby="bl-modal-title">
+    <div class="bl-dialog">
+      <div class="bl-head">
+        <div style="min-width:0;flex:1 1 280px">
+          <div class="bl-title" id="bl-modal-title">Reference baseline image</div>
+          <div class="bl-sub" id="bl-modal-sub"></div>
+        </div>
+        <div class="bl-controls">
+          <div class="bl-tabs" role="tablist" aria-label="Comparison view mode">
+            <button type="button" class="bl-tab active" data-bl-mode="baseline" role="tab" aria-selected="true">Baseline</button>
+            <button type="button" class="bl-tab" data-bl-mode="side" role="tab" aria-selected="false">Side-by-side</button>
+            <button type="button" class="bl-tab vu-hidden" data-bl-mode="diff" role="tab" aria-selected="false">Diff</button>
+          </div>
+          <a class="btn" id="bl-modal-open" href="#" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;font-size:12px">Open PNG ↗</a>
+          <button type="button" class="bl-close" id="bl-modal-close" aria-label="Close baseline preview">×</button>
+        </div>
+      </div>
+      <div class="bl-body">
+        <div class="bl-grid" id="bl-modal-grid"></div>
+      </div>
+    </div>
   </div>`;
 
   return `<!doctype html>
@@ -1233,17 +1775,643 @@ function renderSessionHtml(sessionId) {
     if (location.hash) openFromHash();
     // Printing is a full report: open every collapsed spec card first.
     addEventListener('beforeprint', () => execCards().forEach((d) => { d.open = true; }));
+
+    // Prevent clicks/keys inside the inline Update baselines widget from toggling <details>.
+    function setConfirmState(wrap, open) {
+      const trigger = wrap.querySelector('[data-vu-trigger]');
+      const prompt = wrap.querySelector('[data-vu-confirm-box]');
+      const confirmBtn = wrap.querySelector('[data-vu-confirm]');
+      const cancelBtn = wrap.querySelector('[data-vu-cancel]');
+      const errEl = wrap.querySelector('[data-vu-error]');
+      if (trigger) trigger.classList.toggle('vu-hidden', open);
+      if (prompt) prompt.classList.toggle('vu-hidden', !open);
+      if (confirmBtn) confirmBtn.classList.toggle('vu-hidden', !open);
+      if (cancelBtn) cancelBtn.classList.toggle('vu-hidden', !open);
+      if (open && errEl) {
+        errEl.textContent = '';
+        errEl.classList.add('vu-hidden');
+      }
+    }
+
+    document.addEventListener('keydown', (event) => {
+      const wrap = event.target && event.target.closest ? event.target.closest('[data-vu-wrap]') : null;
+      if (!wrap) return;
+      if (event.key === ' ' || event.key === 'Enter') {
+        const btn = event.target.closest('button');
+        if (btn) {
+          event.preventDefault();
+          event.stopPropagation();
+          btn.click();
+        }
+      } else if (event.key === 'Escape') {
+        setConfirmState(wrap, false);
+      }
+    });
+
+    document.addEventListener('click', async (event) => {
+      const wrap = event.target && event.target.closest ? event.target.closest('[data-vu-wrap]') : null;
+      if (!wrap) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.target.closest('[data-vu-trigger]')) {
+        setConfirmState(wrap, true);
+        return;
+      }
+      if (event.target.closest('[data-vu-cancel]')) {
+        setConfirmState(wrap, false);
+        return;
+      }
+      const confirmBtn = event.target.closest('[data-vu-confirm]');
+      if (!confirmBtn || confirmBtn.disabled) return;
+
+      const cancelBtn = wrap.querySelector('[data-vu-cancel]');
+      const errEl = wrap.querySelector('[data-vu-error]');
+      const executionId = wrap.getAttribute('data-exec-id') || '';
+      const archiveName = wrap.getAttribute('data-archive') || '';
+      const origLabel = confirmBtn.textContent;
+      confirmBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+      confirmBtn.textContent = 'Updating…';
+
+      try {
+        const payload = archiveName ? { executionId, archiveName } : { executionId };
+        const res = await fetch('/api/visual-baselines/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Could not update baselines.');
+        }
+        const n = Number(data.updatedCount) || 0;
+        const done = document.createElement('span');
+        done.className = 'vu-done';
+        done.textContent = '✓ Updated ' + n + ' baseline' + (n === 1 ? '' : 's');
+        done.title = data.isLive
+          ? 'Baseline PNGs replaced. Refreshing report…'
+          : 'Baseline PNGs in visual-baselines/ replaced. This backup archive keeps its original snapshot.';
+        wrap.replaceChildren(done);
+
+        if (data.isLive) {
+          setTimeout(() => location.reload(), 850);
+        }
+      } catch (err) {
+        confirmBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+        confirmBtn.textContent = origLabel;
+        setConfirmState(wrap, false);
+        if (errEl) {
+          errEl.textContent = (err && err.message) ? err.message : 'Update failed.';
+          errEl.classList.remove('vu-hidden');
+        }
+      }
+    });
+
+    // Baseline reference image preview modal (Baseline / Side-by-side / Diff).
+    const blModal = document.getElementById('baseline-modal');
+    const blTitle = document.getElementById('bl-modal-title');
+    const blSub = document.getElementById('bl-modal-sub');
+    const blOpen = document.getElementById('bl-modal-open');
+    const blClose = document.getElementById('bl-modal-close');
+    const blGrid = document.getElementById('bl-modal-grid');
+    let blState = { url: '', actual: '', diff: '', name: '', note: '', mode: 'baseline' };
+
+    function isSafeLocalPath(u) {
+      return typeof u === 'string' && u.startsWith('/') && !u.startsWith('//');
+    }
+
+    function makeImagePane(label, src, missingText) {
+      const pane = document.createElement('div');
+      pane.className = 'bl-pane';
+      const cap = document.createElement('div');
+      cap.className = 'bl-pane-cap';
+      const capLabel = document.createElement('span');
+      capLabel.textContent = label;
+      cap.appendChild(capLabel);
+      if (isSafeLocalPath(src)) {
+        const link = document.createElement('a');
+        link.href = src;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Open full ↗';
+        cap.appendChild(link);
+      }
+      pane.appendChild(cap);
+
+      const box = document.createElement('div');
+      box.className = 'bl-pane-img';
+      if (!isSafeLocalPath(src)) {
+        const empty = document.createElement('div');
+        empty.className = 'bl-pane-empty';
+        empty.textContent = missingText;
+        box.appendChild(empty);
+      } else {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = label;
+        img.addEventListener('error', () => {
+          const empty = document.createElement('div');
+          empty.className = 'bl-pane-empty';
+          empty.textContent = missingText;
+          box.replaceChildren(empty);
+        });
+        box.appendChild(img);
+      }
+      pane.appendChild(box);
+      return pane;
+    }
+
+    function renderBaselineModal() {
+      if (!blModal || !blGrid) return;
+      const diffTab = blModal.querySelector('[data-bl-mode="diff"]');
+      if (diffTab) diffTab.classList.toggle('vu-hidden', !isSafeLocalPath(blState.diff));
+      blModal.querySelectorAll('[data-bl-mode]').forEach((tab) => {
+        const active = tab.getAttribute('data-bl-mode') === blState.mode;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      if (blTitle) blTitle.textContent = blState.name ? 'Comparison baseline — ' + blState.name : 'Reference baseline image';
+      if (blSub) blSub.textContent = blState.note || '';
+      if (blOpen) {
+        const activeHref = blState.mode === 'diff' && isSafeLocalPath(blState.diff) ? blState.diff : blState.url;
+        blOpen.href = isSafeLocalPath(activeHref) ? activeHref : '#';
+      }
+
+      blGrid.className = 'bl-grid' + (blState.mode === 'side' ? ' two' : '');
+      if (blState.mode === 'side') {
+        blGrid.replaceChildren(
+          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.'),
+          makeImagePane('Captured screenshot (this run)', blState.actual, 'Captured screenshot file is not stored on disk for this run.')
+        );
+      } else if (blState.mode === 'diff' && isSafeLocalPath(blState.diff)) {
+        blGrid.replaceChildren(
+          makeImagePane('Visual diff (highlighted changes)', blState.diff, 'Visual diff PNG could not be loaded.')
+        );
+      } else {
+        blGrid.replaceChildren(
+          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.')
+        );
+      }
+    }
+
+    function closeBaselineModal() {
+      if (blModal) blModal.classList.add('vu-hidden');
+    }
+
+    document.addEventListener('click', (event) => {
+      const openBtn = event.target && event.target.closest ? event.target.closest('[data-bl-open]') : null;
+      if (openBtn && blModal) {
+        const url = openBtn.getAttribute('data-bl-url') || '';
+        if (!isSafeLocalPath(url)) return;
+        blState = {
+          url,
+          actual: openBtn.getAttribute('data-bl-actual') || '',
+          diff: openBtn.getAttribute('data-bl-diff') || '',
+          name: openBtn.getAttribute('data-bl-name') || '',
+          note: openBtn.getAttribute('data-bl-note') || '',
+          mode: 'baseline',
+        };
+        renderBaselineModal();
+        blModal.classList.remove('vu-hidden');
+        return;
+      }
+      const modeBtn = event.target && event.target.closest ? event.target.closest('[data-bl-mode]') : null;
+      if (modeBtn && blModal && !blModal.classList.contains('vu-hidden')) {
+        blState.mode = modeBtn.getAttribute('data-bl-mode') || 'baseline';
+        renderBaselineModal();
+        return;
+      }
+      if (event.target === blModal || (blClose && event.target.closest && event.target.closest('#bl-modal-close'))) {
+        closeBaselineModal();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && blModal && !blModal.classList.contains('vu-hidden')) {
+        closeBaselineModal();
+      }
+    });
   })();
 </script>
 </body></html>`;
 }
 
+/**
+ * Render the all-dates Report Hub page using the exact same layout, date filter strip,
+ * table columns, pills, "Full report ↗", and "Open report" actions as the main dashboard.
+ */
+function renderHubHtml(source = null, options = {}) {
+  const src = normalizeSource(source);
+  const hub = getHub({ source: src, limit: null });
+  const initialDate = String(options.date || '').trim();
+  const pageTitle = src.archiveName
+    ? `Test Automation Report — ${src.archiveName}`
+    : 'Test Automation Report';
+  const payload = {
+    sessions: hub.recent || [],
+    reportUpdatedAt: hub.reportUpdatedAt || new Date().toISOString(),
+    sessionUrlBase: src.sessionUrlBase,
+    archiveName: src.archiveName,
+    initialDate,
+  };
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${esc(pageTitle)}</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    :root { --accent: #2563eb; }
+    body.hub-standalone {
+      margin: 0;
+      padding: 20px 24px 40px;
+      background: #f5f7fb;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #0f172a;
+    }
+    .hub-shell {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hub-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 2px 2px 4px;
+    }
+    .hub-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .hub-brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hub-archive-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      color: #3730a3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .hub-card-wrap {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hub-err-link {
+      text-decoration: none;
+    }
+    .hub-err-link:hover {
+      text-decoration: underline;
+    }
+    /* Ensure standalone readability even if /style.css is opened offline */
+    .date-tabs-wrapper { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
+    .report-sessions-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; }
+    .report-sessions-head h3 { margin: 0; font-size: 14px; font-weight: 800; color: #1e293b; }
+    .report-sessions-head .muted { font-size: 12px; color: #64748b; }
+    .btn-table-report { text-decoration: none; }
+    .hub-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all .15s ease;
+    }
+    .hub-back-link:hover {
+      border-color: #2563eb;
+      color: #2563eb;
+      background: #eff6ff;
+    }
+  </style>
+</head>
+<body class="hub-standalone">
+  <div class="hub-shell">
+    <div class="hub-topbar">
+      <div class="hub-brand">
+        <h1><i class="fas fa-vial" style="color: #2563eb;"></i> Test Automation Report</h1>
+        ${src.archiveName ? `<span class="hub-archive-pill"><i class="fas fa-box-archive"></i> ${esc(src.archiveName)}</span>` : ''}
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <a class="hub-back-link" href="/"><i class="fas fa-arrow-left"></i> Back to dashboard</a>
+      </div>
+    </div>
+
+    <div class="hub-card-wrap">
+      <div class="report-hub">
+        <div class="date-tabs-wrapper" id="reportDateTabs">
+          <div class="date-tabs-header-label"><i class="far fa-calendar-alt"></i> Date Reports</div>
+          <div class="date-search-box">
+            <label for="reportDatePicker"><i class="fas fa-search"></i> Search:</label>
+            <input type="date" id="reportDatePicker" class="date-picker-input" title="Select a date to filter the sessions below" />
+            <button type="button" id="clearReportDateBtn" class="clear-date-btn" title="Clear the date filter"><i class="fas fa-times"></i></button>
+          </div>
+          <div class="date-tabs-divider"></div>
+          <button type="button" class="tab-scroll-btn" id="tabScrollLeft" title="Scroll left" style="display:none"><i class="fas fa-chevron-left"></i></button>
+          <div class="date-tabs-container" id="dateTabsContainer"></div>
+          <button type="button" class="tab-scroll-btn" id="tabScrollRight" title="Scroll right" style="display:none"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <div class="report-sessions-head">
+          <h3><i class="fas fa-clock-rotate-left"></i> Execution sessions <span class="report-filter-hint" id="reportFilterHint"></span></h3>
+          <span class="muted" id="reportUpdatedAt"></span>
+        </div>
+
+        <div class="report-sessions" id="reportSessions">
+          <div class="report-session-empty"><i class="fas fa-circle-notch fa-spin"></i> Loading sessions…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DATA = ${safeInlineJson(payload)};
+      const allSessions = Array.isArray(DATA.sessions) ? DATA.sessions : [];
+      const sessionUrlBase = DATA.sessionUrlBase || '/reports/session';
+
+      function escapeHtml(str) {
+        const s = str == null ? '' : String(str);
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function safeHttpUrl(url) {
+        const s = String(url || '').trim();
+        return /^https?:\\/\\//i.test(s) ? s : '';
+      }
+
+      function safeRelPath(p) {
+        const s = String(p || '').trim();
+        return s.startsWith('/') && !s.startsWith('//') ? s : '';
+      }
+
+      function fmtDur(ms) {
+        const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+        if (s < 60) return s + 's';
+        const m = Math.floor(s / 60);
+        return m + 'm ' + String(s % 60).padStart(2, '0') + 's';
+      }
+
+      function envPill(icon, label) {
+        if (!label) return '';
+        return '<span class="rs-env-pill"><i class="' + icon + '"></i> ' + escapeHtml(label) + '</span>';
+      }
+
+      function scriptTitle(script) {
+        return String(script || '')
+          .replace(/\\.spec\\.ts$/, '')
+          .replace(/[-_]/g, ' ')
+          .replace(/\\b\\w/g, function (c) { return c.toUpperCase(); });
+      }
+
+      function localDateKey(value) {
+        const d = new Date(value);
+        if (Number.isNaN(d.getTime())) return '';
+        const p = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      }
+
+      function dateTabLabel(key) {
+        const parts = String(key || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(function (n) { return !n; })) return key;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        const now = new Date();
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        const month = dt.toLocaleString('en-US', { month: 'short' });
+        if (key === localDateKey(now)) return 'Today (' + month + ' ' + parts[2] + ')';
+        if (key === localDateKey(yesterday)) return 'Yesterday (' + month + ' ' + parts[2] + ')';
+        return month + ' ' + parts[2] + ', ' + parts[0];
+      }
+
+      function renderReportSession(s) {
+        const when = s.createdAt ? new Date(s.createdAt).toLocaleString() : '';
+        const sessionHref = sessionUrlBase + '/' + encodeURIComponent(s.id);
+        const rows = (Array.isArray(s.scripts) ? s.scripts : []).map(function (r) {
+          const state = String(r.status || '').toUpperCase();
+          const stateClass = /PASS|COMPLETED/.test(state) ? 'ok' : /FAIL|ERROR/.test(state) ? 'bad' : '';
+          const execHref = sessionHref + '#exec-' + encodeURIComponent(r.executionId);
+          const payUrl = safeHttpUrl(r.paymentUrl);
+          const shotUrl = safeRelPath(r.shot);
+          const testCount = Number(r.tests) || 0;
+          const passCount = Number(r.pass) || 0;
+          const failCount = Number(r.fail) || 0;
+          const shotCount = Number(r.screenshots) || 0;
+
+          const visualMismatchCount = Number(r.visualMismatches) || 0;
+          const visualDotHtml = visualMismatchCount > 0
+            ? '<a class="rs-visual-dot" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer" title="' + escapeHtml(visualMismatchCount + ' screenshot' + (visualMismatchCount === 1 ? '' : 's') + ' failed visual comparison — click to inspect') + '" aria-label="' + escapeHtml(visualMismatchCount + ' screenshot comparison failure' + (visualMismatchCount === 1 ? '' : 's')) + '"><span>' + visualMismatchCount + '</span></a>'
+            : '';
+
+          return '<tr class="rs-row">' +
+            '<td class="rs-script">' +
+              '<strong>' + escapeHtml(scriptTitle(r.script)) + '</strong>' +
+              '<div class="rs-file">' + escapeHtml(r.script) + '</div>' +
+              '<div class="rs-tests">' +
+                '<span class="rs-pill info"><i class="fas fa-list-check"></i> ' + testCount + ' Test' + (testCount === 1 ? '' : 's') +
+                  (passCount ? ' · <span class="rs-inline-ok">✓ ' + passCount + ' passed</span>' : '') +
+                  (failCount ? ' · <span class="rs-inline-bad">✗ ' + failCount + ' failed</span>' : '') +
+                '</span>' +
+              '</div>' +
+            '</td>' +
+            '<td class="rs-env"><div class="rs-env-stack">' +
+              (envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')) +
+              (envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')) +
+            '</div></td>' +
+            '<td>' + (Array.isArray(r.sectionsRun) && r.sectionsRun.length
+              ? r.sectionsRun.map(function (sec) { return '<span class="section-chip">' + escapeHtml(sec) + '</span>'; }).join(' ')
+              : '<span class="rs-dash">—</span>') + '</td>' +
+            '<td><span class="rs-state-wrap"><span class="rs-state ' + stateClass + '">' + (stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•') + ' ' + escapeHtml(state || 'UNKNOWN') + '</span>' + visualDotHtml + '</span></td>' +
+            '<td><span class="rs-attempt">Attempt #' + escapeHtml(r.attempts || 1) + '</span></td>' +
+            '<td class="rs-pay">' + (payUrl
+              ? '<a href="' + escapeHtml(payUrl) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(payUrl) + '"><i class="fas fa-link"></i> ' + escapeHtml(payUrl.replace(/^https?:\\/\\//, '')) + '</a>'
+              : '<span class="rs-dash">—</span>') + '</td>' +
+            '<td class="rs-shots">' + (r.statusOnly
+              ? '<span class="rs-dash">—</span>'
+              : shotUrl
+                ? '<a class="rs-shot-link" href="' + escapeHtml(shotUrl) + '" target="_blank" rel="noopener noreferrer" title="Open the ' + escapeHtml(r.shotKind || 'screenshot') + ' screenshot"><i class="fas fa-image"></i> ' + escapeHtml(r.shotKind || 'Screenshot') + '</a>'
+                : '<span class="rs-shots"><i class="fas fa-image"></i> ' + shotCount + ' capture' + (shotCount === 1 ? '' : 's') + '</span>') + '</td>' +
+            '<td class="rs-dur">' + (r.durationMs ? fmtDur(r.durationMs) : '—') + '</td>' +
+            '<td class="rs-err">' + (r.error
+              ? '<a class="rs-err-badge hub-err-link" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer">View error</a>'
+              : '—') + '</td>' +
+            '<td class="rs-chev">' +
+              '<a class="btn-table btn-table-report" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer" title="Open this script&#39;s section in the session report (reuses one tab)">' +
+                '<i class="fas fa-file-lines"></i> Open report' +
+              '</a>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+
+        const titlePrefix = /^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(s.status || '').toUpperCase())
+          ? 'Live Execution Session'
+          : 'Execution Session';
+
+        return '<div class="rs-card">' +
+          '<div class="rs-card-head">' +
+            '<div class="rs-card-title"><i class="fas fa-layer-group"></i> ' + titlePrefix + ' #' + escapeHtml(s.runNumber != null ? s.runNumber : '—') + '</div>' +
+            '<div class="rs-card-meta">' +
+              '<span><i class="far fa-clock"></i> ' + escapeHtml(when) + '</span>' +
+              '<span><i class="fas fa-list-ul"></i> Total Executions: ' + escapeHtml(s.tests) + '</span>' +
+              '<span>Status: <b>' + escapeHtml(s.status || 'UNKNOWN') + '</b></span>' +
+              '<a class="rs-open" href="' + sessionHref + '" target="_blank" rel="noopener noreferrer">Full report ↗</a>' +
+            '</div>' +
+          '</div>' +
+          '<div class="rs-table-wrap">' +
+            '<table class="rs-table">' +
+              '<thead><tr>' +
+                '<th>Test Script</th><th>Environment</th><th>Sections</th><th>Status</th><th>Attempts</th>' +
+                '<th>URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>' +
+              '</tr></thead>' +
+              '<tbody>' + (rows || '<tr><td colspan="10" class="muted">No executions in this session.</td></tr>') + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      }
+
+      const sessionDates = Array.from(new Set(allSessions.map(function (s) {
+        return localDateKey(s.createdAt || s.completedAt);
+      }).filter(Boolean))).sort().reverse();
+
+      const updatedEl = document.getElementById('reportUpdatedAt');
+      if (updatedEl && DATA.reportUpdatedAt) {
+        updatedEl.textContent = 'archive updated ' + new Date(DATA.reportUpdatedAt).toLocaleString();
+      }
+
+      function updateTabScrollButtons() {
+        const container = document.getElementById('dateTabsContainer');
+        if (!container) return;
+        const hasOverflow = container.scrollWidth > container.clientWidth + 2;
+        const left = document.getElementById('tabScrollLeft');
+        const right = document.getElementById('tabScrollRight');
+        if (left) left.style.display = hasOverflow ? 'flex' : 'none';
+        if (right) right.style.display = hasOverflow ? 'flex' : 'none';
+      }
+
+      function renderForDate(dateKey) {
+        const activeDate = dateKey || sessionDates[0] || '';
+        const container = document.getElementById('dateTabsContainer');
+        if (container) {
+          container.innerHTML = sessionDates.map(function (key) {
+            return '<button type="button" class="date-tab' + (key === activeDate ? ' active' : '') + '" data-date-key="' + escapeHtml(key) + '"><i class="far fa-calendar-check"></i> ' + escapeHtml(dateTabLabel(key)) + '</button>';
+          }).join('');
+          container.querySelectorAll('.date-tab').forEach(function (btn) {
+            btn.addEventListener('click', function () { renderForDate(btn.dataset.dateKey); });
+          });
+          const activeBtn = container.querySelector('.date-tab.active');
+          if (activeBtn) activeBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
+          updateTabScrollButtons();
+        }
+
+        const picker = document.getElementById('reportDatePicker');
+        const clearBtn = document.getElementById('clearReportDateBtn');
+        const hint = document.getElementById('reportFilterHint');
+        const list = document.getElementById('reportSessions');
+
+        if (picker && picker.value !== activeDate) picker.value = activeDate;
+        if (clearBtn) clearBtn.classList.toggle('is-visible', !!activeDate);
+
+        const filtered = activeDate
+          ? allSessions.filter(function (s) { return localDateKey(s.createdAt || s.completedAt) === activeDate; })
+          : allSessions;
+
+        if (hint) {
+          hint.textContent = activeDate
+            ? filtered.length + ' session' + (filtered.length === 1 ? '' : 's') + ' on ' + activeDate
+            : '';
+        }
+
+        if (!list) return;
+        if (!filtered.length) {
+          list.innerHTML = activeDate
+            ? '<div class="report-session-empty">No sessions recorded on ' + escapeHtml(activeDate) + '.</div>'
+            : '<div class="report-session-empty">No sessions recorded in this archive.</div>';
+          return;
+        }
+        list.innerHTML = filtered.map(renderReportSession).join('');
+      }
+
+      const pickerEl = document.getElementById('reportDatePicker');
+      if (pickerEl) {
+        pickerEl.addEventListener('change', function () {
+          renderForDate(pickerEl.value || '');
+        });
+      }
+      const clearBtnEl = document.getElementById('clearReportDateBtn');
+      if (clearBtnEl) {
+        clearBtnEl.addEventListener('click', function () {
+          if (pickerEl) pickerEl.value = '';
+          renderForDate('');
+        });
+      }
+      const leftBtn = document.getElementById('tabScrollLeft');
+      if (leftBtn) {
+        leftBtn.addEventListener('click', function () {
+          const c = document.getElementById('dateTabsContainer');
+          if (c) c.scrollBy({ left: -220, behavior: 'smooth' });
+        });
+      }
+      const rightBtn = document.getElementById('tabScrollRight');
+      if (rightBtn) {
+        rightBtn.addEventListener('click', function () {
+          const c = document.getElementById('dateTabsContainer');
+          if (c) c.scrollBy({ left: 220, behavior: 'smooth' });
+        });
+      }
+      window.addEventListener('resize', updateTabScrollButtons);
+
+      const urlDate = new URLSearchParams(window.location.search).get('date') || DATA.initialDate || '';
+      renderForDate(urlDate);
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 module.exports = {
+  createStoreAdapter,
   getHub,
   getExecution,
   prettyScript,
   buildSessionModel,
   renderSessionHtml,
+  renderHubHtml,
   stageLabel,
   buildExecutionModel,
   diskCaptures,

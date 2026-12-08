@@ -207,6 +207,14 @@ function safeJsonForScript(value) {
 }
 
 function generateReportHtml(data) {
+  const reportViewer = require('./reportViewerService');
+  return reportViewer.renderHubHtml({
+    store: reportViewer.createStoreAdapter(data || {}),
+    reportUpdatedAt: new Date().toISOString(),
+  });
+}
+
+function _legacyGenerateReportHtml(data) {
   const jsonStr = safeJsonForScript(data);
 
   let rawSessions = (data && data.sessions) ? data.sessions : [];

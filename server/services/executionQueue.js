@@ -509,9 +509,20 @@ async function runSingleTestTask(exec, session) {
       if (rj.skipCount !== undefined) exec.skipCount = rj.skipCount;
     } else {
       exec.status = session.stopRequested ? 'STOPPED' : (result.exitCode === 0 ? 'PASS' : 'FAIL');
-      if (session.stopRequested) exec.error = 'Stopped by user';
-      const rawErr = (result.stderr || result.stdout || '').trim();
-      if (rawErr) exec.error = rawErr.substring(0, 300);
+      if (session.stopRequested) {
+        exec.error = 'Stopped by user';
+      } else if (result.exitCode !== 0) {
+        const combined = [result.stderr, result.stdout]
+          .filter((s) => typeof s === 'string' && s.trim())
+          .join('\n')
+          .replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
+          .trim();
+        if (combined) {
+          const detailIdx = combined.search(/^\s*(?:1\)\s+\[|Error:|TypeError:|SyntaxError:|ReferenceError:)/m);
+          const focused = detailIdx > 0 ? combined.slice(detailIdx).trim() : combined;
+          exec.error = focused.length > 4000 ? `${focused.slice(0, 4000)}\n… (truncated)` : focused;
+        }
+      }
     }
   } catch (err) {
     if (session.stopRequested) {

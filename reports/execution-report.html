@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Test Automation Report</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    :root { --accent: #2563eb; }
+    body.hub-standalone {
+      margin: 0;
+      padding: 20px 24px 40px;
+      background: #f5f7fb;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #0f172a;
+    }
+    .hub-shell {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hub-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 2px 2px 4px;
+    }
+    .hub-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .hub-brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hub-archive-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      color: #3730a3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .hub-card-wrap {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .hub-err-link {
+      text-decoration: none;
+    }
+    .hub-err-link:hover {
+      text-decoration: underline;
+    }
+    /* Ensure standalone readability even if /style.css is opened offline */
+    .date-tabs-wrapper { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); flex-wrap: nowrap; width: 100%; box-sizing: border-box; }
+    .report-sessions-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 4px; }
+    .report-sessions-head h3 { margin: 0; font-size: 14px; font-weight: 800; color: #1e293b; }
+    .report-sessions-head .muted { font-size: 12px; color: #64748b; }
+    .btn-table-report { text-decoration: none; }
+    .hub-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all .15s ease;
+    }
+    .hub-back-link:hover {
+      border-color: #2563eb;
+      color: #2563eb;
+      background: #eff6ff;
+    }
+  </style>
+</head>
+<body class="hub-standalone">
+  <div class="hub-shell">
+    <div class="hub-topbar">
+      <div class="hub-brand">
+        <h1><i class="fas fa-vial" style="color: #2563eb;"></i> Test Automation Report</h1>
+        
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <a class="hub-back-link" href="/"><i class="fas fa-arrow-left"></i> Back to dashboard</a>
+      </div>
+    </div>
+
+    <div class="hub-card-wrap">
+      <div class="report-hub">
+        <div class="date-tabs-wrapper" id="reportDateTabs">
+          <div class="date-tabs-header-label"><i class="far fa-calendar-alt"></i> Date Reports</div>
+          <div class="date-search-box">
+            <label for="reportDatePicker"><i class="fas fa-search"></i> Search:</label>
+            <input type="date" id="reportDatePicker" class="date-picker-input" title="Select a date to filter the sessions below" />
+            <button type="button" id="clearReportDateBtn" class="clear-date-btn" title="Clear the date filter"><i class="fas fa-times"></i></button>
+          </div>
+          <div class="date-tabs-divider"></div>
+          <button type="button" class="tab-scroll-btn" id="tabScrollLeft" title="Scroll left" style="display:none"><i class="fas fa-chevron-left"></i></button>
+          <div class="date-tabs-container" id="dateTabsContainer"></div>
+          <button type="button" class="tab-scroll-btn" id="tabScrollRight" title="Scroll right" style="display:none"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <div class="report-sessions-head">
+          <h3><i class="fas fa-clock-rotate-left"></i> Execution sessions <span class="report-filter-hint" id="reportFilterHint"></span></h3>
+          <span class="muted" id="reportUpdatedAt"></span>
+        </div>
+
+        <div class="report-sessions" id="reportSessions">
+          <div class="report-session-empty"><i class="fas fa-circle-notch fa-spin"></i> Loading sessions…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DATA = {"sessions":[{"id":"a5ca9d26-ed3f-4718-ba39-22b26cb7626b","runNumber":2,"status":"STOPPED","createdAt":"2026-12-08T22:27:50.102Z","completedAt":"2026-12-08T22:33:14.978Z","tests":17,"pass":2,"fail":1,"screenshots":27,"scripts":[{"executionId":"5354d805-6dc9-4eb6-abc3-c30c596bec01","shot":"/screenshots/2026-12-08_22-27-50/congo-evisa/payment-application-status.png","shotKind":"Payment Page","statusOnly":false,"script":"congo-evisa.spec.ts","title":"Congo Evisa","status":"PASS","visualStatus":"UNBASELINED","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":11,"visualSummary":{"status":"UNBASELINED","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":11,"errors":0},"attempts":1,"durationMs":111700,"urls":5,"screenshots":11,"tests":1,"pass":1,"fail":0,"error":false,"paymentUrl":"https://congo-evisa.com/visa-payment/Q0QxOTM2MjU0VUdL/","contactUs":"SKIPPED","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T22:27:50.108Z","endTime":"2026-12-08T22:29:44.525Z","testName":"congo-evisa.com — Congo Visa Application","sectionsRun":["Application Flow"]},{"executionId":"e77191a7-bb62-4f5f-afeb-eb64d7faf636","shot":"/screenshots/2026-12-08_22-27-50/egypt-eta/payment-visa-status.png","shotKind":"Payment Page","statusOnly":false,"script":"egypt-eta.spec.ts","title":"Egypt Eta","status":"PASS","visualStatus":"UNBASELINED","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":8,"visualSummary":{"status":"UNBASELINED","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":8,"errors":0},"attempts":1,"durationMs":70300,"urls":4,"screenshots":8,"tests":1,"pass":1,"fail":0,"error":false,"paymentUrl":"https://egypt-eta.com/visa-payment/RTEyODgxNTI1VVJI/","contactUs":"SKIPPED","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T22:29:44.528Z","endTime":"2026-12-08T22:30:57.132Z","testName":"egypt-eta.com — Egypt ETA Application","sectionsRun":["Application Flow"]},{"executionId":"b45f1852-bfab-4fb6-bd68-4252c784ec70","shot":"/screenshots/2026-12-08_22-27-50/evisa-egypt/evisa-egypt-eta-egypt.info---egypt-visa-application-desktop-chromium-failed.png","shotKind":"Screenshot","statusOnly":false,"script":"evisa-egypt.spec.ts","title":"Evisa Egypt","status":"FAIL","visualStatus":"UNBASELINED","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":2,"visualSummary":{"status":"UNBASELINED","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":2,"errors":0},"attempts":2,"durationMs":35500,"urls":1,"screenshots":2,"tests":1,"pass":0,"fail":1,"error":true,"paymentUrl":"","contactUs":"SKIPPED","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T22:30:57.136Z","endTime":"2026-12-08T22:32:12.639Z","testName":"eta-egypt.info — Egypt Visa Application","sectionsRun":["Application Flow"]},{"executionId":"f3b11376-72cc-401a-9e02-22e0d5e49c66","shot":"","shotKind":"","statusOnly":false,"script":"benin-e-visa.spec.ts","title":"Benin E Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":6,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T22:32:12.643Z","endTime":"2026-12-08T22:33:14.978Z","testName":"benin e visa","sectionsRun":["Application Flow"]},{"executionId":"e16bacff-8f7d-4b04-b18d-2da67b187d4d","shot":"","shotKind":"","statusOnly":false,"script":"bahrain-visa.spec.ts","title":"Bahrain Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"bahrain visa","sectionsRun":["Application Flow"]},{"executionId":"f09092cb-df38-4a0e-951b-1b0c709bbcff","shot":"","shotKind":"","statusOnly":false,"script":"lao-evisa.spec.ts","title":"Lao Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"lao evisa","sectionsRun":["Application Flow"]},{"executionId":"8266fc64-f217-403a-99c4-cba9ed53e009","shot":"","shotKind":"","statusOnly":false,"script":"moroccan-visa.spec.ts","title":"Moroccan Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"moroccan visa","sectionsRun":["Application Flow"]},{"executionId":"4834bb71-b106-4b7c-8a2b-3033e246b710","shot":"","shotKind":"","statusOnly":false,"script":"kazakhstan-evisa.spec.ts","title":"Kazakhstan Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"kazakhstan evisa","sectionsRun":["Application Flow"]},{"executionId":"a02f6b7a-9e9a-4900-ada3-a0f9161211ff","shot":"","shotKind":"","statusOnly":false,"script":"namibia-evisa.spec.ts","title":"Namibia Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"namibia evisa","sectionsRun":["Application Flow"]},{"executionId":"9b18d1b2-74f2-4709-9899-458f8b01b333","shot":"","shotKind":"","statusOnly":false,"script":"djibouti-evisa.spec.ts","title":"Djibouti Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"djibouti evisa","sectionsRun":["Application Flow"]},{"executionId":"3930ad91-8ab9-4e7e-b60a-660c96327eff","shot":"","shotKind":"","statusOnly":false,"script":"sa-evisa.spec.ts","title":"Sa Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"sa evisa","sectionsRun":["Application Flow"]},{"executionId":"0ab48a5e-a6fe-4140-9851-f8cb0b49a2b4","shot":"","shotKind":"","statusOnly":false,"script":"kenya-eta.spec.ts","title":"Kenya Eta","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"kenya eta","sectionsRun":["Application Flow"]},{"executionId":"0cb74f5c-5e31-4fad-a7ff-43b662ed7ed2","shot":"","shotKind":"","statusOnly":false,"script":"azerbaijan-visa.spec.ts","title":"Azerbaijan Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"azerbaijan visa","sectionsRun":["Application Flow"]},{"executionId":"345c7813-b94a-47e8-a970-a24cb533a385","shot":"","shotKind":"","statusOnly":false,"script":"evisa-myanmar.spec.ts","title":"Evisa Myanmar","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"evisa myanmar","sectionsRun":["Application Flow"]},{"executionId":"fff0ef49-2dfa-4d13-81ac-2db2e2058ab6","shot":"","shotKind":"","statusOnly":false,"script":"mozambique-evisa.spec.ts","title":"Mozambique Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"mozambique evisa","sectionsRun":["Application Flow"]},{"executionId":"6a7c196a-21b4-4455-951f-d5810f553860","shot":"","shotKind":"","statusOnly":false,"script":"united-kingdom-visa.spec.ts","title":"United Kingdom Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"united kingdom visa","sectionsRun":["Application Flow"]},{"executionId":"35b04aad-faeb-4ef7-8704-5bfad6e7e917","shot":"","shotKind":"","statusOnly":false,"script":"cameroon-evisa.spec.ts","title":"Cameroon Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T22:33:14.978Z","testName":"cameroon evisa","sectionsRun":["Application Flow"]}]},{"id":"28f2b662-05a8-471e-ab8c-48f0a5fe2624","runNumber":1,"status":"STOPPED","createdAt":"2026-12-08T21:31:47.174Z","completedAt":"2026-12-08T21:32:02.947Z","tests":17,"pass":0,"fail":0,"screenshots":0,"scripts":[{"executionId":"c2b5016e-147f-42b4-81bd-66f47860ca15","shot":"","shotKind":"","statusOnly":false,"script":"congo-evisa.spec.ts","title":"Congo Evisa","status":"FAIL","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T21:31:47.180Z","endTime":"2026-12-08T21:31:52.013Z","testName":"congo evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"767e9adb-67e9-40d3-8b5c-4849852f43fc","shot":"","shotKind":"","statusOnly":false,"script":"egypt-eta.spec.ts","title":"Egypt Eta","status":"FAIL","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T21:31:52.017Z","endTime":"2026-12-08T21:31:55.705Z","testName":"egypt eta","sectionsRun":["Application Flow","Status Check"]},{"executionId":"819f2e1f-a9cb-4855-8c64-c221833d7404","shot":"","shotKind":"","statusOnly":false,"script":"evisa-egypt.spec.ts","title":"Evisa Egypt","status":"FAIL","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T21:31:55.708Z","endTime":"2026-12-08T21:31:59.395Z","testName":"evisa egypt","sectionsRun":["Application Flow","Status Check"]},{"executionId":"7a958688-2527-48d6-8c54-d3899bf8f4b3","shot":"","shotKind":"","statusOnly":false,"script":"benin-e-visa.spec.ts","title":"Benin E Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"2026-12-08T21:31:59.398Z","endTime":"2026-12-08T21:32:03.214Z","testName":"benin e visa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"f9b48fbe-17a3-4f99-9b09-160cbab86272","shot":"","shotKind":"","statusOnly":false,"script":"bahrain-visa.spec.ts","title":"Bahrain Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"bahrain visa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"7e97aef4-312e-4af5-9c15-5d19726768d1","shot":"","shotKind":"","statusOnly":false,"script":"lao-evisa.spec.ts","title":"Lao Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"lao evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"90d9ed10-42a8-41eb-b6aa-754670bd31c6","shot":"","shotKind":"","statusOnly":false,"script":"moroccan-visa.spec.ts","title":"Moroccan Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"moroccan visa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"051acdec-8234-4249-bbf0-4e08e2c14ec3","shot":"","shotKind":"","statusOnly":false,"script":"kazakhstan-evisa.spec.ts","title":"Kazakhstan Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"kazakhstan evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"c5d37780-7c29-4037-bb39-be74ed290f81","shot":"","shotKind":"","statusOnly":false,"script":"namibia-evisa.spec.ts","title":"Namibia Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"namibia evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"c5a9ab22-065a-41d9-a5fc-4a35ec6c0982","shot":"","shotKind":"","statusOnly":false,"script":"djibouti-evisa.spec.ts","title":"Djibouti Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"djibouti evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"2bb6e3bf-9616-471d-b117-6ad739a71f6c","shot":"","shotKind":"","statusOnly":false,"script":"sa-evisa.spec.ts","title":"Sa Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"sa evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"32e2833c-f263-4380-a632-76ae5eb341cf","shot":"","shotKind":"","statusOnly":false,"script":"kenya-eta.spec.ts","title":"Kenya Eta","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"kenya eta","sectionsRun":["Application Flow","Status Check"]},{"executionId":"42b91dd9-0e8b-43f9-8423-884feb7bc921","shot":"","shotKind":"","statusOnly":false,"script":"azerbaijan-visa.spec.ts","title":"Azerbaijan Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"azerbaijan visa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"f5b32aed-81a5-4125-b97e-ee0270217b43","shot":"","shotKind":"","statusOnly":false,"script":"evisa-myanmar.spec.ts","title":"Evisa Myanmar","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"evisa myanmar","sectionsRun":["Application Flow","Status Check"]},{"executionId":"37688b46-d817-499c-86c8-009d1e83932e","shot":"","shotKind":"","statusOnly":false,"script":"mozambique-evisa.spec.ts","title":"Mozambique Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"mozambique evisa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"a9c5ba95-8073-4ecf-870b-e0de94b09620","shot":"","shotKind":"","statusOnly":false,"script":"united-kingdom-visa.spec.ts","title":"United Kingdom Visa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"united kingdom visa","sectionsRun":["Application Flow","Status Check"]},{"executionId":"e65fb01b-b775-40d7-8dfd-9c0611506161","shot":"","shotKind":"","statusOnly":false,"script":"cameroon-evisa.spec.ts","title":"Cameroon Evisa","status":"STOPPED","visualStatus":"NONE","visualMismatches":0,"visualMatches":0,"visualCreated":0,"visualErrors":0,"visualUnbaselined":0,"visualSummary":{"status":"NONE","compared":0,"matches":0,"mismatches":0,"created":0,"unbaselined":0,"errors":0},"attempts":2,"durationMs":0,"urls":0,"screenshots":0,"tests":0,"pass":0,"fail":0,"error":true,"paymentUrl":"","contactUs":"","browser":"Chromium","device":"Desktop","project":"Desktop-Chromium","startTime":"","endTime":"2026-12-08T21:32:02.887Z","testName":"cameroon evisa","sectionsRun":["Application Flow","Status Check"]}]}],"reportUpdatedAt":"2026-12-08T23:10:36.793Z","sessionUrlBase":"/reports/session","archiveName":"","initialDate":""};
+      const allSessions = Array.isArray(DATA.sessions) ? DATA.sessions : [];
+      const sessionUrlBase = DATA.sessionUrlBase || '/reports/session';
+
+      function escapeHtml(str) {
+        const s = str == null ? '' : String(str);
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function safeHttpUrl(url) {
+        const s = String(url || '').trim();
+        return /^https?:\/\//i.test(s) ? s : '';
+      }
+
+      function safeRelPath(p) {
+        const s = String(p || '').trim();
+        return s.startsWith('/') && !s.startsWith('//') ? s : '';
+      }
+
+      function fmtDur(ms) {
+        const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+        if (s < 60) return s + 's';
+        const m = Math.floor(s / 60);
+        return m + 'm ' + String(s % 60).padStart(2, '0') + 's';
+      }
+
+      function envPill(icon, label) {
+        if (!label) return '';
+        return '<span class="rs-env-pill"><i class="' + icon + '"></i> ' + escapeHtml(label) + '</span>';
+      }
+
+      function scriptTitle(script) {
+        return String(script || '')
+          .replace(/\.spec\.ts$/, '')
+          .replace(/[-_]/g, ' ')
+          .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      }
+
+      function localDateKey(value) {
+        const d = new Date(value);
+        if (Number.isNaN(d.getTime())) return '';
+        const p = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      }
+
+      function dateTabLabel(key) {
+        const parts = String(key || '').split('-').map(Number);
+        if (parts.length !== 3 || parts.some(function (n) { return !n; })) return key;
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        const now = new Date();
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        const month = dt.toLocaleString('en-US', { month: 'short' });
+        if (key === localDateKey(now)) return 'Today (' + month + ' ' + parts[2] + ')';
+        if (key === localDateKey(yesterday)) return 'Yesterday (' + month + ' ' + parts[2] + ')';
+        return month + ' ' + parts[2] + ', ' + parts[0];
+      }
+
+      function renderReportSession(s) {
+        const when = s.createdAt ? new Date(s.createdAt).toLocaleString() : '';
+        const sessionHref = sessionUrlBase + '/' + encodeURIComponent(s.id);
+        const rows = (Array.isArray(s.scripts) ? s.scripts : []).map(function (r) {
+          const state = String(r.status || '').toUpperCase();
+          const stateClass = /PASS|COMPLETED/.test(state) ? 'ok' : /FAIL|ERROR/.test(state) ? 'bad' : '';
+          const execHref = sessionHref + '#exec-' + encodeURIComponent(r.executionId);
+          const payUrl = safeHttpUrl(r.paymentUrl);
+          const shotUrl = safeRelPath(r.shot);
+          const testCount = Number(r.tests) || 0;
+          const passCount = Number(r.pass) || 0;
+          const failCount = Number(r.fail) || 0;
+          const shotCount = Number(r.screenshots) || 0;
+
+          const visualMismatchCount = Number(r.visualMismatches) || 0;
+          const visualDotHtml = visualMismatchCount > 0
+            ? '<a class="rs-visual-dot" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer" title="' + escapeHtml(visualMismatchCount + ' screenshot' + (visualMismatchCount === 1 ? '' : 's') + ' failed visual comparison — click to inspect') + '" aria-label="' + escapeHtml(visualMismatchCount + ' screenshot comparison failure' + (visualMismatchCount === 1 ? '' : 's')) + '"><span>' + visualMismatchCount + '</span></a>'
+            : '';
+
+          return '<tr class="rs-row">' +
+            '<td class="rs-script">' +
+              '<strong>' + escapeHtml(scriptTitle(r.script)) + '</strong>' +
+              '<div class="rs-file">' + escapeHtml(r.script) + '</div>' +
+              '<div class="rs-tests">' +
+                '<span class="rs-pill info"><i class="fas fa-list-check"></i> ' + testCount + ' Test' + (testCount === 1 ? '' : 's') +
+                  (passCount ? ' · <span class="rs-inline-ok">✓ ' + passCount + ' passed</span>' : '') +
+                  (failCount ? ' · <span class="rs-inline-bad">✗ ' + failCount + ' failed</span>' : '') +
+                '</span>' +
+              '</div>' +
+            '</td>' +
+            '<td class="rs-env"><div class="rs-env-stack">' +
+              (envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')) +
+              (envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')) +
+            '</div></td>' +
+            '<td>' + (Array.isArray(r.sectionsRun) && r.sectionsRun.length
+              ? r.sectionsRun.map(function (sec) { return '<span class="section-chip">' + escapeHtml(sec) + '</span>'; }).join(' ')
+              : '<span class="rs-dash">—</span>') + '</td>' +
+            '<td><span class="rs-state-wrap"><span class="rs-state ' + stateClass + '">' + (stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•') + ' ' + escapeHtml(state || 'UNKNOWN') + '</span>' + visualDotHtml + '</span></td>' +
+            '<td><span class="rs-attempt">Attempt #' + escapeHtml(r.attempts || 1) + '</span></td>' +
+            '<td class="rs-pay">' + (payUrl
+              ? '<a href="' + escapeHtml(payUrl) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(payUrl) + '"><i class="fas fa-link"></i> ' + escapeHtml(payUrl.replace(/^https?:\/\//, '')) + '</a>'
+              : '<span class="rs-dash">—</span>') + '</td>' +
+            '<td class="rs-shots">' + (r.statusOnly
+              ? '<span class="rs-dash">—</span>'
+              : shotUrl
+                ? '<a class="rs-shot-link" href="' + escapeHtml(shotUrl) + '" target="_blank" rel="noopener noreferrer" title="Open the ' + escapeHtml(r.shotKind || 'screenshot') + ' screenshot"><i class="fas fa-image"></i> ' + escapeHtml(r.shotKind || 'Screenshot') + '</a>'
+                : '<span class="rs-shots"><i class="fas fa-image"></i> ' + shotCount + ' capture' + (shotCount === 1 ? '' : 's') + '</span>') + '</td>' +
+            '<td class="rs-dur">' + (r.durationMs ? fmtDur(r.durationMs) : '—') + '</td>' +
+            '<td class="rs-err">' + (r.error
+              ? '<a class="rs-err-badge hub-err-link" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer">View error</a>'
+              : '—') + '</td>' +
+            '<td class="rs-chev">' +
+              '<a class="btn-table btn-table-report" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer" title="Open this script&#39;s section in the session report (reuses one tab)">' +
+                '<i class="fas fa-file-lines"></i> Open report' +
+              '</a>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+
+        const titlePrefix = /^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(s.status || '').toUpperCase())
+          ? 'Live Execution Session'
+          : 'Execution Session';
+
+        return '<div class="rs-card">' +
+          '<div class="rs-card-head">' +
+            '<div class="rs-card-title"><i class="fas fa-layer-group"></i> ' + titlePrefix + ' #' + escapeHtml(s.runNumber != null ? s.runNumber : '—') + '</div>' +
+            '<div class="rs-card-meta">' +
+              '<span><i class="far fa-clock"></i> ' + escapeHtml(when) + '</span>' +
+              '<span><i class="fas fa-list-ul"></i> Total Executions: ' + escapeHtml(s.tests) + '</span>' +
+              '<span>Status: <b>' + escapeHtml(s.status || 'UNKNOWN') + '</b></span>' +
+              '<a class="rs-open" href="' + sessionHref + '" target="_blank" rel="noopener noreferrer">Full report ↗</a>' +
+            '</div>' +
+          '</div>' +
+          '<div class="rs-table-wrap">' +
+            '<table class="rs-table">' +
+              '<thead><tr>' +
+                '<th>Test Script</th><th>Environment</th><th>Sections</th><th>Status</th><th>Attempts</th>' +
+                '<th>URL</th><th>Screenshot</th><th>Duration</th><th>Error details</th><th>Report</th>' +
+              '</tr></thead>' +
+              '<tbody>' + (rows || '<tr><td colspan="10" class="muted">No executions in this session.</td></tr>') + '</tbody>' +
+            '</table>' +
+          '</div>' +
+        '</div>';
+      }
+
+      const sessionDates = Array.from(new Set(allSessions.map(function (s) {
+        return localDateKey(s.createdAt || s.completedAt);
+      }).filter(Boolean))).sort().reverse();
+
+      const updatedEl = document.getElementById('reportUpdatedAt');
+      if (updatedEl && DATA.reportUpdatedAt) {
+        updatedEl.textContent = 'archive updated ' + new Date(DATA.reportUpdatedAt).toLocaleString();
+      }
+
+      function updateTabScrollButtons() {
+        const container = document.getElementById('dateTabsContainer');
+        if (!container) return;
+        const hasOverflow = container.scrollWidth > container.clientWidth + 2;
+        const left = document.getElementById('tabScrollLeft');
+        const right = document.getElementById('tabScrollRight');
+        if (left) left.style.display = hasOverflow ? 'flex' : 'none';
+        if (right) right.style.display = hasOverflow ? 'flex' : 'none';
+      }
+
+      function renderForDate(dateKey) {
+        const activeDate = dateKey || sessionDates[0] || '';
+        const container = document.getElementById('dateTabsContainer');
+        if (container) {
+          container.innerHTML = sessionDates.map(function (key) {
+            return '<button type="button" class="date-tab' + (key === activeDate ? ' active' : '') + '" data-date-key="' + escapeHtml(key) + '"><i class="far fa-calendar-check"></i> ' + escapeHtml(dateTabLabel(key)) + '</button>';
+          }).join('');
+          container.querySelectorAll('.date-tab').forEach(function (btn) {
+            btn.addEventListener('click', function () { renderForDate(btn.dataset.dateKey); });
+          });
+          const activeBtn = container.querySelector('.date-tab.active');
+          if (activeBtn) activeBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
+          updateTabScrollButtons();
+        }
+
+        const picker = document.getElementById('reportDatePicker');
+        const clearBtn = document.getElementById('clearReportDateBtn');
+        const hint = document.getElementById('reportFilterHint');
+        const list = document.getElementById('reportSessions');
+
+        if (picker && picker.value !== activeDate) picker.value = activeDate;
+        if (clearBtn) clearBtn.classList.toggle('is-visible', !!activeDate);
+
+        const filtered = activeDate
+          ? allSessions.filter(function (s) { return localDateKey(s.createdAt || s.completedAt) === activeDate; })
+          : allSessions;
+
+        if (hint) {
+          hint.textContent = activeDate
+            ? filtered.length + ' session' + (filtered.length === 1 ? '' : 's') + ' on ' + activeDate
+            : '';
+        }
+
+        if (!list) return;
+        if (!filtered.length) {
+          list.innerHTML = activeDate
+            ? '<div class="report-session-empty">No sessions recorded on ' + escapeHtml(activeDate) + '.</div>'
+            : '<div class="report-session-empty">No sessions recorded in this archive.</div>';
+          return;
+        }
+        list.innerHTML = filtered.map(renderReportSession).join('');
+      }
+
+      const pickerEl = document.getElementById('reportDatePicker');
+      if (pickerEl) {
+        pickerEl.addEventListener('change', function () {
+          renderForDate(pickerEl.value || '');
+        });
+      }
+      const clearBtnEl = document.getElementById('clearReportDateBtn');
+      if (clearBtnEl) {
+        clearBtnEl.addEventListener('click', function () {
+          if (pickerEl) pickerEl.value = '';
+          renderForDate('');
+        });
+      }
+      const leftBtn = document.getElementById('tabScrollLeft');
+      if (leftBtn) {
+        leftBtn.addEventListener('click', function () {
+          const c = document.getElementById('dateTabsContainer');
+          if (c) c.scrollBy({ left: -220, behavior: 'smooth' });
+        });
+      }
+      const rightBtn = document.getElementById('tabScrollRight');
+      if (rightBtn) {
+        rightBtn.addEventListener('click', function () {
+          const c = document.getElementById('dateTabsContainer');
+          if (c) c.scrollBy({ left: 220, behavior: 'smooth' });
+        });
+      }
+      window.addEventListener('resize', updateTabScrollButtons);
+
+      const urlDate = new URLSearchParams(window.location.search).get('date') || DATA.initialDate || '';
+      renderForDate(urlDate);
+    })();
+  </script>
+</body>
+</html>

@@ -68,23 +68,46 @@ node scripts/visual-baselines.js seed --session <session-id> --block "status ver
 `seed` refuses blocks whose functional status is `FAIL` — a failed flow is not a reference for
 how the page should look. Neither command starts a test.
 
-## Thresholds
+## Thresholds & Automatic Creation
 
 `config.json`:
 
 - `pixelThreshold` — per-pixel colour tolerance handed to `pixelmatch` (default `0.1`).
 - `maxDiffRatio` — share of changed pixels above which a slot is `MISMATCH` (default `0.005`,
   i.e. 0.5%).
+- `autoCreateMissing` — when `true` (default), any capture slot lacking a reference baseline
+  is automatically saved on its first passing run. Subsequent runs compare against this baseline
+  until explicitly updated.
 - `ignore` — regex list of runner-generated diagnostics, never compared.
 
-## Queued update (dashboard "Update baselines on next run")
+## Git Sharing & New Computer Fresh Setup
 
-A mismatched block in the dashboard shows an amber row with a single button. Pressing it only
-records a request (`data/visual-baseline-updates.json`); it never starts a test. On the next run
-the user starts, `server/services/visualBaselineUpdates.js` stages that run's captures under
-`data/visual-baseline-staging/<requestId>/` and promotes them into this directory only when the
-selected block passed functionally and every requested capture is present; otherwise the old
-baselines stay and the reason is recorded on the execution. Default scope is the mismatched
-block and its own captures, not the rest of the spec.
+All baseline PNGs under `visual-baselines/` are tracked by Git (explicitly unignored in `.gitignore`
+via `!visual-baselines/**/*.png`), while test-run evidence under `screenshots/` remains ignored.
+
+1. **Pushing baselines to Git**:
+   ```bash
+   git add visual-baselines/
+   git commit -m "feat(visual): update reference baselines"
+   git push origin main
+   ```
+2. **Fresh setup on a new computer**:
+   When cloning the repository on a new machine (`git clone ...`), all reference baselines are
+   immediately available in `visual-baselines/`.
+3. **Cross-platform fallback**:
+   If baselines were captured on one operating system (e.g. `win32`) and the dashboard is installed
+   on a different OS (e.g. `linux` or `darwin`), the comparison service (`findExistingBaseline`)
+   automatically falls back to compare against the existing committed baseline images. If no baseline
+   exists at all for a slot, the auto-creation engine seeds it from the first passing run on that machine.
+
+## Updating baselines
+
+- **Immediate whole-script update**: Inside the Full Session Report (`/reports/session/:id`),
+  clicking `↻ Update baselines (N)` immediately replaces all failing baseline PNGs with the new
+  screenshots captured in that run.
+- **Queued block update**: In the dashboard Test Blocks modal, clicking `Update baselines on next run`
+  queues the update for the next scheduled run.
+- **CLI update**: `node scripts/visual-baselines.js seed --session <session-id>` selectively promotes
+  reviewed captures.
 
 Raising `maxDiffRatio` hides real changes; prefer a per-slot mask over a global threshold bump.

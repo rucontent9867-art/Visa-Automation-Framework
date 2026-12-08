@@ -1898,6 +1898,9 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (visual && visual.status === 'COMPARE_ERROR') {
           const reason = (visual.items || []).find((i) => i.reason);
           visualBox = `<div class="visual-note">Visual comparison unavailable${reason ? ' — ' + escapeHtml(reason.reason) : ''}</div>`;
+        } else if (visual && (visual.status === 'CREATED' || Number(visual.created) > 0)) {
+          const n = Number(visual.created) || (visual.items || []).filter((i) => i.status === 'CREATED').length || 1;
+          visualBox = `<div class="visual-note" style="color: #1d4ed8;"><i class="fas fa-image"></i> Automatically created ${n} baseline image${n === 1 ? '' : 's'} — future runs will compare against ${n === 1 ? 'it' : 'them'} until updated.</div>`;
         }
 
         itemsHtml += `
@@ -2336,7 +2339,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <td>${Array.isArray(r.sectionsRun) && r.sectionsRun.length
             ? r.sectionsRun.map((section) => `<span class="section-chip">${escapeHtml(section)}</span>`).join(' ')
             : '<span class="rs-dash">—</span>'}</td>
-          <td><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span></td>
+          <td><span class="rs-state-wrap"><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span>${(Number(r.visualMismatches) || 0) > 0 ? `<a class="rs-visual-dot" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener noreferrer" title="${escapeHtml(`${Number(r.visualMismatches)} screenshot${Number(r.visualMismatches) === 1 ? '' : 's'} failed visual comparison — click to inspect`)}" aria-label="${escapeHtml(`${Number(r.visualMismatches)} screenshot comparison failure${Number(r.visualMismatches) === 1 ? '' : 's'}`)}"><span>${Number(r.visualMismatches)}</span></a>` : ''}</span></td>
           <td><span class="rs-attempt">Attempt #${escapeHtml(r.attempts || 1)}</span></td>
           <td class="rs-pay">${r.paymentUrl
             ? `<a href="${escapeHtml(r.paymentUrl)}" target="_blank" rel="noopener" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
@@ -2723,59 +2726,209 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ── Backups List Modal Management ──
+  const deleteAllBackupsWrap = document.getElementById('deleteAllBackupsWrap');
+  let confirmingDeleteBackup = null;
+  let confirmingDeleteAllBackups = false;
+  let cachedBackupsList = [];
+
+  function renderDeleteAllToolbar() {
+    if (!deleteAllBackupsWrap) return;
+    if (cachedBackupsList.length < 2) {
+      confirmingDeleteAllBackups = false;
+      deleteAllBackupsWrap.style.display = 'none';
+      deleteAllBackupsWrap.classList.add('hidden');
+      return;
+    }
+    deleteAllBackupsWrap.classList.remove('hidden');
+    deleteAllBackupsWrap.style.display = 'flex';
+    if (confirmingDeleteAllBackups) {
+      deleteAllBackupsWrap.innerHTML = `
+        <span style="font-size: 12px; color: var(--danger); font-weight: 600;">Delete all ${cachedBackupsList.length}?</span>
+        <button type="button" class="btn btn-danger btn-sm" data-backup-action="confirm-delete-all">
+          <i class="fas fa-check"></i> Yes, Delete All
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" data-backup-action="cancel-delete-all">
+          Cancel
+        </button>
+      `;
+    } else {
+      deleteAllBackupsWrap.innerHTML = `
+        <button type="button" class="btn btn-danger-outline btn-sm" data-backup-action="ask-delete-all" style="margin-left: 0;" title="Delete all saved backup archives">
+          <i class="fas fa-trash-alt"></i> Delete All
+        </button>
+      `;
+    }
+  }
+
+  function renderBackupsList() {
+    if (!backupsListContainer) return;
+    renderDeleteAllToolbar();
+
+    if (cachedBackupsList.length === 0) {
+      backupsListContainer.innerHTML = `
+        <div style="text-align: center; padding: 36px 16px; background: var(--bg-tertiary); border: 1px dashed var(--border); border-radius: 8px; color: var(--text-muted);">
+          <i class="fas fa-box-open fa-2x" style="margin-bottom: 8px; opacity: 0.5;"></i>
+          <p style="margin: 0; font-size: 13.5px; font-weight: 600;">No Backups Found</p>
+          <p style="margin: 4px 0 0 0; font-size: 12px;">When you click "Clear Reports / Reset Test Data", you can choose to create a full backup archive.</p>
+        </div>
+      `;
+      return;
+    }
+
+    backupsListContainer.innerHTML = cachedBackupsList.map(b => {
+      const folderName = String(b.folderName || '');
+      const encodedName = encodeURIComponent(folderName);
+      const dateFormatted = b.createdAt ? new Date(b.createdAt).toLocaleString() : folderName;
+      const screenshots = b.screenshotsCount || 0;
+      const size = b.totalSizeFormatted || 'N/A';
+      const sessions = b.sessionsCount != null ? b.sessionsCount : '—';
+      const execs = b.executionsCount != null ? b.executionsCount : '—';
+      const isConfirming = confirmingDeleteBackup === folderName;
+
+      const actionsHtml = isConfirming
+        ? `
+          <span style="font-size: 12px; color: var(--danger); font-weight: 600;">Delete archive?</span>
+          <button type="button" class="btn btn-danger btn-sm" data-backup-action="confirm-delete" data-backup-name="${escapeHtml(folderName)}">
+            <i class="fas fa-trash-alt"></i> Confirm
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-backup-action="cancel-delete" data-backup-name="${escapeHtml(folderName)}">
+            Cancel
+          </button>
+        `
+        : `
+          <a href="/backups/${encodedName}/reports/execution-report.html" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration: none;" title="Open the archived HTML execution report snapshot in a new tab">
+            <i class="fas fa-external-link-alt"></i> View Report
+          </a>
+          <a href="/backups/${encodedName}/README.txt" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration: none;" title="Open the plain-text backup summary and restore instructions">
+            <i class="fas fa-file-lines"></i> Manifest
+          </a>
+          <button type="button" class="btn btn-danger-outline btn-sm" style="margin-left: 0;" data-backup-action="ask-delete" data-backup-name="${escapeHtml(folderName)}" title="Permanently delete this backup archive">
+            <i class="fas fa-trash-alt"></i> Delete
+          </button>
+        `;
+
+      return `
+        <div style="background: var(--bg-secondary); border: 1px solid ${isConfirming ? '#fecaca' : 'var(--border)'}; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+          <div style="display: flex; flex-direction: column; gap: 3px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <i class="fas fa-archive" style="color: var(--accent);"></i>
+              <strong style="font-family: monospace; font-size: 13px; color: var(--text-primary);">${escapeHtml(folderName)}</strong>
+            </div>
+            <div style="font-size: 11.5px; color: var(--text-muted);">
+              Created: ${escapeHtml(dateFormatted)} &bull; ${escapeHtml(size)} &bull; ${escapeHtml(sessions)} sessions (${escapeHtml(execs)} runs) &bull; ${escapeHtml(screenshots)} screenshots
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            ${actionsHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
   async function loadBackupsList() {
     if (!backupsListContainer) return;
+    confirmingDeleteBackup = null;
+    confirmingDeleteAllBackups = false;
     backupsListContainer.innerHTML = '<div style="text-align: center; padding: 24px; color: var(--text-muted);"><i class="fas fa-spinner fa-spin fa-2x"></i><p style="margin-top: 8px;">Loading backups...</p></div>';
 
     try {
       const res = await fetch('/api/backups');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const backups = data.backups || [];
-
-      if (backups.length === 0) {
-        backupsListContainer.innerHTML = `
-          <div style="text-align: center; padding: 36px 16px; background: var(--bg-tertiary); border: 1px dashed var(--border); border-radius: 8px; color: var(--text-muted);">
-            <i class="fas fa-box-open fa-2x" style="margin-bottom: 8px; opacity: 0.5;"></i>
-            <p style="margin: 0; font-size: 13.5px; font-weight: 600;">No Backups Found</p>
-            <p style="margin: 4px 0 0 0; font-size: 12px;">When you click "Clear Reports / Reset Test Data", you can choose to create a full backup archive.</p>
-          </div>
-        `;
-        return;
-      }
-
-      backupsListContainer.innerHTML = backups.map(b => {
-        const dateFormatted = b.createdAt ? new Date(b.createdAt).toLocaleString() : b.folderName;
-        const screenshots = b.screenshotsCount || 0;
-        const size = b.totalSizeFormatted || 'N/A';
-        const sessions = b.sessionsCount != null ? b.sessionsCount : '—';
-        const execs = b.executionsCount != null ? b.executionsCount : '—';
-
-        return `
-          <div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-            <div style="display: flex; flex-direction: column; gap: 3px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-archive" style="color: var(--accent);"></i>
-                <strong style="font-family: monospace; font-size: 13px; color: var(--text-primary);">${escapeHtml(b.folderName)}</strong>
-              </div>
-              <div style="font-size: 11.5px; color: var(--text-muted);">
-                Created: ${escapeHtml(dateFormatted)} &bull; ${size} &bull; ${sessions} sessions (${execs} runs) &bull; ${screenshots} screenshots
-              </div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <a href="/${escapeHtml(b.relativePath)}/reports/execution-report.html" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration: none;">
-                <i class="fas fa-external-link-alt"></i> View Report
-              </a>
-              <a href="/${escapeHtml(b.relativePath)}/README.txt" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration: none;" title="View backup manifest">
-                <i class="fas fa-file-lines"></i> Manifest
-              </a>
-            </div>
-          </div>
-        `;
-      }).join('');
+      cachedBackupsList = data.backups || [];
+      renderBackupsList();
     } catch (err) {
       console.error('Failed to load backups:', err);
+      cachedBackupsList = [];
+      renderDeleteAllToolbar();
       backupsListContainer.innerHTML = `<div style="color: var(--danger); padding: 16px; font-size: 13px;">Error loading backups: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  async function performDeleteBackup(folderName, triggerBtn) {
+    if (!folderName) return;
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Deleting...';
+    }
+    try {
+      const res = await fetch(`/api/backups/${encodeURIComponent(folderName)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to delete backup (HTTP ${res.status})`);
+      }
+      confirmingDeleteBackup = null;
+      cachedBackupsList = cachedBackupsList.filter(b => b.folderName !== folderName);
+      renderBackupsList();
+      showToast(`Deleted backup ${folderName}`, 'success');
+    } catch (err) {
+      console.error('Failed to delete backup:', err);
+      showToast(err.message || 'Failed to delete backup', 'error');
+      confirmingDeleteBackup = null;
+      renderBackupsList();
+    }
+  }
+
+  async function performDeleteAllBackups(triggerBtn) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Deleting...';
+    }
+    try {
+      const res = await fetch('/api/backups', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || `Failed to delete backups (HTTP ${res.status})`);
+      }
+      confirmingDeleteAllBackups = false;
+      confirmingDeleteBackup = null;
+      cachedBackupsList = [];
+      renderBackupsList();
+      showToast(data.message || 'All backups deleted', 'success');
+    } catch (err) {
+      console.error('Failed to delete all backups:', err);
+      showToast(err.message || 'Failed to delete backups', 'error');
+      confirmingDeleteAllBackups = false;
+      renderDeleteAllToolbar();
+    }
+  }
+
+  if (backupsListContainer) {
+    backupsListContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-backup-action]');
+      if (!btn) return;
+      const action = btn.dataset.backupAction;
+      const folderName = btn.dataset.backupName;
+      if (action === 'ask-delete' && folderName) {
+        confirmingDeleteAllBackups = false;
+        confirmingDeleteBackup = folderName;
+        renderBackupsList();
+      } else if (action === 'cancel-delete') {
+        confirmingDeleteBackup = null;
+        renderBackupsList();
+      } else if (action === 'confirm-delete' && folderName) {
+        performDeleteBackup(folderName, btn);
+      }
+    });
+  }
+
+  if (deleteAllBackupsWrap) {
+    deleteAllBackupsWrap.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-backup-action]');
+      if (!btn) return;
+      const action = btn.dataset.backupAction;
+      if (action === 'ask-delete-all') {
+        confirmingDeleteBackup = null;
+        confirmingDeleteAllBackups = true;
+        renderBackupsList();
+      } else if (action === 'cancel-delete-all') {
+        confirmingDeleteAllBackups = false;
+        renderDeleteAllToolbar();
+      } else if (action === 'confirm-delete-all') {
+        performDeleteAllBackups(btn);
+      }
+    });
   }
 
   function openBackupsModal() {
@@ -2787,6 +2940,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function closeBackupsModal() {
     if (!backupsListModal) return;
+    confirmingDeleteBackup = null;
+    confirmingDeleteAllBackups = false;
     backupsListModal.classList.add('hidden');
     document.body.style.overflow = '';
   }

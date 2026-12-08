@@ -90,13 +90,17 @@ function createBackup(options = {}) {
   let folderName = `backup-${timestamp}`;
 
   if (options.backupName && typeof options.backupName === 'string') {
-    const sanitized = options.backupName.trim().replace(/[^a-zA-Z0-9_\-\.]/g, '_');
+    const sanitized = options.backupName.trim().replace(/[^a-zA-Z0-9_\-\.]/g, '_').replace(/\.{2,}/g, '_').replace(/^\.+/, '');
     if (sanitized.length > 0) {
       folderName = sanitized.startsWith('backup-') ? sanitized : `backup-${sanitized}`;
     }
   }
 
-  const targetBackupDir = path.join(BACKUPS_DIR, folderName);
+  const baseDir = path.resolve(BACKUPS_DIR);
+  const targetBackupDir = path.resolve(baseDir, folderName);
+  if (!targetBackupDir.startsWith(baseDir + path.sep)) {
+    throw new Error('Invalid backup folder name.');
+  }
 
   // Ensure root backups directory and target directory exist
   if (!fs.existsSync(BACKUPS_DIR)) {
@@ -332,7 +336,12 @@ function listBackups() {
       if (fs.existsSync(summaryFile)) {
         try {
           const raw = fs.readFileSync(summaryFile, 'utf8');
-          backups.push(JSON.parse(raw));
+          const parsed = JSON.parse(raw);
+          backups.push({
+            ...parsed,
+            folderName: entry.name,
+            relativePath: `backups/${entry.name}`,
+          });
           continue;
         } catch (e) {}
       }
@@ -359,10 +368,226 @@ function listBackups() {
   }
 }
 
+const SAFE_BACKUP_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
+
+/**
+ * Validate and resolve an existing backup folder path strictly inside BACKUPS_DIR.
+ * Rejects path traversal segments and symbolic links.
+ */
+function resolveExistingBackupDir(folderName) {
+  if (typeof folderName !== 'string' || !SAFE_BACKUP_NAME.test(folderName) || folderName.includes('..')) {
+    const err = new Error('Invalid backup archive name.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const baseDir = path.resolve(BACKUPS_DIR);
+  const targetDir = path.resolve(baseDir, folderName);
+  if (!targetDir.startsWith(baseDir + path.sep)) {
+    const err = new Error('Invalid backup archive path.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!fs.existsSync(targetDir)) {
+    const err = new Error('Backup archive not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const stat = fs.lstatSync(targetDir);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    const err = new Error('Backup archive not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  return targetDir;
+}
+
+/**
+ * Delete a single backup archive directory inside BACKUPS_DIR.
+ */
+function deleteBackup(folderName) {
+  const targetDir = resolveExistingBackupDir(folderName);
+  fs.rmSync(targetDir, { recursive: true, force: false });
+  console.log(`[backupService] Deleted backup archive: ${folderName}`);
+  return { deleted: true, folderName };
+}
+
+/**
+ * Delete all backup archive directories inside BACKUPS_DIR.
+ */
+function deleteAllBackups() {
+  if (!fs.existsSync(BACKUPS_DIR)) {
+    return { deletedCount: 0, deletedFolders: [] };
+  }
+  const baseDir = path.resolve(BACKUPS_DIR);
+  const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+  const deletedFolders = [];
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    if (!SAFE_BACKUP_NAME.test(entry.name) || entry.name.includes('..')) continue;
+    const targetDir = path.resolve(baseDir, entry.name);
+    if (!targetDir.startsWith(baseDir + path.sep)) continue;
+    fs.rmSync(targetDir, { recursive: true, force: false });
+    deletedFolders.push(entry.name);
+  }
+
+  console.log(`[backupService] Deleted ${deletedFolders.length} backup archive(s).`);
+  return { deletedCount: deletedFolders.length, deletedFolders };
+}
+
+const PUBLIC_BACKUP_FILES = {
+  report: path.join('reports', 'execution-report.html'),
+  manifest: 'README.txt',
+};
+
+/**
+ * Resolve an explicitly allowlisted read-only file inside a backup archive.
+ * Never exposes backed-up config/data files under data/.
+ */
+function getBackupPublicFile(folderName, kind) {
+  const relFile = PUBLIC_BACKUP_FILES[kind];
+  if (!relFile) {
+    const err = new Error('Requested backup file is not allowed.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const backupDir = resolveExistingBackupDir(folderName);
+  const filePath = path.resolve(backupDir, relFile);
+  if (!filePath.startsWith(backupDir + path.sep) || !fs.existsSync(filePath)) {
+    const err = new Error('Backup file not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const stat = fs.lstatSync(filePath);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    const err = new Error('Backup file not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  return filePath;
+}
+
+const SAFE_IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+
+/**
+ * Load a backup archive's store.json server-side as a read-only data source
+ * for reportViewerService (never reads or exposes config files like github-config.json).
+ */
+function getBackupReportSource(folderName) {
+  const backupDir = resolveExistingBackupDir(folderName);
+  const storePath = path.resolve(backupDir, 'data', 'store.json');
+  if (!storePath.startsWith(backupDir + path.sep) || !fs.existsSync(storePath)) {
+    return null;
+  }
+  const stat = fs.lstatSync(storePath);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    return null;
+  }
+
+  const raw = fs.readFileSync(storePath, 'utf8');
+  const parsed = JSON.parse(raw);
+
+  let reportUpdatedAt = stat.mtime.toISOString();
+  const summaryPath = path.resolve(backupDir, 'backup-summary.json');
+  if (summaryPath.startsWith(backupDir + path.sep) && fs.existsSync(summaryPath)) {
+    try {
+      const sStat = fs.lstatSync(summaryPath);
+      if (!sStat.isSymbolicLink() && sStat.isFile()) {
+        const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+        if (summary && summary.createdAt) reportUpdatedAt = summary.createdAt;
+      }
+    } catch (_) {}
+  }
+
+  const reportViewer = require('./reportViewerService');
+  const encodedFolder = encodeURIComponent(folderName);
+  return {
+    store: reportViewer.createStoreAdapter(parsed),
+    shotsRoot: path.resolve(backupDir, 'screenshots'),
+    shotsUrlPrefix: `/backups/${encodedFolder}/screenshots`,
+    diffsUrlPrefix: `/backups/${encodedFolder}/visual-diffs`,
+    sessionUrlBase: `/backups/${encodedFolder}/sessions`,
+    reportUpdatedAt,
+    backHref: `/backups/${encodedFolder}/reports/execution-report.html`,
+    backLabel: 'Back to backup report',
+    archiveName: folderName,
+  };
+}
+
+/**
+ * Resolve an allowlisted image file strictly inside a chosen subdirectory of a backup archive.
+ */
+function resolveBackupImageSubfile(folderName, subdirParts, relSubpath, label) {
+  if (typeof relSubpath !== 'string' || !relSubpath || relSubpath.includes('\0') || relSubpath.includes('..')) {
+    const err = new Error(`Invalid ${label} path.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!SAFE_IMAGE_EXT.test(relSubpath)) {
+    const err = new Error('Unsupported file type.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const backupDir = resolveExistingBackupDir(folderName);
+  const subRoot = path.resolve(backupDir, ...subdirParts);
+  if (!subRoot.startsWith(backupDir + path.sep) || !fs.existsSync(subRoot)) {
+    const err = new Error(`${label} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const normalizedRel = relSubpath.replace(/^\/+/, '');
+  const filePath = path.resolve(subRoot, normalizedRel);
+  if (!filePath.startsWith(subRoot + path.sep) || !fs.existsSync(filePath)) {
+    const err = new Error(`${label} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const stat = fs.lstatSync(filePath);
+  if (stat.isSymbolicLink() || !stat.isFile()) {
+    const err = new Error(`${label} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const realRoot = fs.realpathSync(subRoot);
+  const realFile = fs.realpathSync(filePath);
+  if (!realFile.startsWith(realRoot + path.sep)) {
+    const err = new Error(`${label} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  return realFile;
+}
+
+function getBackupScreenshotFile(folderName, relSubpath) {
+  return resolveBackupImageSubfile(folderName, ['screenshots'], relSubpath, 'Screenshot');
+}
+
+function getBackupVisualDiffFile(folderName, relSubpath) {
+  return resolveBackupImageSubfile(folderName, ['reports', 'visual-diffs'], relSubpath, 'Visual diff');
+}
+
 module.exports = {
   createBackup,
   clearAllStoredData,
   listBackups,
+  deleteBackup,
+  deleteAllBackups,
+  getBackupPublicFile,
+  getBackupReportSource,
+  getBackupScreenshotFile,
+  getBackupVisualDiffFile,
   BACKUPS_DIR,
   getTimestampString,
 };

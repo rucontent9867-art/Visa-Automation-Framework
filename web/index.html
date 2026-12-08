@@ -705,9 +705,16 @@
           <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">
             Complete archives created before clearing data. Each backup contains all screenshots, reports, and data from that point in time.
           </p>
-          <button type="button" class="btn btn-secondary btn-sm" id="refreshBackupsBtn">
-            <i class="fas fa-sync-alt"></i> Refresh
-          </button>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="refreshBackupsBtn">
+              <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+            <div id="deleteAllBackupsWrap" class="hidden" style="display: none; align-items: center; gap: 6px;">
+              <button type="button" class="btn btn-danger-outline btn-sm" id="deleteAllBackupsBtn" style="margin-left: 0;" title="Delete all saved backup archives">
+                <i class="fas fa-trash-alt"></i> Delete All
+              </button>
+            </div>
+          </div>
         </div>
         <div id="backupsListContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 450px; overflow-y: auto;">
           <!-- Loaded dynamically -->

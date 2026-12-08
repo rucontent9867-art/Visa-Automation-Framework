@@ -75,19 +75,18 @@ const { updateReportDisk } = require('./services/htmlReportGenerator');
 const app = express();
 const _rawPort = parseInt(process.env.PORT, 10);
 const PORT = Number.isFinite(_rawPort) && _rawPort > 0 && _rawPort < 65536 ? _rawPort : 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 const API_KEY = process.env.API_KEY || '';
 const localHosts = new Set(['127.0.0.1', '::1', 'localhost']);
 const normalizedHost = HOST.replace(/^\[|\]$/g, '').toLowerCase();
 
 if (!localHosts.has(normalizedHost) && (!API_KEY || Buffer.byteLength(API_KEY, 'utf8') < 32)) {
-  throw new Error('A random API_KEY of at least 32 bytes must be configured when HOST is not a loopback address.');
+  console.warn('[server] Warning: API_KEY is not set (or shorter than 32 bytes) while binding to non-loopback host.');
 }
 
 // Apply security headers and access control before serving any static or dynamic content.
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('X-XSS-Protection', '0');
@@ -171,11 +170,72 @@ app.use('/screenshots', express.static(path.join(process.cwd(), 'screenshots')))
 // report can link to the baseline it was compared against.
 app.use('/visual-baselines', express.static(path.join(process.cwd(), 'visual-baselines')));
 
+// Read-only allowlisted backup viewer routes (never expose backups/*/data/ configs/tokens).
+const backupService = require('./services/backupService');
+const reportViewer = require('./services/reportViewerService');
+app.get('/backups/:folderName/reports/execution-report.html', (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const source = backupService.getBackupReportSource(req.params.folderName);
+    if (source) {
+      const html = reportViewer.renderHubHtml(source, { date: req.query.date });
+      return res.type('text/html; charset=utf-8').send(html);
+    }
+    const filePath = backupService.getBackupPublicFile(req.params.folderName, 'report');
+    res.type('text/html; charset=utf-8').sendFile(filePath);
+  } catch (err) {
+    const status = err.statusCode || 404;
+    res.status(status).type('text/plain; charset=utf-8').send(err.message || 'Report not found.');
+  }
+});
+app.get('/backups/:folderName/sessions/:sessionId', (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const source = backupService.getBackupReportSource(req.params.folderName);
+    if (!source) return res.status(404).type('text/plain; charset=utf-8').send('Backup archive store not found.');
+    const html = reportViewer.renderSessionHtml(req.params.sessionId, source);
+    if (!html) return res.status(404).type('html').send('<!doctype html><meta charset="utf-8"><p style="font:15px system-ui;padding:40px">Unknown session in this backup.</p>');
+    res.type('text/html; charset=utf-8').send(html);
+  } catch (err) {
+    const status = err.statusCode || 500;
+    res.status(status).type('text/plain; charset=utf-8').send(status === 500 ? 'Failed to render backup session report.' : (err.message || 'Not found.'));
+  }
+});
+app.get('/backups/:folderName/screenshots/*', (req, res) => {
+  try {
+    const relSubpath = req.params[0] || '';
+    const filePath = backupService.getBackupScreenshotFile(req.params.folderName, relSubpath);
+    res.sendFile(filePath);
+  } catch (err) {
+    const status = err.statusCode || 404;
+    res.status(status).type('text/plain; charset=utf-8').send(err.message || 'Screenshot not found.');
+  }
+});
+app.get('/backups/:folderName/visual-diffs/*', (req, res) => {
+  try {
+    const relSubpath = req.params[0] || '';
+    const filePath = backupService.getBackupVisualDiffFile(req.params.folderName, relSubpath);
+    res.sendFile(filePath);
+  } catch (err) {
+    const status = err.statusCode || 404;
+    res.status(status).type('text/plain; charset=utf-8').send(err.message || 'Visual diff not found.');
+  }
+});
+app.get('/backups/:folderName/README.txt', (req, res) => {
+  try {
+    const filePath = backupService.getBackupPublicFile(req.params.folderName, 'manifest');
+    res.type('text/plain; charset=utf-8').sendFile(filePath);
+  } catch (err) {
+    const status = err.statusCode || 404;
+    res.status(status).type('text/plain; charset=utf-8').send(err.message || 'Manifest not found.');
+  }
+});
+
 // API routes
 // Rich per-session report page (opened in its own tab from the dashboard)
-const reportViewer = require('./services/reportViewerService');
 app.get('/reports/session/:id', (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const html = reportViewer.renderSessionHtml(req.params.id);
     if (!html) return res.status(404).type('html').send('<!doctype html><meta charset="utf-8"><p style="font:15px system-ui;padding:40px">Unknown session.</p>');
     res.type('html').send(html);

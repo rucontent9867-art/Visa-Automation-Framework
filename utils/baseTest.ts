@@ -155,6 +155,28 @@ const REAL_CHROME_UA =
 
 // ─── Extend test ───
 
+function findHeadlessShellExecutable(): string | null {
+  const explicit = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  if (explicit && fs.existsSync(explicit)) return explicit;
+
+  const direct = '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
+  if (fs.existsSync(direct)) return direct;
+
+  const cacheRoot = process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright';
+  try {
+    if (fs.existsSync(cacheRoot)) {
+      const entries = fs.readdirSync(cacheRoot).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse();
+      for (const dir of entries) {
+        const candidate = path.join(cacheRoot, dir, 'chrome-headless-shell-linux64', 'chrome-headless-shell');
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
+  } catch {
+    /* ignore lookup failure and let Playwright report the missing browser */
+  }
+  return null;
+}
+
 export const test = base.extend<MyFixtures>({
   context: async ({}, use, workerInfo) => {
     // One profile per execution (the dashboard passes the spec key); worker index alone is
@@ -164,9 +186,37 @@ export const test = base.extend<MyFixtures>({
     const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
     fs.mkdirSync(userDataDir, { recursive: true });
 
+    let hasFullChromium = false;
+    try {
+      const defaultBin = chromium.executablePath();
+      hasFullChromium = Boolean(defaultBin && fs.existsSync(defaultBin));
+    } catch {
+      hasFullChromium = false;
+    }
+
+    const headlessShell = hasFullChromium ? null : findHeadlessShellExecutable();
+    const linuxSandboxArgs = process.platform === 'linux'
+      ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+      : [];
+    const hasExtensionDir = fs.existsSync(path.join(CAPTCHA_EXTENSION_DIR, 'manifest.json'));
+    const useExtension = hasFullChromium && hasExtensionDir;
+
+    const launchArgs = [
+      ...linuxSandboxArgs,
+      ...(useExtension
+        ? [
+            `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
+            `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
+          ]
+        : []),
+      // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
+      '--disable-blink-features=AutomationControlled',
+    ];
+
     const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: 'chromium',
-      headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
+      ...(headlessShell
+        ? { executablePath: headlessShell, headless: true }
+        : { channel: 'chromium', headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
       viewport: { width: 1920, height: 1080 },
       locale: 'en-US',
       // Deterministic rendering for visual comparison: no reduced-motion animations and a
@@ -174,12 +224,7 @@ export const test = base.extend<MyFixtures>({
       reducedMotion: 'reduce',
       colorScheme: 'light',
       userAgent: process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
-      args: [
-        `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
-        `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
-        // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
-        '--disable-blink-features=AutomationControlled',
-      ],
+      args: launchArgs,
     });
 
     await use(context);

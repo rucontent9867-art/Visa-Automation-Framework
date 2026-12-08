@@ -809,6 +809,75 @@ router.post('/visual-baselines/queue', (req, res) => {
   }
 });
 
+// ── POST /api/visual-baselines/apply ── immediately replace all failing baseline PNGs for a complete script
+router.post('/visual-baselines/apply', (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const executionId = typeof body.executionId === 'string' ? body.executionId.trim() : '';
+    const archiveName = typeof body.archiveName === 'string' ? body.archiveName.trim() : '';
+
+    if (!executionId || executionId.length > 128) {
+      return res.status(400).json({ error: 'Valid executionId is required.' });
+    }
+    if (archiveName && archiveName.length > 128) {
+      return res.status(400).json({ error: 'Invalid archive name.' });
+    }
+
+    const visualBaselineUpdates = require('../services/visualBaselineUpdates');
+
+    if (archiveName) {
+      const backupService = require('../services/backupService');
+      const source = backupService.getBackupReportSource(archiveName);
+      if (!source || !source.store) {
+        return res.status(404).json({ error: 'Backup archive not found.' });
+      }
+      const exec = source.store.getExecution(executionId);
+      if (!exec) {
+        return res.status(404).json({ error: 'Execution not found in backup archive.' });
+      }
+      const outcome = visualBaselineUpdates.applyImmediateForExecution(exec, {
+        shotsRoot: source.shotsRoot,
+        archiveName,
+        mutateExec: false,
+      });
+      return res.json({
+        success: true,
+        isLive: false,
+        updatedCount: outcome.updatedCount,
+        files: outcome.files,
+        appliedAt: outcome.appliedAt,
+      });
+    }
+
+    const exec = store.getExecution(executionId);
+    if (!exec) {
+      return res.status(404).json({ error: 'Execution not found.' });
+    }
+    const outcome = visualBaselineUpdates.applyImmediateForExecution(exec, {
+      shotsRoot: path.resolve(process.cwd(), 'screenshots'),
+      mutateExec: true,
+    });
+    if (typeof store.saveSync === 'function') {
+      store.saveSync();
+    } else {
+      store.save(0);
+    }
+    const { updateReportDisk } = require('../services/htmlReportGenerator');
+    updateReportDisk({ immediate: true });
+
+    return res.json({
+      success: true,
+      isLive: true,
+      updatedCount: outcome.updatedCount,
+      files: outcome.files,
+      appliedAt: outcome.appliedAt,
+    });
+  } catch (err) {
+    const status = Number.isInteger(err && err.statusCode) ? err.statusCode : 400;
+    return res.status(status).json({ error: (err && err.message) || 'Could not update baselines.' });
+  }
+});
+
 // ── GET /api/visual-baselines/updates ── queued requests and what happened to recent ones
 router.get('/visual-baselines/updates', (req, res) => {
   try {
@@ -900,6 +969,38 @@ router.get('/backups', (req, res) => {
     res.json({ success: true, backups });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ── DELETE /api/backups/:folderName ── delete a single backup archive
+router.delete('/backups/:folderName', (req, res) => {
+  try {
+    const backupService = require('../services/backupService');
+    const result = backupService.deleteBackup(req.params.folderName);
+    res.json({
+      success: true,
+      folderName: result.folderName,
+      message: `Deleted backup archive ${result.folderName}.`,
+    });
+  } catch (err) {
+    const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+    res.status(status).json({ error: status === 500 ? 'Failed to delete backup archive.' : err.message });
+  }
+});
+
+// ── DELETE /api/backups ── delete all saved backup archives
+router.delete('/backups', (req, res) => {
+  try {
+    const backupService = require('../services/backupService');
+    const result = backupService.deleteAllBackups();
+    res.json({
+      success: true,
+      deletedCount: result.deletedCount,
+      deletedFolders: result.deletedFolders,
+      message: `Deleted ${result.deletedCount} backup archive${result.deletedCount === 1 ? '' : 's'}.`,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete backup archives.' });
   }
 });
 

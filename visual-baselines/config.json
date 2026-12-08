@@ -1,5 +1,6 @@
 {
   "pixelThreshold": 0.1,
   "maxDiffRatio": 0.005,
+  "autoCreateMissing": true,
   "ignore": ["^test-failed", "^error-context"]
 }
