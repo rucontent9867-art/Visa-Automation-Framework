@@ -409,6 +409,16 @@ function evaluateExecution(exec, options = {}) {
 
     const specKey = slug(path.basename(String(exec.testScript || '')).replace(/\.spec\.ts$/i, '')) || 'spec';
     const project = String(exec.project || 'Desktop-Chromium');
+    const browser = String(exec.browser || '').toLowerCase();
+    const device = String(exec.device || exec.deviceType || '').toLowerCase();
+    const isDesktopChromium = (!browser || browser.includes('chromium') || browser.includes('chrome')) &&
+      (!device || device.includes('desktop'));
+
+    if (!isDesktopChromium) {
+      // Non-desktop or non-chromium runs focus on functional execution; visual comparison is scoped to Desktop Chromium.
+      return exec;
+    }
+
     const viewport = String(exec.viewport || '');
     const platform = options.platform || process.platform;
     const execId = String(exec.id || 'execution');

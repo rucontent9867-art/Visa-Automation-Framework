@@ -29,16 +29,22 @@ const MOBILE_DISALLOWED_SECTIONS = ['Contact Us', 'Watch Page'];
 // Per-section execution requirements. Sections without a rule run everywhere.
 const SECTION_RULES = [
   {
+    name: 'Status Check',
+    browsers: ['chromium'],
+    devices: ['desktop'],
+    reason: 'Status Check is supported only on Desktop Chromium.',
+  },
+  {
     name: 'Contact Us',
     browsers: ['chromium'],
     devices: ['desktop'],
-    reason: 'Contact Us is supported only on Chromium Desktop.',
+    reason: 'Contact Us is supported only on Desktop Chromium.',
   },
   {
     name: 'Watch Page',
     browsers: ['chromium'],
     devices: ['desktop'],
-    reason: 'Watch Page is supported only on Chromium Desktop.',
+    reason: 'Watch Page is supported only on Desktop Chromium.',
   },
 ];
 

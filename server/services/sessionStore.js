@@ -202,9 +202,17 @@ class SessionStore {
   }
 
   nextRunNumber() {
-    if (this.sessions.length === 0) return 1;
-    const maxNum = Math.max(...this.sessions.map(s => s.runNumber || 0));
-    return maxNum + 1;
+    const todayKey = (val) => {
+      const d = val ? new Date(val) : new Date();
+      if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    };
+    const today = todayKey(new Date());
+    const todaySessions = this.sessions.filter((s) => todayKey(s.createdAt) === today);
+    if (todaySessions.length === 0) return 1;
+    const maxNum = Math.max(...todaySessions.map((s) => Number(s.runNumber) || 0));
+    return maxNum > 0 ? maxNum + 1 : todaySessions.length + 1;
   }
 
   upsertSession(session) {

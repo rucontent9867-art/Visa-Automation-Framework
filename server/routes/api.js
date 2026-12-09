@@ -140,6 +140,30 @@ router.get('/health-check', (req, res) => {
     const isLowMemory = freeMemMB < 600;
     const isLinux = process.platform === 'linux';
 
+    // Check unpacked reCAPTCHA solver extension used by Desktop Chromium
+    const captchaExtensionInstalled = fs.existsSync(
+      path.join(process.cwd(), 'extensions', 'free-ai-recaptcha', 'manifest.json')
+    );
+
+    // Check visual baseline diff dependencies (pixelmatch + pngjs)
+    let visualCompareAvailable = false;
+    try {
+      require.resolve('pixelmatch');
+      require.resolve('pngjs');
+      visualCompareAvailable = true;
+    } catch (e) {
+      visualCompareAvailable = false;
+    }
+
+    // Count available spec files
+    let specCount = 0;
+    try {
+      const specDir = path.join(process.cwd(), 'tests', 'spec');
+      if (fs.existsSync(specDir)) {
+        specCount = fs.readdirSync(specDir).filter((f) => /\.(spec|test)\.(ts|js)$/i.test(f)).length;
+      }
+    } catch (e) {}
+
     // Basic store readability check
     let storeReadable = false;
     try {
@@ -151,11 +175,15 @@ router.get('/health-check', (req, res) => {
 
     res.json({
       apiReachable: true,
+      port: Number(process.env.PORT) || 3000,
       appTitle: process.env.APP_TITLE || 'VisaCent Test Automation',
       playwrightAvailable,
       chromiumInstalled,
       firefoxInstalled,
       webkitInstalled,
+      captchaExtensionInstalled,
+      visualCompareAvailable,
+      specCount,
       browserVerificationMode: 'executable_path_only',
       osPlatform: process.platform,
       osNote: isLinux

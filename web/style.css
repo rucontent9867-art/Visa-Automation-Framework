@@ -418,6 +418,20 @@ body {
   transform: rotate(45deg) translate(-1px, -1px);
 }
 
+.checkbox-label:has(input[type="checkbox"]:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: var(--bg-tertiary);
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.checkbox-label:has(input[type="checkbox"]:disabled):hover {
+  border-color: var(--border);
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 .browser-icon {
   font-size: 16px;
   width: 18px;
@@ -2204,6 +2218,8 @@ button, .btn {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .guide-card-header {
@@ -2225,6 +2241,7 @@ button, .btn {
   color: var(--text-secondary);
   line-height: 1.45;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .guide-card-list {
@@ -2238,6 +2255,11 @@ button, .btn {
   line-height: 1.4;
 }
 
+.guide-card-list li {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .guide-card-list code {
   font-family: 'Fira Code', 'Cascadia Code', 'Consolas', monospace;
   background: rgba(0, 0, 0, 0.05);
@@ -2245,6 +2267,10 @@ button, .btn {
   border-radius: 4px;
   font-size: 11.5px;
   color: var(--accent);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 /* ─── Status Badges ─── */
@@ -4504,17 +4530,6 @@ button, .btn {
 
 .status-dot-not-run {
   background: #cbd5e1;
-}
-
-/* Application flow not built yet: the tag is greyed out, but the script stays runnable */
-.status-dot-incomplete {
-  background: #94a3b8;
-  box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.15);
-}
-
-.test-section-tag.incomplete {
-  opacity: 0.75;
-  filter: grayscale(1);
 }
 
 .status-legend {

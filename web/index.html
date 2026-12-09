@@ -58,6 +58,10 @@
         <h2><i class="fas fa-sliders-h"></i> Configuration</h2>
       </div>
       <div class="card-body">
+        <div id="configWarningBanner" class="section-status-banner hidden" style="margin: 0 0 16px 0; background: #fef3c7; border-color: #f59e0b; color: #92400e;">
+          <i class="fas fa-triangle-exclamation"></i>
+          <span id="configWarningText">Status Check, Contact Us, and Watch Page run exclusively on Desktop Chromium. Non-desktop and non-chromium selections have been automatically locked.</span>
+        </div>
         <div class="config-grid">
 
           <!-- Browser Engines & Platforms -->
@@ -447,7 +451,6 @@
           <span class="status-legend-item"><span class="status-dot status-dot-pass"></span>Passed</span>
           <span class="status-legend-item"><span class="status-dot status-dot-stale"></span>Code changed</span>
           <span class="status-legend-item"><span class="status-dot status-dot-fail"></span>Failing</span>
-          <span class="status-legend-item"><span class="status-dot status-dot-incomplete"></span>Incomplete flow</span>
           <span class="status-legend-item"><span class="status-dot status-dot-not-run"></span>Not run</span>
         </div>
 
@@ -835,11 +838,11 @@
       </div>
       <div class="modal-body" style="display: flex; flex-direction: column; gap: 16px;">
         <p style="margin: 0; color: var(--text-secondary); font-size: 13.5px; line-height: 1.5;">
-          Quick structural overview of all project directories, report storage, shared screenshot paths, test specs, and configuration files.
+          Structural overview of project directories, report artifacts, screenshot &amp; visual baseline paths, test suites, utilities, and runtime configuration.
         </p>
 
         <div class="guide-grid">
-          
+
           <!-- Reports Directory -->
           <div class="guide-card">
             <div class="guide-card-header">
@@ -847,11 +850,13 @@
               <span>/reports</span>
             </div>
             <p class="guide-card-desc">
-              Stores generated output report files created automatically after test executions.
+              Stores generated test reports, mirrored report images, and visual comparison diffs.
             </p>
             <ul class="guide-card-list">
-              <li><code>reports/execution-report.html</code>: Standalone interactive dashboard for live test status, summary metrics, and image previews.</li>
-              <li><code>reports/test-reports.xlsx</code>: Auto-updated Excel workbook organized by execution date sheets with clickable image links.</li>
+              <li><code>reports/execution-report.html</code>: Standalone HTML session hub with pass/fail metrics, captured URLs, and image previews.</li>
+              <li><code>reports/test-reports.xlsx</code>: Auto-updated Excel workbook organized by execution date with clickable screenshot links.</li>
+              <li><code>reports/screenshots/&lt;ts&gt;/&lt;spec&gt;/</code>: Static mirror of captured images for standalone report viewing.</li>
+              <li><code>reports/visual-diffs/&lt;execId&gt;/</code>: Pixel-diff images generated when a Desktop Chromium capture mismatches its baseline.</li>
             </ul>
           </div>
 
@@ -862,12 +867,28 @@
               <span>/screenshots</span>
             </div>
             <p class="guide-card-desc">
-              Single shared directory for screenshots used by BOTH the HTML report and Excel report.
+              Single shared directory for runtime screenshots, URL sidecars, and DOM snapshots.
             </p>
             <ul class="guide-card-list">
-              <li><strong>Shared Storage:</strong> Prevents duplicate image files by serving both HTML and Excel reports from one place.</li>
-              <li><strong>Captured Screenshots:</strong> When Screenshot Capture mode is ON, calling <code>captureScreenshot()</code> creates timestamped subfolders: <code>/screenshots/&lt;timestamp&gt;/&lt;spec-name&gt;/&lt;step-name&gt;.png</code>.</li>
-              <li><strong>When Disabled:</strong> When Screenshot Capture is OFF, no screenshot files or folders are created.</li>
+              <li><strong>Named Step Captures:</strong> When Screenshot Capture is ON, <code>captureScreenshot()</code> waits for any reCAPTCHA challenge to clear and saves <code>/screenshots/&lt;ts&gt;/&lt;spec&gt;/&lt;step&gt;.png</code>.</li>
+              <li><strong>Failure &amp; Final Evidence:</strong> Failure screenshots (<code>*-failed.png</code>) and DOM snapshots (<code>dom/*.html</code>) are always saved on failure; passing runs without a payment shot capture <code>*-09b-final-landing.png</code>.</li>
+              <li><strong>URL Sidecar:</strong> <code>captures.json</code> maps each image filename to the exact page URL captured.</li>
+            </ul>
+          </div>
+
+          <!-- Visual Baselines Directory -->
+          <div class="guide-card">
+            <div class="guide-card-header">
+              <i class="fas fa-images" style="color: #0891b2;"></i>
+              <span>/visual-baselines</span>
+            </div>
+            <p class="guide-card-desc">
+              Reviewed reference PNGs used for post-run visual regression checks (Desktop Chromium only).
+            </p>
+            <ul class="guide-card-list">
+              <li><strong>Baseline Path:</strong> <code>visual-baselines/&lt;os&gt;/&lt;project&gt;/&lt;viewport&gt;/&lt;spec&gt;/&lt;block&gt;/&lt;slot&gt;.png</code> (tracked in Git).</li>
+              <li><code>visual-baselines/config.json</code>: Sets <code>pixelThreshold</code>, <code>maxDiffRatio</code>, and <code>autoCreateMissing</code>.</li>
+              <li><code>visual-baselines/masks.json</code>: Narrow CSS selectors masked at capture time for volatile order IDs or dates.</li>
             </ul>
           </div>
 
@@ -878,40 +899,28 @@
               <span>/backups</span>
             </div>
             <p class="guide-card-desc">
-              Stores complete timestamped archives created before clearing reports and data.
+              Timestamped archives created before clearing reports and execution data.
             </p>
             <ul class="guide-card-list">
-              <li><strong>Safe Retention:</strong> Preserves full copies of <code>data/store.json</code>, <code>reports/execution-report.html</code>, <code>reports/test-reports.xlsx</code>, and all screenshots.</li>
-              <li><strong>Viewable & Restorable:</strong> Browse historical HTML reports or inspect manifests via the "View Backups" dialog.</li>
+              <li><strong>Safe Retention:</strong> Preserves <code>data/store.json</code>, HTML/Excel reports, <code>screenshots/</code>, and <code>reports/visual-diffs/</code>.</li>
+              <li><strong>Viewable Archives:</strong> Inspect historical session reports, images, and diffs read-only via the <strong>View Backups</strong> modal.</li>
             </ul>
           </div>
 
-          <!-- Test Specs Directory -->
+          <!-- Tests Directory -->
           <div class="guide-card">
             <div class="guide-card-header">
               <i class="fas fa-code" style="color: #7c3aed;"></i>
-              <span>/tests/spec</span>
+              <span>/tests</span>
             </div>
             <p class="guide-card-desc">
-              Directory containing all Playwright test specification files.
+              Playwright test specs, status verification data, upload fixtures, and flow ledgers.
             </p>
             <ul class="guide-card-list">
-              <li>Contains end-to-end automation scripts that execute Playwright test flows and assertions.</li>
-              <li>Utilizes helper methods for screenshot capturing and custom assertions.</li>
-            </ul>
-          </div>
-
-          <!-- Assets Directory -->
-          <div class="guide-card">
-            <div class="guide-card-header">
-              <i class="fas fa-file-upload" style="color: #0284c7;"></i>
-              <span>/tests/assets</span>
-            </div>
-            <p class="guide-card-desc">
-              Storage for media and document assets required during test execution.
-            </p>
-            <ul class="guide-card-list">
-              <li>Contains sample applicant photos and document attachments uploaded during form submission tests.</li>
+              <li><code>tests/spec/*.spec.ts</code>: Portal E2E scripts (<em>Application Flow</em>, <em>Status Check</em>, <em>Contact Us</em>, <em>Watch Page</em>).</li>
+              <li><code>tests/status-verifications.json</code>: Order ID &amp; passport lookup entries used by Status Check blocks.</li>
+              <li><code>tests/verified-scripts.json</code> &amp; <code>complete-flows.json</code>: Verification ledger driving dashboard status dots.</li>
+              <li><code>tests/assets/10kb.jpg</code>: Standard document/photo upload fixture.</li>
             </ul>
           </div>
 
@@ -922,26 +931,30 @@
               <span>/utils</span>
             </div>
             <p class="guide-card-desc">
-              Test execution framework utilities and helper functions.
+              Shared Playwright fixtures, verifiers, and capture utilities.
             </p>
             <ul class="guide-card-list">
-              <li><code>utils/urlTracker.ts</code>: Automatic URL change listener and explicit tracking utility capturing all navigations, redirects, and payment handoffs.</li>
-              <li><code>utils/screenshot.ts</code>: Helper utility providing <code>captureScreenshot()</code> for saving step-by-step test evidence.</li>
-              <li><code>utils/baseTest.ts</code>: Base Playwright test fixture wrapping execution state, retries, URL tracker, and error handling.</li>
+              <li><code>utils/baseTest.ts</code>: Persistent Desktop Chromium fixture with unpacked reCAPTCHA extension, section skipping, URL tracking, and failure DOM/screenshot capture.</li>
+              <li><code>utils/screenshot.ts</code>: <code>captureScreenshot()</code> &amp; <code>captureDom()</code> with CAPTCHA-clear wait and <code>masks.json</code> masking.</li>
+              <li><code>utils/directUrlVerifier.ts</code>: Multi-stage Status/Complete URL lookup verifier and screenshotter.</li>
+              <li><code>utils/contactUs.ts</code> &amp; <code>utils/watchPage.ts</code>: Dedicated Contact Us and Watch Page helpers.</li>
             </ul>
           </div>
 
-          <!-- Configuration Files -->
+          <!-- Server, Data & Runtime Config -->
           <div class="guide-card">
             <div class="guide-card-header">
               <i class="fas fa-sliders-h" style="color: #d97706;"></i>
-              <span>Configuration Files</span>
+              <span>/server, /data &amp; Config</span>
             </div>
             <p class="guide-card-desc">
-              Project configuration and global settings files.
+              Backend services, persisted state, browser extensions, and Playwright configuration.
             </p>
             <ul class="guide-card-list">
-              <li><code>test-config.json</code>: Main configuration file controlling target form inputs, concurrency, retries, and screenshot capture toggles.</li>
+              <li><code>server/services/sectionPolicy.js</code>: Enforces section targets (<em>Application Flow</em> on all browsers/devices; <em>Status Check</em>, <em>Contact Us</em> &amp; <em>Watch Page</em> on Desktop Chromium only).</li>
+              <li><code>data/store.json</code> &amp; <code>ai-models-config.json</code>: Saved sessions, dashboard settings, and AI healer endpoints.</li>
+              <li><code>playwright.config.ts</code> &amp; <code>.temp-run-config.mjs</code>: Default projects/timeouts and per-run generated runner config.</li>
+              <li><code>extensions/free-ai-recaptcha/</code>: Unpacked reCAPTCHA solver loaded in Desktop Chromium.</li>
             </ul>
           </div>
 

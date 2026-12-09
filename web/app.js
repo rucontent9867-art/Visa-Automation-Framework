@@ -319,6 +319,10 @@ document.addEventListener('DOMContentLoaded', () => {
     return total;
   }
 
+  function getEnabledSections() {
+    return Array.from(enabledSections);
+  }
+
   async function refreshCompatibility() {
     const sections = getEnabledSections();
     const browsers = getSelectedBrowsers();
@@ -370,8 +374,35 @@ document.addEventListener('DOMContentLoaded', () => {
     return set;
   }
 
-  function getEnabledSections() {
-    return Array.from(enabledSections);
+  function updateBrowserDeviceLockState() {
+    const restrictedSections = ['Status Check', 'Contact Us', 'Watch Page'];
+    const hasRestricted = restrictedSections.some(sec => enabledSections.has(sec));
+
+    const browserChromium = document.getElementById('browser-chromium');
+    const browserFirefox = document.getElementById('browser-firefox');
+    const browserWebkit = document.getElementById('browser-webkit');
+    const deviceDesktop = document.getElementById('device-desktop');
+    const deviceAndroid = document.getElementById('device-android');
+    const deviceIos = document.getElementById('device-ios');
+    const warningBanner = document.getElementById('configWarningBanner');
+
+    if (hasRestricted) {
+      if (browserChromium) { browserChromium.checked = true; browserChromium.disabled = true; }
+      if (browserFirefox) { browserFirefox.checked = false; browserFirefox.disabled = true; }
+      if (browserWebkit) { browserWebkit.checked = false; browserWebkit.disabled = true; }
+      if (deviceDesktop) { deviceDesktop.checked = true; deviceDesktop.disabled = true; }
+      if (deviceAndroid) { deviceAndroid.checked = false; deviceAndroid.disabled = true; }
+      if (deviceIos) { deviceIos.checked = false; deviceIos.disabled = true; }
+      if (warningBanner) { warningBanner.classList.remove('hidden'); }
+    } else {
+      if (browserChromium) { browserChromium.disabled = false; }
+      if (browserFirefox) { browserFirefox.disabled = false; }
+      if (browserWebkit) { browserWebkit.disabled = false; }
+      if (deviceDesktop) { deviceDesktop.disabled = false; }
+      if (deviceAndroid) { deviceAndroid.disabled = false; }
+      if (deviceIos) { deviceIos.disabled = false; }
+      if (warningBanner) { warningBanner.classList.add('hidden'); }
+    }
   }
 
   function toggleSection(sectionName) {
@@ -388,6 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       enabledSections.add(sectionName);
     }
+    updateBrowserDeviceLockState();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -399,6 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
     availableSections.forEach((s) => {
       if (!DISABLED_SECTIONS.has(s.name)) enabledSections.add(s.name);
     });
+    updateBrowserDeviceLockState();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -408,6 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function resetSections() {
     enabledSections = defaultEnabledSections();
+    updateBrowserDeviceLockState();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -488,10 +522,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // ── Traffic-light dots: pass / stale (code changed) / fail / incomplete / not run ──
-  // The ledger still records the finer reasons ("partial", "parked"), but the dashboard shows
-  // exactly five states: a partial run is an incomplete flow, a parked script is failing.
-  const STATUS_DOT_STATE = { partial: 'incomplete' };
+  // ── Traffic-light dots: pass / stale (code changed) / fail / not run ──
+  // The ledger may still record finer reasons ("partial", "incomplete"), which map to the
+  // four UI dot states (partial is amber like stale; incomplete falls back to not-run).
+  const STATUS_DOT_STATE = { partial: 'stale', incomplete: 'not-run' };
 
   function paintStatusDots() {
     if (!testList) return;
@@ -562,6 +596,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       }
 
+      updateBrowserDeviceLockState();
       renderSectionCheckboxes();
       renderTestGrid();
       updateSummary();
@@ -659,11 +694,10 @@ document.addEventListener('DOMContentLoaded', () => {
               const isIncompatible = isEnabled && info && info.compatible === false;
               const isLimited = isEnabled && !isIncompatible && info && info.reason;
               const status = (specStatusMap[test] || {})[sec] || { state: 'not-run', detail: 'Not run yet' };
-              // Five states only: pass / stale (code changed) / fail / incomplete / not run.
+              // Four states only: pass / stale (code changed) / fail / not run.
               const state = STATUS_DOT_STATE[status.state] || status.state;
               const compatNote = (isIncompatible || isLimited) && info.reason ? ` — ${info.reason}` : '';
               const statusTitle = `${sec}: ${isIncompatible ? `Skipped — ${info.reason}` : status.detail}${compatNote && !isIncompatible ? compatNote : ''}`;
-              const isGrey = state === 'incomplete';
               // The icon describes the section's state, not merely that it is enabled:
               // a tick used to be printed for unrun/failing sections, which read as "passed".
               const stateIcon = !isEnabled || isIncompatible
@@ -675,7 +709,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : state === 'stale'
                       ? 'fa-clock-rotate-left'
                       : 'fa-minus';
-              return `<span class="test-section-tag ${isEnabled && !isIncompatible ? 'active' : 'skipped'}${isGrey ? ' incomplete' : ''}" data-section="${escapeHtml(sec)}" title="${escapeHtml(statusTitle)}">
+              return `<span class="test-section-tag ${isEnabled && !isIncompatible ? 'active' : 'skipped'}" data-section="${escapeHtml(sec)}" title="${escapeHtml(statusTitle)}">
                 <span class="status-dot status-dot-${state}" title="${escapeHtml(statusTitle)}"></span>
                 <i class="fas ${stateIcon}"></i> ${escapeHtml(sec)}${isEnabled && !isIncompatible ? '' : ' (Skipped)'}
               </span>`;
@@ -3229,6 +3263,9 @@ document.addEventListener('DOMContentLoaded', () => {
         chromiumInstalled: false,
         firefoxInstalled: false,
         webkitInstalled: false,
+        captchaExtensionInstalled: false,
+        visualCompareAvailable: false,
+        storeReadable: false,
         totalMemMB: 0,
         freeMemMB: 0,
         cpuCores: 0,
@@ -3244,7 +3281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderHealthStatus(data) {
     // Determine overall state: 'ready' | 'warning' | 'error' | 'disconnected'
     let state = 'ready';
-    let overallText = 'System Ready — Primary Chromium engine active & operational';
+    let overallText = 'System Ready — Desktop Chromium & core services operational';
     let badgeText = 'System Ready';
 
     if (!data.apiReachable) {
@@ -3253,15 +3290,19 @@ document.addEventListener('DOMContentLoaded', () => {
       badgeText = 'Disconnected';
     } else if (!data.playwrightAvailable || !data.chromiumInstalled) {
       state = 'error';
-      overallText = 'Action Needed — Primary test framework or Chromium engine missing';
+      overallText = 'Action Needed — Playwright framework or Chromium engine missing';
       badgeText = 'Engine Missing';
     } else if (data.isLowMemory) {
       state = 'warning';
       overallText = 'Notice — System memory is low, batch concurrency throttled';
       badgeText = 'Low Memory';
+    } else if (!data.captchaExtensionInstalled || data.storeReadable === false) {
+      state = 'warning';
+      overallText = 'System Ready with Warnings — Check action guidance below';
+      badgeText = 'System Warning';
     } else {
       state = 'ready';
-      overallText = 'System Ready — All mandatory checks passed (Chromium ready)';
+      overallText = 'System Ready — All mandatory checks passed (Desktop Chromium ready)';
       badgeText = 'System Ready';
     }
 
@@ -3293,17 +3334,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const items = [
         {
           title: 'Backend API',
-          subtitle: data.apiReachable ? 'Express server active on port 3000' : 'Server endpoint unreachable',
+          subtitle: data.apiReachable
+            ? `Express server active on port ${data.port || 3000}`
+            : 'Server endpoint unreachable',
           status: data.apiReachable ? 'ready' : 'disconnected',
           badge: data.apiReachable ? 'Connected' : 'Offline',
           icon: 'fa-server'
         },
         {
-          title: 'SSE Stream Connection',
-          subtitle: 'Real-time execution updates channel',
-          status: 'ready',
-          badge: 'Active',
-          icon: 'fa-network-wired'
+          title: 'Data Store & Specs',
+          subtitle: !data.apiReachable
+            ? 'Unavailable while backend is offline'
+            : data.storeReadable
+              ? `data/store.json healthy (${data.specCount ?? 0} spec files loaded)`
+              : 'Unable to read data/store.json',
+          status: !data.apiReachable ? 'muted' : (data.storeReadable ? 'ready' : 'error'),
+          badge: !data.apiReachable ? 'Offline' : (data.storeReadable ? 'Healthy' : 'Error'),
+          icon: 'fa-database'
         },
         {
           title: 'Playwright Framework',
@@ -3313,31 +3360,57 @@ document.addEventListener('DOMContentLoaded', () => {
           icon: 'fa-vial'
         },
         {
-          title: 'Chromium Engine',
-          subtitle: data.chromiumInstalled ? 'Chromium browser binary ready (Primary)' : 'Chromium binary not downloaded',
+          title: 'Chromium Engine (Primary)',
+          subtitle: data.chromiumInstalled
+            ? 'Desktop Chromium ready (all sections & visual comparison)'
+            : 'Chromium binary not downloaded',
           status: data.chromiumInstalled ? 'ready' : 'error',
           badge: data.chromiumInstalled ? 'Installed' : 'Missing',
           icon: 'fa-chrome'
         },
         {
+          title: 'reCAPTCHA Solver Extension',
+          subtitle: data.captchaExtensionInstalled
+            ? 'Unpacked extension ready for Desktop Chromium'
+            : 'extensions/free-ai-recaptcha missing (Status/Contact captchas may block)',
+          status: !data.apiReachable ? 'muted' : (data.captchaExtensionInstalled ? 'ready' : 'warning'),
+          badge: !data.apiReachable ? 'Unknown' : (data.captchaExtensionInstalled ? 'Loaded' : 'Missing'),
+          icon: 'fa-shield-halved'
+        },
+        {
+          title: 'Visual Comparison Engine',
+          subtitle: data.visualCompareAvailable
+            ? 'pixelmatch & pngjs ready (Desktop Chromium baselines)'
+            : 'pixelmatch / pngjs packages unavailable',
+          status: !data.apiReachable ? 'muted' : (data.visualCompareAvailable ? 'ready' : 'warning'),
+          badge: !data.apiReachable ? 'Unknown' : (data.visualCompareAvailable ? 'Ready' : 'Unavailable'),
+          icon: 'fa-images'
+        },
+        {
           title: 'Firefox Engine (Optional)',
-          subtitle: data.firefoxInstalled ? 'Firefox browser binary ready' : 'Optional secondary engine (not required)',
+          subtitle: data.firefoxInstalled
+            ? 'Firefox binary ready (Application Flow only)'
+            : 'Optional — used for Application Flow only',
           status: data.firefoxInstalled ? 'ready' : 'muted',
           badge: data.firefoxInstalled ? 'Installed' : 'Optional',
           icon: 'fa-firefox-browser'
         },
         {
           title: 'WebKit Engine (Optional)',
-          subtitle: data.webkitInstalled ? 'WebKit Safari engine ready' : 'Optional secondary engine (not required)',
+          subtitle: data.webkitInstalled
+            ? 'WebKit Safari ready (Application Flow only)'
+            : 'Optional — used for Application Flow only',
           status: data.webkitInstalled ? 'ready' : 'muted',
           badge: data.webkitInstalled ? 'Installed' : 'Optional',
           icon: 'fa-safari'
         },
         {
           title: 'System Memory & CPU',
-          subtitle: `${data.freeMemMB}MB free / ${data.totalMemMB}MB total (${data.cpuCores} vCPUs)`,
-          status: data.isLowMemory ? 'warning' : 'ready',
-          badge: data.isLowMemory ? 'Low RAM' : 'Adequate',
+          subtitle: data.totalMemMB
+            ? `${data.freeMemMB}MB free / ${data.totalMemMB}MB total (${data.cpuCores} vCPUs · ${data.osPlatform || 'linux'})`
+            : 'System metrics unavailable',
+          status: !data.apiReachable ? 'muted' : (data.isLowMemory ? 'warning' : 'ready'),
+          badge: !data.apiReachable ? 'Unknown' : (data.isLowMemory ? 'Low RAM' : 'Adequate'),
           icon: 'fa-microchip'
         }
       ];
@@ -3379,14 +3452,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!data.apiReachable) {
       tips.push('Ensure the Express backend server is running on port 3000.');
     }
+    if (data.apiReachable && data.storeReadable === false) {
+      tips.push('Verify <code>data/store.json</code> exists and is valid JSON.');
+    }
     if (!data.playwrightAvailable) {
       tips.push('Run <code>npm install</code> in terminal to install @playwright/test.');
     }
-
     if (!data.chromiumInstalled) {
       tips.push('To install the primary Chromium browser engine: <code>npx playwright install chromium</code>');
     }
-
+    if (data.apiReachable && !data.captchaExtensionInstalled) {
+      tips.push('Run <code>npm run captcha:extension</code> to unpack the reCAPTCHA solver extension into <code>extensions/free-ai-recaptcha</code>.');
+    }
     if (data.isLowMemory) {
       tips.push(`Free RAM is low (${data.freeMemMB}MB). Lower the Batch Concurrency setting to avoid memory throttling.`);
     }
