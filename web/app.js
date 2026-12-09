@@ -1165,6 +1165,8 @@ document.addEventListener('DOMContentLoaded', () => {
         batchSize,
         retries,
         timeouts,
+        enabledSections: getEnabledSections(),
+        disabledSections: getDisabledSections(),
       };
       isRunActive = true;
       showProgressPanel(data.sessionId, data.runNumber, data.totalExecutions, batchSize);
@@ -2110,9 +2112,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let actionBtnHtml = '<span class="empty-cell">—</span>';
     if (exec.status === 'PENDING') {
-      actionBtnHtml = `<button id="cancel-btn-${exec.id}" class="btn-table btn-table-cancel" onclick="cancelExec('${exec.id}')"><i class="fas fa-ban"></i> Cancel</button>`;
+      actionBtnHtml = `<button id="cancel-btn-${escapeHtml(exec.id)}" class="btn-table btn-table-cancel" onclick="cancelExec('${escapeHtml(exec.id)}')"><i class="fas fa-ban"></i> Cancel</button>`;
     } else if (exec.status === 'FAIL') {
-      actionBtnHtml = `<button id="retry-btn-${exec.id}" class="btn-table btn-table-retry" onclick="retrySingleExec('${exec.id}')" title="Rerun this failed test case" ${isRunActive ? 'disabled' : ''}><i class="fas fa-rotate-right"></i> Rerun</button>`;
+      actionBtnHtml = `<button id="retry-btn-${escapeHtml(exec.id)}" class="btn-table btn-table-retry" onclick="retrySingleExec('${escapeHtml(exec.id)}')" title="Rerun this failed test case" ${isRunActive ? 'disabled' : ''}><i class="fas fa-rotate-right"></i> Rerun</button>`;
     }
 
     const attempts = exec.retries != null ? (exec.retries + 1) : 1;
@@ -2196,7 +2198,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const latestUrl = latestJourneyUrl;
       payUrlHtml = `
         <div class="url-cell-wrapper">
-          <button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal('${exec.id}')" title="View all ${shownUrls.length} captured URLs during application">
+          <button type="button" class="btn-table btn-table-url-multiple" onclick="openUrlsModal('${escapeHtml(exec.id)}')" title="View all ${shownUrls.length} captured URLs during application">
             <i class="fas fa-layer-group"></i> ${shownUrls.length} URLs
           </button>
 
@@ -2289,7 +2291,7 @@ document.addEventListener('DOMContentLoaded', () => {
       errorHtml = `
         <div class="error-cell-wrapper">
           <span class="error-preview" title="${escapeHtml(exec.error)}">${escapeHtml(shortErr)}</span>
-          <button type="button" class="btn-table btn-table-details" onclick="openErrorModal('${exec.id}')">
+          <button type="button" class="btn-table btn-table-details" onclick="openErrorModal('${escapeHtml(exec.id)}')">
             <i class="fas fa-external-link-alt"></i> View Details
           </button>
         </div>
@@ -2303,7 +2305,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const sCount = exec.skipCount ?? exec.testBlocks.filter(b => b.status === 'SKIPPED').length;
       testBlocksBadge = `
         <div class="test-blocks-summary-wrapper">
-          <button type="button" class="btn-test-blocks" onclick="openTestBlocksModal('${exec.id}')" title="Inspect all ${exec.testBlocks.length} test cases in this spec">
+          <button type="button" class="btn-test-blocks" onclick="openTestBlocksModal('${escapeHtml(exec.id)}')" title="Inspect all ${exec.testBlocks.length} test cases in this spec">
             <span class="tb-count-badge"><i class="fas fa-list-check"></i> ${exec.testBlocks.length} Tests:</span>
             ${pCount > 0 ? `<span class="block-pill block-pill-pass"><i class="fas fa-check"></i> ${pCount} passed</span>` : ''}
             ${fCount > 0 ? `<span class="block-pill block-pill-fail"><i class="fas fa-times"></i> ${fCount} failed</span>` : ''}
