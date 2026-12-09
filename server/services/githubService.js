@@ -7,6 +7,7 @@
 
 const { execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const CONFIG_FILE = path.join(process.cwd(), 'data', 'github-config.json');
@@ -57,7 +58,15 @@ function assertSafeRef(value, label = 'ref') {
  * `$(...)` and newlines inside a commit message or URL are inert data rather than syntax.
  * (The previous implementation built a shell string and only blocklisted a few characters.)
  */
-function runGitArgs(args) {
+function sanitizeGitMessage(msg, token) {
+  let text = String(msg || '');
+  if (token) {
+    text = text.split(token).join('***');
+  }
+  return text.replace(/(https?:\/\/)([^/\s@]+)@/gi, '$1***@');
+}
+
+function runGitArgs(args, options = {}) {
   if (!Array.isArray(args) || args.length === 0) {
     return Promise.reject(new Error('Empty git command rejected'));
   }
@@ -66,14 +75,40 @@ function runGitArgs(args) {
     return Promise.reject(new Error('Unsafe git command rejected'));
   }
   const fullArgs = ['-c', 'safe.directory=*', ...argv];
+  const env = options.env ? { ...process.env, ...options.env } : process.env;
+  const redactToken = options.redactToken || '';
   return new Promise((resolve, reject) => {
-    execFile('git', fullArgs, { cwd: process.cwd(), maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
+    execFile('git', fullArgs, { cwd: process.cwd(), env, maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
       if (error) {
-        return reject(new Error(stderr || error.message));
+        return reject(new Error(sanitizeGitMessage(stderr || error.message, redactToken)));
       }
       resolve(stdout ? stdout.trim() : '');
     });
   });
+}
+
+async function runAuthenticatedGitArgs(args, token) {
+  if (!token) {
+    return runGitArgs(args, { env: { GIT_TERMINAL_PROMPT: '0' } });
+  }
+  const askpassFile = path.join(
+    os.tmpdir(),
+    `va-git-askpass-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.sh`
+  );
+  const script = '#!/bin/sh\ncase "$1" in\n  *Username*) printf "%s\\n" "x-access-token" ;;\n  *) printf "%s\\n" "$VA_GIT_ASKPASS_TOKEN" ;;\nesac\n';
+  fs.writeFileSync(askpassFile, script, { mode: 0o700 });
+  try {
+    return await runGitArgs(args, {
+      env: {
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_ASKPASS: askpassFile,
+        VA_GIT_ASKPASS_TOKEN: String(token),
+      },
+      redactToken: String(token),
+    });
+  } finally {
+    try { fs.rmSync(askpassFile, { force: true }); } catch (_) {}
+  }
 }
 
 /**
@@ -197,16 +232,13 @@ async function configureRemote() {
     throw new Error('Repository URL not configured.');
   }
 
-  let remoteUrl = config.repoUrl;
+  let remoteUrl = String(config.repoUrl).trim();
   if (!remoteUrl.endsWith('.git')) {
     remoteUrl += '.git';
   }
-  if (config.token) {
-    // Inject token into https URL: https://TOKEN@github.com/owner/repo.git
-    if (remoteUrl.startsWith('https://')) {
-      const cleanUrl = remoteUrl.replace(/^https:\/\/[^@]+@/, 'https://');
-      remoteUrl = cleanUrl.replace('https://', `https://${config.token}@`);
-    }
+  // Never store credentials in .git/config; strip any embedded user/token if present.
+  if (remoteUrl.startsWith('https://')) {
+    remoteUrl = remoteUrl.replace(/^https:\/\/[^@]+@/, 'https://');
   }
 
   try {
@@ -215,7 +247,7 @@ async function configureRemote() {
     // Ignore if origin didn't exist
   }
 
-  await runGitArgs(['remote', 'add', 'origin', String(remoteUrl)]);
+  await runGitArgs(['remote', 'add', 'origin', remoteUrl]);
   if (config.authorName && config.authorEmail) {
     await runGitArgs(['config', 'user.name', String(config.authorName)]);
     await runGitArgs(['config', 'user.email', String(config.authorEmail)]);
@@ -254,7 +286,7 @@ async function pushChanges(commitMessage, targetBranch) {
   }
 
   try {
-    await runGitArgs(['push', '-u', 'origin', finalBranch]);
+    await runAuthenticatedGitArgs(['push', '-u', 'origin', finalBranch], config.token);
   } catch (pushErr) {
     // If push is rejected due to workflow scope, auto-untrack .github and retry
     if (pushErr.message && pushErr.message.includes("without 'workflow' scope")) {
@@ -268,7 +300,7 @@ async function pushChanges(commitMessage, targetBranch) {
           await runGit('git add .gitignore');
         }
         await runGitArgs(['commit', '--amend', '--no-edit']).catch(() => {});
-        await runGitArgs(['push', '-u', 'origin', finalBranch]);
+        await runAuthenticatedGitArgs(['push', '-u', 'origin', finalBranch], config.token);
         return {
           ok: true,
           success: true,
@@ -450,7 +482,7 @@ async function pullVersion(versionName) {
   }
 
   if (isTag) {
-    await runGitArgs(['fetch', 'origin', '--tags', '--prune']);
+    await runAuthenticatedGitArgs(['fetch', 'origin', '--tags', '--prune'], config.token);
     await runGitArgs(['checkout', targetRef]);
     return {
       ok: true,
@@ -462,13 +494,13 @@ async function pullVersion(versionName) {
   }
 
   // Otherwise, branch pull
-  await runGitArgs(['fetch', 'origin', '--prune']);
+  await runAuthenticatedGitArgs(['fetch', 'origin', '--prune'], config.token);
   try {
     await runGitArgs(['checkout', targetRef]);
   } catch (e) {
     await runGitArgs(['checkout', '-b', targetRef, `origin/${targetRef}`]);
   }
-  await runGitArgs(['pull', 'origin', targetRef]);
+  await runAuthenticatedGitArgs(['pull', 'origin', targetRef], config.token);
 
   return { ok: true, success: true, detached: false, ref: targetRef, message: `Successfully updated framework to version '${targetRef}'!` };
 }
@@ -542,7 +574,7 @@ async function rollbackToTag(tag) {
   }
 
   await configureRemote();
-  await runGitArgs(['fetch', 'origin', '--tags', '--prune']);
+  await runAuthenticatedGitArgs(['fetch', 'origin', '--tags', '--prune'], config.token);
   await runGitArgs(['checkout', targetTag]);
 
   return {

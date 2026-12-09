@@ -48,6 +48,11 @@ const CANONICAL_PATTERNS = [
     regex: /\b(feedback|review|rating|testimonials?)\b/i,
   },
   {
+    id: 'watch-page',
+    name: 'Watch Page',
+    regex: /\b(watch\s*page|video\s*watch|submitwatchpagecomment|comment\s*on\s*(?:the\s*)?video)\b/i,
+  },
+  {
     id: 'application-flow',
     name: 'Application Flow',
     regex: /\b(application|apply|submission|form|e-?form|registration|signup|onboarding|general\s*details|document\s*upload|upload\s*documents?|attachments?)\b/i,
@@ -183,13 +188,16 @@ function detectTestSection(title, precedingCode = '', blockCode = '', describeCo
     }
   }
 
-  // 8. Code body heuristics (e.g. page.goto to contact-us, status, etc.)
+  // 8. Code body heuristics (e.g. page.goto to contact-us, status, or helper calls)
   if (blockCode) {
+    if (/\bsubmitWatchPageComment\b/i.test(blockCode)) return 'Watch Page';
+    if (/\bsubmitContactUsForm\b/i.test(blockCode)) return 'Contact Us';
     const urlMatch = blockCode.match(/page\.goto\s*\(\s*['"`]([^'"`]+)['"`]/i);
     if (urlMatch) {
       const url = urlMatch[1].toLowerCase();
       if (url.includes('contact')) return 'Contact Us';
       if (url.includes('status') || url.includes('track')) return 'Status Check';
+      if (url.includes('watch')) return 'Watch Page';
       if (url.includes('faq') || url.includes('help')) return 'FAQ & Help';
     }
   }
@@ -199,32 +207,169 @@ function detectTestSection(title, precedingCode = '', blockCode = '', describeCo
 }
 
 /**
- * Parses all test() blocks from a spec file content
- *
- * @param {string} content Full spec file text
- * @returns {Array<{ title: string, section: string, sectionId: string, line: number, tags: string[] }>}
+ * Replaces JS/TS line comments and block comments with spaces while preserving
+ * exact line breaks and leaving string/template/regex literals untouched.
  */
+function stripCommentsPreservingLines(src) {
+  let out = '';
+  const n = src.length;
+  let state = 'code'; // 'code' | 'sq' | 'dq' | 'tpl' | 'regex' | 'line' | 'block'
+  let escaped = false;
+  let lastSignificant = '';
+  let lastWord = '';
+
+  const canStartRegex = () => {
+    if (!lastSignificant) return true;
+    if ('(,=:[!&|?;{}+-*~^%<>'.includes(lastSignificant)) return true;
+    return /^(return|throw|case|in|of|typeof|instanceof|void|delete|await|yield|else|do)$/.test(lastWord);
+  };
+
+  for (let i = 0; i < n; i++) {
+    const ch = src[i];
+    const next = i + 1 < n ? src[i + 1] : '';
+
+    if (state === 'line') {
+      if (ch === '\n') {
+        out += '\n';
+        state = 'code';
+      } else {
+        out += ' ';
+      }
+      continue;
+    }
+
+    if (state === 'block') {
+      if (ch === '*' && next === '/') {
+        out += '  ';
+        i++;
+        state = 'code';
+      } else {
+        out += ch === '\n' ? '\n' : ' ';
+      }
+      continue;
+    }
+
+    if (state === 'sq' || state === 'dq' || state === 'tpl' || state === 'regex') {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if ((state === 'sq' && ch === "'") || (state === 'dq' && ch === '"') || (state === 'tpl' && ch === '`') || (state === 'regex' && ch === '/')) {
+        state = 'code';
+        lastSignificant = ch;
+        lastWord = '';
+      }
+      continue;
+    }
+
+    // state === 'code'
+    if (ch === '/' && next === '/') {
+      out += '  ';
+      i++;
+      state = 'line';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      out += '  ';
+      i++;
+      state = 'block';
+      continue;
+    }
+    if (ch === "'") {
+      out += ch;
+      state = 'sq';
+      continue;
+    }
+    if (ch === '"') {
+      out += ch;
+      state = 'dq';
+      continue;
+    }
+    if (ch === '`') {
+      out += ch;
+      state = 'tpl';
+      continue;
+    }
+    if (ch === '/' && canStartRegex()) {
+      out += ch;
+      state = 'regex';
+      continue;
+    }
+
+    out += ch;
+    if (!/\s/.test(ch)) {
+      if (/[A-Za-z0-9_$]/.test(ch)) {
+        lastWord = /[A-Za-z0-9_$]/.test(lastSignificant) ? lastWord + ch : ch;
+      } else {
+        lastWord = '';
+      }
+      lastSignificant = ch;
+    }
+  }
+  return out;
+}
+
 /**
- * A test() block ends at the first line that closes it at column 0 (`});`). Everything in
- * this repo follows that shape, so the span is unambiguous without a full parser.
+ * Counts net curly brace delta ({ minus }) on a comment-stripped line outside quotes/backticks.
  */
-function blockSpan(lines, startIdx) {
-  let end = lines.length - 1;
-  for (let k = startIdx; k < lines.length; k++) {
-    if (/^\}\);?\s*$/.test(lines[k])) {
+function countBracesOutsideStrings(line) {
+  let opens = 0;
+  let closes = 0;
+  let quote = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') opens++;
+    else if (ch === '}') closes++;
+  }
+  return { opens, closes };
+}
+
+/**
+ * Extracts a single test() block's span using balanced curly brace depth
+ * (falling back to EOF if braces are unbalanced).
+ */
+function blockSpan(strippedLines, startIdx) {
+  let depth = 0;
+  let seenOpen = false;
+  let end = strippedLines.length - 1;
+  for (let k = startIdx; k < strippedLines.length; k++) {
+    const { opens, closes } = countBracesOutsideStrings(strippedLines[k]);
+    if (opens > 0) seenOpen = true;
+    depth += opens - closes;
+    if (seenOpen && depth <= 0) {
       end = k;
       break;
     }
   }
-  return lines.slice(startIdx, end + 1);
+  return strippedLines.slice(startIdx, end + 1);
 }
 
 /**
  * Fingerprint of one test block. Blank lines and trailing spaces are normalised so that
  * formatting churn does not invalidate a run, while any real code change does.
  */
-function hashBlock(lines, startIdx) {
-  const text = blockSpan(lines, startIdx)
+function hashBlock(strippedLines, startIdx) {
+  const text = blockSpan(strippedLines, startIdx)
     .map((l) => l.replace(/\s+$/, ''))
     .join('\n')
     .replace(/\n{2,}/g, '\n')
@@ -233,51 +378,78 @@ function hashBlock(lines, startIdx) {
 }
 
 function parseSpecContent(content) {
-  const lines = content.split('\n');
+  const rawLines = content.split('\n');
+  const strippedLines = stripCommentsPreservingLines(content).split('\n');
   const results = [];
 
-  // Track describe block stack
-  let currentDescribe = '';
+  // Track nested test.describe blocks by brace depth so closing a describe resets context cleanly.
+  let braceDepth = 0;
+  const describeStack = []; // Array<{ title: string, baseDepth: number, seenOpen: boolean }>
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  for (let i = 0; i < strippedLines.length; i++) {
+    const line = strippedLines[i];
+    const trimmed = line.trim();
 
-    // Detect test.describe
-    const descMatch = line.match(/test\.describe\s*(?:\.\w+)?\s*\(\s*(['"`])(.*?)\1/);
-    if (descMatch) {
-      currentDescribe = descMatch[2];
-    }
+    if (trimmed) {
+      // Detect test.describe(...)
+      const descMatch = line.match(/test\.describe\s*(?:\.\w+)?\s*\(\s*(['"`])(.*?)\1/);
+      if (descMatch) {
+        describeStack.push({
+          title: descMatch[2],
+          baseDepth: braceDepth,
+          seenOpen: false,
+        });
+      }
 
-    // Detect test( or test.only( or test.skip(
-    const testMatch = line.match(/(?:^|\s)test(?:\.(?:only|skip))?\s*\(\s*(['"`])(.*?)\1/);
-    if (testMatch) {
-      const title = testMatch[2];
-      const lineNum = i + 1;
+      // Detect active (non-commented) test( or test.only( or test.skip(
+      const testMatch = line.match(/(?:^|\s)test(?:\.(?:only|skip))?\s*\(\s*(['"`])(.*?)\1/);
+      if (testMatch) {
+        const title = testMatch[2];
+        const lineNum = i + 1;
 
-      // Extract preceding 10 lines for comments
-      const startPre = Math.max(0, i - 10);
-      const precedingCode = lines.slice(startPre, i).join('\n');
+        // Extract preceding 10 raw lines so explicit // SECTION: comments above active tests still work
+        const startPre = Math.max(0, i - 10);
+        const precedingCode = rawLines.slice(startPre, i).join('\n');
 
-      // Extract subsequent 30 lines for block body heuristics
-      const endPost = Math.min(lines.length, i + 35);
-      const blockCode = lines.slice(i, endPost).join('\n');
+        // Extract subsequent lines from the comment-stripped block body
+        const blockCode = blockSpan(strippedLines, i).slice(0, 45).join('\n');
 
-      // Extract tags
-      const tags = (title.match(/@([a-zA-Z0-9_-]+)/g) || []).map((t) => t.toLowerCase());
+        // Extract tags
+        const tags = (title.match(/@([a-zA-Z0-9_-]+)/g) || []).map((t) => t.toLowerCase());
 
-      const section = detectTestSection(title, precedingCode, blockCode, currentDescribe);
-      const sectionId = getSectionId(section);
+        const currentDescribe = describeStack.length > 0 ? describeStack[describeStack.length - 1].title : '';
+        const section = detectTestSection(title, precedingCode, blockCode, currentDescribe);
+        const sectionId = getSectionId(section);
 
-      results.push({
-        title,
-        section,
-        sectionId,
-        line: lineNum,
-        tags,
-        // Per-block fingerprint: status is tracked per section, so the fingerprint of the
-        // block(s) in that section decides whether its evidence is still valid.
-        hash: hashBlock(lines, i),
-      });
+        results.push({
+          title,
+          section,
+          sectionId,
+          line: lineNum,
+          tags,
+          // Per-block fingerprint: status is tracked per section, so the fingerprint of the
+          // block(s) in that section decides whether its evidence is still valid.
+          hash: hashBlock(strippedLines, i),
+        });
+      }
+
+      const { opens, closes } = countBracesOutsideStrings(line);
+      if (opens > 0) {
+        for (const entry of describeStack) {
+          if (braceDepth + opens > entry.baseDepth) {
+            entry.seenOpen = true;
+          }
+        }
+      }
+      braceDepth += opens - closes;
+      while (describeStack.length > 0) {
+        const top = describeStack[describeStack.length - 1];
+        if (top.seenOpen && braceDepth <= top.baseDepth) {
+          describeStack.pop();
+        } else {
+          break;
+        }
+      }
     }
   }
 

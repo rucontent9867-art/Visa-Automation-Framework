@@ -16,6 +16,10 @@ import {
   test as base,
   expect,
   chromium,
+  firefox,
+  webkit,
+  Browser,
+  BrowserContext,
   Page,
   TestInfo,
 } from '@playwright/test';
@@ -179,12 +183,15 @@ function findHeadlessShellExecutable(): string | null {
 
 export const test = base.extend<MyFixtures>({
   context: async ({}, use, workerInfo) => {
-    // One profile per execution (the dashboard passes the spec key); worker index alone is
-    // not enough because every dashboard execution runs in its own process.
-    const profileId =
-      process.env.PLAYWRIGHT_PROFILE_ID || `w${workerInfo.workerIndex}`;
-    const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
-    fs.mkdirSync(userDataDir, { recursive: true });
+    const projectUse = (workerInfo.project?.use || {}) as Record<string, any>;
+    const projectName = workerInfo.project?.name || '';
+    const targetBrowserName = (projectUse.browserName || 'chromium') as 'chromium' | 'firefox' | 'webkit';
+    const isMobileDevice = Boolean(projectUse.isMobile) || /iphone|ipad|android|ios|pixel|mobile/i.test(projectName);
+    const isDesktopChromium = targetBrowserName === 'chromium' && !isMobileDevice;
+
+    const linuxSandboxArgs = process.platform === 'linux'
+      ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+      : [];
 
     let hasFullChromium = false;
     try {
@@ -193,42 +200,97 @@ export const test = base.extend<MyFixtures>({
     } catch {
       hasFullChromium = false;
     }
-
     const headlessShell = hasFullChromium ? null : findHeadlessShellExecutable();
-    const linuxSandboxArgs = process.platform === 'linux'
-      ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
-      : [];
-    const hasExtensionDir = fs.existsSync(path.join(CAPTCHA_EXTENSION_DIR, 'manifest.json'));
-    const useExtension = hasFullChromium && hasExtensionDir;
 
-    const launchArgs = [
-      ...linuxSandboxArgs,
-      ...(useExtension
-        ? [
-            `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
-            `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
-          ]
-        : []),
-      // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
-      '--disable-blink-features=AutomationControlled',
-    ];
+    if (isDesktopChromium) {
+      // One profile per execution (the dashboard passes the spec key); worker index alone is
+      // not enough because every dashboard execution runs in its own process.
+      const hasExplicitProfileId = Boolean(process.env.PLAYWRIGHT_PROFILE_ID);
+      const profileId = process.env.PLAYWRIGHT_PROFILE_ID || `w${workerInfo.workerIndex}`;
+      const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
+      fs.mkdirSync(userDataDir, { recursive: true });
 
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      ...(headlessShell
-        ? { executablePath: headlessShell, headless: true }
-        : { channel: 'chromium', headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
-      viewport: { width: 1920, height: 1080 },
-      locale: 'en-US',
-      // Deterministic rendering for visual comparison: no reduced-motion animations and a
-      // fixed light colour scheme, so captures do not depend on OS preferences.
+      const hasExtensionDir = fs.existsSync(path.join(CAPTCHA_EXTENSION_DIR, 'manifest.json'));
+      const useExtension = hasFullChromium && hasExtensionDir;
+
+      const launchArgs = [
+        ...linuxSandboxArgs,
+        ...(useExtension
+          ? [
+              `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
+              `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
+            ]
+          : []),
+        // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
+        '--disable-blink-features=AutomationControlled',
+      ];
+
+      const context = await chromium.launchPersistentContext(userDataDir, {
+        ...(headlessShell
+          ? { executablePath: headlessShell, headless: true }
+          : { channel: 'chromium', headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
+        viewport: projectUse.viewport || { width: 1920, height: 1080 },
+        locale: projectUse.locale || 'en-US',
+        // Deterministic rendering for visual comparison: no reduced-motion animations and a
+        // fixed light colour scheme, so captures do not depend on OS preferences.
+        reducedMotion: 'reduce',
+        colorScheme: 'light',
+        ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
+        userAgent: projectUse.userAgent || process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
+        args: launchArgs,
+      });
+
+      try {
+        await use(context);
+      } finally {
+        await context.close().catch(() => {});
+        if (hasExplicitProfileId) {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        }
+      }
+      return;
+    }
+
+    // Non-Desktop-Chromium projects (Firefox, WebKit, Android, iOS):
+    // Launch the requested browser engine with genuine device emulation options.
+    const browserType = targetBrowserName === 'firefox' ? firefox : targetBrowserName === 'webkit' ? webkit : chromium;
+    let launchedBrowser: Browser;
+
+    if (targetBrowserName === 'chromium') {
+      launchedBrowser = await browserType.launch({
+        ...(headlessShell
+          ? { executablePath: headlessShell, headless: true }
+          : { headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
+        args: [...linuxSandboxArgs, '--disable-blink-features=AutomationControlled'],
+      });
+    } else {
+      launchedBrowser = await browserType.launch({
+        headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
+      });
+    }
+
+    const contextOptions: Parameters<Browser['newContext']>[0] = {
+      viewport: projectUse.viewport || { width: 1920, height: 1080 },
+      locale: projectUse.locale || 'en-US',
       reducedMotion: 'reduce',
       colorScheme: 'light',
-      userAgent: process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
-      args: launchArgs,
-    });
+      ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
+    };
+    if (projectUse.userAgent) contextOptions.userAgent = projectUse.userAgent;
+    if (typeof projectUse.deviceScaleFactor === 'number') contextOptions.deviceScaleFactor = projectUse.deviceScaleFactor;
+    if (typeof projectUse.hasTouch === 'boolean') contextOptions.hasTouch = projectUse.hasTouch;
+    // Playwright's Firefox engine does not support the `isMobile` context option.
+    if (typeof projectUse.isMobile === 'boolean' && targetBrowserName !== 'firefox') {
+      contextOptions.isMobile = projectUse.isMobile;
+    }
 
-    await use(context);
-    await context.close();
+    const context: BrowserContext = await launchedBrowser.newContext(contextOptions);
+    try {
+      await use(context);
+    } finally {
+      await context.close().catch(() => {});
+      await launchedBrowser.close().catch(() => {});
+    }
   },
   page: async ({ page }, use) => {
     // Automatically setup URL tracker to capture all navigations & redirects
@@ -295,9 +357,23 @@ test.beforeEach(async ({ page }, testInfo: TestInfo) => {
     .filter(Boolean);
   if (disabledList.length === 0) return;
 
-  const title = (testInfo.title || '').toLowerCase();
+  const fullTitle = (Array.isArray(testInfo.titlePath) && testInfo.titlePath.length > 0
+    ? testInfo.titlePath.join(' ')
+    : (testInfo.title || '')
+  ).toLowerCase();
+
+  const matchesDisabledSection = (titleText: string, disabled: string): boolean => {
+    if (!disabled) return false;
+    if (titleText.includes(disabled)) return true;
+    if (/contact/.test(disabled)) return /\b(contact\s*(us|form)|inquiry|enquiry)\b/i.test(titleText);
+    if (/status/.test(disabled)) return /\b(status\s*(check|verification)|visa\s*status|complete\s*partially|track\s*application)\b/i.test(titleText);
+    if (/watch/.test(disabled)) return /\b(watch\s*page|comment\s*on\s*(the\s*)?video|submitwatchpagecomment)\b/i.test(titleText);
+    if (/application/.test(disabled)) return /\b(application|apply|submission|registration|general\s*details|document\s*upload)\b/i.test(titleText);
+    return false;
+  };
+
   for (const disabled of disabledList) {
-    if (disabled && title.includes(disabled)) {
+    if (matchesDisabledSection(fullTitle, disabled)) {
       test.skip(true, `Test block skipped because section "${disabled}" is disabled`);
       return;
     }
@@ -653,6 +729,8 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     } catch (cuErr: any) {
       contactUsStatus = 'FAIL';
       contactUsReason = cuErr?.message || 'Contact Us check failed.';
+    } finally {
+      clearCapturedScreenshots();
     }
   }
 
@@ -690,11 +768,16 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   };
 
   // Write result JSON to .temp-results/
-  // Filename is deterministic — same test+device+browser accumulates or overwrites on retry
+  // Keyed by executionId when triggered via dashboard so concurrent runs never collide.
   const resultDir = path.join(process.cwd(), '.temp-results');
   fs.mkdirSync(resultDir, { recursive: true });
 
-  const resultFileName = `${testKey}__${device}__${browser}.json`;
+  const safeExecId = process.env.PLAYWRIGHT_EXECUTION_ID
+    ? process.env.PLAYWRIGHT_EXECUTION_ID.replace(/[^A-Za-z0-9_-]/g, '-')
+    : '';
+  const resultFileName = safeExecId
+    ? `${testKey}__${device}__${browser}__${safeExecId}.json`
+    : `${testKey}__${device}__${browser}.json`;
   const resultFilePath = path.join(resultDir, resultFileName);
 
   let existingBlocks: any[] = [];
@@ -847,16 +930,24 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
       }
       return out;
     })(),
-    // Keep the failing block's evidence: a later passing block (e.g. Contact Us) must not
-    // overwrite the URL/DOM where the run actually died, and every shot stays in the report.
+    // Keep the failing block's evidence only when a block is still failing; once a retry
+    // turns a failed attempt into RETRY_PASS, stale `-failed.png` / failureUrl must drop.
     failureUrl:
-      failureUrl !== 'N/A' ? failureUrl : (existingResult?.failureUrl && existingResult.failureUrl !== 'N/A' ? existingResult.failureUrl : 'N/A'),
+      failureUrl !== 'N/A'
+        ? failureUrl
+        : (hasFail && existingResult?.failureUrl && existingResult.failureUrl !== 'N/A' ? existingResult.failureUrl : 'N/A'),
     failureDomPath:
       failureDomPath !== 'N/A'
         ? failureDomPath
-        : (existingResult?.failureDomPath && existingResult.failureDomPath !== 'N/A' ? existingResult.failureDomPath : 'N/A'),
+        : (hasFail && existingResult?.failureDomPath && existingResult.failureDomPath !== 'N/A' ? existingResult.failureDomPath : 'N/A'),
     screenshots: Array.from(
-      new Set([...(existingResult?.screenshots || []), ...screenshots])
+      new Set(
+        existingBlocks.flatMap((b: any) => {
+          const blockShots = Array.isArray(b.screenshots) ? b.screenshots : [];
+          const primary = b.screenshotPath && b.screenshotPath !== 'N/A' ? [b.screenshotPath] : [];
+          return [...blockShots, ...primary];
+        })
+      )
     ),
     testBlocks: existingBlocks,
     passCount: existingBlocks.filter((b: any) => b.status === 'PASS' || b.status === 'RETRY_PASS').length,

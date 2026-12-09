@@ -48,26 +48,47 @@ function killExecution(executionId) {
 module.exports.killAllChildren = killAllChildren;
 module.exports.killExecution = killExecution;
 
-function cleanTempResultForExecution(testKey, device, browser) {
+function sanitizeExecutionId(executionId) {
+  return executionId ? String(executionId).replace(/[^A-Za-z0-9_-]/g, '-') : '';
+}
+
+function getTempResultPath(tempDir, testKey, device, browser, safeExecutionId) {
+  const filename = safeExecutionId
+    ? `${testKey}__${device}__${browser}__${safeExecutionId}.json`
+    : `${testKey}__${device}__${browser}.json`;
+  return path.join(tempDir, filename);
+}
+
+function cleanTempResultForExecution(testKey, device, browser, executionId) {
   const tempDir = path.join(process.cwd(), '.temp-results');
   if (!fs.existsSync(tempDir)) {
     fs.mkdirSync(tempDir, { recursive: true });
     return;
   }
-  const targetFile = path.join(tempDir, `${testKey}__${device}__${browser}.json`);
+  const safeExecId = sanitizeExecutionId(executionId);
+  const targetFile = getTempResultPath(tempDir, testKey, device, browser, safeExecId);
   if (fs.existsSync(targetFile)) {
     try { fs.unlinkSync(targetFile); } catch (_) {}
   }
 }
 
-function readResultJsonForExecution(testKey, device, browser) {
+function readResultJsonForExecution(testKey, device, browser, executionId) {
   const tempDir = path.join(process.cwd(), '.temp-results');
-  const targetFile = path.join(tempDir, `${testKey}__${device}__${browser}.json`);
-  if (!fs.existsSync(targetFile)) return null;
+  const safeExecId = sanitizeExecutionId(executionId);
+  const scopedFile = getTempResultPath(tempDir, testKey, device, browser, safeExecId);
+  const legacyFile = getTempResultPath(tempDir, testKey, device, browser, '');
+  const targetFile = fs.existsSync(scopedFile)
+    ? scopedFile
+    : (safeExecId && fs.existsSync(legacyFile) ? legacyFile : null);
+  if (!targetFile) return null;
 
   try {
     const content = fs.readFileSync(targetFile, 'utf8');
-    return JSON.parse(content);
+    const parsed = JSON.parse(content);
+    if (safeExecId && targetFile === scopedFile) {
+      try { fs.unlinkSync(targetFile); } catch (_) {}
+    }
+    return parsed;
   } catch (err) {
     console.error(`[testRunner] Failed to read result JSON for ${testKey}:`, err.message);
     return null;
@@ -76,7 +97,8 @@ function readResultJsonForExecution(testKey, device, browser) {
 
 async function runSingleExecution({ testFile, executionId, browser, device, retries = 0, headless = true, enableScreenshotCapture = false, contactUsEnabled = false, sessionTimestamp, timeouts, disabledSections, enabledSections }, onEvent) {
   const testKey = path.basename(testFile).replace(/\.(spec|test)\.(ts|js)$/, '');
-  cleanTempResultForExecution(testKey, device, browser);
+  const safeExecutionId = sanitizeExecutionId(executionId);
+  cleanTempResultForExecution(testKey, device, browser, safeExecutionId);
 
   // Resolve the sections once through the shared policy. Application Flow runs on every
   // browser/device; Contact Us and Watch Page are Chromium Desktop only. There is no
@@ -185,6 +207,7 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
           // Playwright processes fight over the same user-data dir and the second one
           // dies with "Target page, context or browser has been closed".
           PLAYWRIGHT_PROFILE_ID: String(executionId || `${testKey}-${Date.now()}`).replace(/[^A-Za-z0-9_-]/g, '-'),
+          PLAYWRIGHT_EXECUTION_ID: safeExecutionId,
           PLAYWRIGHT_HEADLESS: effectiveHeadless ? 'true' : 'false',
           DISABLED_SECTIONS: effectiveDisabledSections.join('|||'),
           ENABLED_SECTIONS: effectiveEnabledSections.join('|||'),
@@ -234,7 +257,7 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
         if (executionId) _childByExecution.delete(executionId);
       }
       cleanupConfig(configPath);
-      const resultJson = readResultJsonForExecution(testKey, device, browser);
+      const resultJson = readResultJsonForExecution(testKey, device, browser, safeExecutionId);
       resolve({
         exitCode: code,
         stdout: stdoutData,

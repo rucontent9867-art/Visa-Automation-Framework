@@ -163,8 +163,9 @@ document.addEventListener('DOMContentLoaded', () => {
         runAllBtn.disabled = true;
         runAllBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
       } else {
+        const hasRunnableTests = allTests.some(isSpecRunnableForCurrentSelection);
         runAllBtn.innerHTML = '<i class="fas fa-forward"></i> Run All';
-        runAllBtn.disabled = isRunActive || totalCount === 0 || !hasConfig;
+        runAllBtn.disabled = isRunActive || totalCount === 0 || !hasRunnableTests || !hasConfig;
       }
     }
 
@@ -209,7 +210,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 6. Selection Toolbar Buttons
     if (selectAllBtn) {
-      selectAllBtn.disabled = isRunActive || isStartingRun || filteredTests.length === 0;
+      const hasVisibleRunnable = filteredTests.some(isSpecRunnableForCurrentSelection);
+      selectAllBtn.disabled = isRunActive || isStartingRun || !hasVisibleRunnable;
     }
     if (deselectAllBtn) {
       deselectAllBtn.disabled = isRunActive || isStartingRun || selectedCount === 0;
@@ -253,7 +255,17 @@ document.addEventListener('DOMContentLoaded', () => {
   function escapeHtml(str) {
     // Coerce first: the report hub passes numbers (run numbers, counts) as well as strings.
     const s = str == null ? '' : String(str);
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeExternalHref(url) {
+    const raw = url == null ? '' : String(url).trim();
+    return /^https?:\/\//i.test(raw) ? escapeHtml(raw) : '#';
   }
 
   function highlightText(text, keyword) {
@@ -323,6 +335,27 @@ document.addEventListener('DOMContentLoaded', () => {
     return Array.from(enabledSections);
   }
 
+  function isSpecRunnableForCurrentSelection(testFile) {
+    const specTests = specSectionsMap[testFile] || [];
+    if (specTests.length === 0) return false;
+    const distinctSections = Array.from(new Set(specTests.map((t) => t.section).filter(Boolean)));
+    return distinctSections.some((sec) =>
+      enabledSections.has(sec) &&
+      !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false)
+    );
+  }
+
+  function pruneUnrunnableSelectedTests() {
+    let changed = false;
+    for (const testFile of Array.from(selectedTests)) {
+      if (!isSpecRunnableForCurrentSelection(testFile)) {
+        selectedTests.delete(testFile);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   async function refreshCompatibility() {
     const sections = getEnabledSections();
     const browsers = getSelectedBrowsers();
@@ -344,6 +377,9 @@ document.addEventListener('DOMContentLoaded', () => {
       sectionCompatibility = map;
     } catch (_) {
       sectionCompatibility = {};
+    }
+    if (pruneUnrunnableSelectedTests()) {
+      renderTestGrid();
     }
     renderSectionCheckboxes();
     updateSummary();
@@ -374,6 +410,9 @@ document.addEventListener('DOMContentLoaded', () => {
     return set;
   }
 
+  let isBrowserDeviceLocked = false;
+  let savedBrowserDeviceState = null;
+
   function updateBrowserDeviceLockState() {
     const restrictedSections = ['Status Check', 'Contact Us', 'Watch Page'];
     const hasRestricted = restrictedSections.some(sec => enabledSections.has(sec));
@@ -387,6 +426,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const warningBanner = document.getElementById('configWarningBanner');
 
     if (hasRestricted) {
+      if (!isBrowserDeviceLocked) {
+        savedBrowserDeviceState = {
+          chromium: browserChromium ? browserChromium.checked : true,
+          firefox: browserFirefox ? browserFirefox.checked : false,
+          webkit: browserWebkit ? browserWebkit.checked : false,
+          desktop: deviceDesktop ? deviceDesktop.checked : true,
+          android: deviceAndroid ? deviceAndroid.checked : false,
+          ios: deviceIos ? deviceIos.checked : false,
+        };
+        isBrowserDeviceLocked = true;
+      }
       if (browserChromium) { browserChromium.checked = true; browserChromium.disabled = true; }
       if (browserFirefox) { browserFirefox.checked = false; browserFirefox.disabled = true; }
       if (browserWebkit) { browserWebkit.checked = false; browserWebkit.disabled = true; }
@@ -401,6 +451,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (deviceDesktop) { deviceDesktop.disabled = false; }
       if (deviceAndroid) { deviceAndroid.disabled = false; }
       if (deviceIos) { deviceIos.disabled = false; }
+      if (isBrowserDeviceLocked && savedBrowserDeviceState) {
+        if (browserChromium) browserChromium.checked = savedBrowserDeviceState.chromium;
+        if (browserFirefox) browserFirefox.checked = savedBrowserDeviceState.firefox;
+        if (browserWebkit) browserWebkit.checked = savedBrowserDeviceState.webkit;
+        if (deviceDesktop) deviceDesktop.checked = savedBrowserDeviceState.desktop;
+        if (deviceAndroid) deviceAndroid.checked = savedBrowserDeviceState.android;
+        if (deviceIos) deviceIos.checked = savedBrowserDeviceState.ios;
+        savedBrowserDeviceState = null;
+      }
+      isBrowserDeviceLocked = false;
       if (warningBanner) { warningBanner.classList.add('hidden'); }
     }
   }
@@ -420,6 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
       enabledSections.add(sectionName);
     }
     updateBrowserDeviceLockState();
+    pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -432,6 +493,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!DISABLED_SECTIONS.has(s.name)) enabledSections.add(s.name);
     });
     updateBrowserDeviceLockState();
+    pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -442,6 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function resetSections() {
     enabledSections = defaultEnabledSections();
     updateBrowserDeviceLockState();
+    pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
@@ -679,7 +742,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // run, so its card says that instead of looking like a normal runnable script.
       const runnableSections = distinctSections.filter((sec) => enabledSections.has(sec)
         && !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false));
-      const nothingToRun = distinctSections.length > 0 && runnableSections.length === 0;
+      const nothingToRun = distinctSections.length === 0 || runnableSections.length === 0;
       const enabledSectionNames = availableSections
         .filter((sec) => enabledSections.has(sec.name))
         .map((sec) => sec.name);
@@ -748,6 +811,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (selectedTests.has(testFile)) {
           selectedTests.delete(testFile);
         } else {
+          if (!isSpecRunnableForCurrentSelection(testFile)) {
+            showToast('This script has no test block for the active section(s).', 'info');
+            return;
+          }
           selectedTests.add(testFile);
         }
         renderTestGrid();
@@ -787,7 +854,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (selectAllBtn) {
     selectAllBtn.addEventListener('click', () => {
       if (isRunActive || isStartingRun) return;
-      const visibleTests = getFilteredTests();
+      const visibleTests = getFilteredTests().filter(isSpecRunnableForCurrentSelection);
       visibleTests.forEach(t => selectedTests.add(t));
       renderTestGrid();
       updateSummary();
@@ -1026,15 +1093,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ── Start Execution ──
-  async function startRun(testFiles) {
-    if (isRunActive || isStartingRun || !testFiles || testFiles.length === 0) return;
+  async function startRun(rawTestFiles) {
+    if (isRunActive || isStartingRun || !rawTestFiles || rawTestFiles.length === 0) return;
+    const testFiles = rawTestFiles.filter(isSpecRunnableForCurrentSelection);
+    if (testFiles.length === 0) {
+      showToast('No test scripts contain blocks for the currently selected sections.', 'warning');
+      return;
+    }
 
     isStartingRun = true;
     updateButtonStates();
 
     const browsers = getSelectedBrowsers();
     const devices = getSelectedDevices();
-    const retries = parseInt(document.getElementById('retryCount')?.value || '1', 10);
+    const rawRetries = parseInt(document.getElementById('retryCount')?.value ?? '0', 10);
+    const retries = Number.isNaN(rawRetries) ? 0 : Math.min(10, Math.max(0, rawRetries));
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
     const batchSize = isNaN(rawBatchSize) ? 5 : Math.min(10, Math.max(1, rawBatchSize));
     const headless = document.getElementById('headlessMode')?.checked ?? true;
@@ -1063,7 +1136,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const data = await res.json();
       if (!data.success) {
-        alert('Failed to start run: ' + (data.error || 'Unknown error'));
+        showToast('Failed to start run: ' + (data.error || 'Unknown error'), 'error');
         isStartingRun = false;
         updateButtonStates();
         return;
@@ -1098,7 +1171,7 @@ document.addEventListener('DOMContentLoaded', () => {
       connectSse(data.sessionId);
     } catch (err) {
       console.error('Error starting run:', err);
-      alert('Network error starting run: ' + err.message);
+      showToast('Network error starting run: ' + err.message, 'error');
     } finally {
       isStartingRun = false;
       updateButtonStates();
@@ -1113,7 +1186,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (runAllBtn) {
     runAllBtn.addEventListener('click', () => {
-      startRun(allTests);
+      startRun(allTests.filter(isSpecRunnableForCurrentSelection));
     });
   }
 
@@ -1121,7 +1194,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function getCurrentUiSettings() {
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
     const batchSize = isNaN(rawBatchSize) ? 5 : Math.min(10, Math.max(1, rawBatchSize));
-    const retries = parseInt(document.getElementById('retryCount')?.value || '1', 10);
+    const rawRetries = parseInt(document.getElementById('retryCount')?.value ?? '0', 10);
+    const retries = Number.isNaN(rawRetries) ? 0 : Math.min(10, Math.max(0, rawRetries));
     const headless = document.getElementById('headlessMode')?.checked ?? true;
     // Contact Us is a run section ("Test Sections" -> Contact Us), not a config switch: the
     // inline after-run submission this flag used to trigger is gone.
@@ -1130,9 +1204,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return {
       headless: !!headless,
       contactUsEnabled: !!contactUsEnabled,
-      batchSize: isNaN(batchSize) ? 5 : batchSize,
-      retries: isNaN(retries) ? 1 : retries,
+      batchSize,
+      retries,
       timeouts,
+      enabledSections: getEnabledSections(),
+      disabledSections: getDisabledSections(),
     };
   }
 
@@ -1255,6 +1331,14 @@ document.addEventListener('DOMContentLoaded', () => {
       device: e.device,
     }));
 
+    const chosenEnabledSections = Array.isArray(chosenSettings.enabledSections)
+      ? chosenSettings.enabledSections
+      : getEnabledSections();
+    const chosenDisabledSections = Array.isArray(chosenSettings.disabledSections)
+      ? chosenSettings.disabledSections
+      : getDisabledSections();
+    const chosenTimeouts = chosenSettings.timeouts || getTimeoutSettings();
+
     try {
       const res = await fetch('/api/run-failed', {
         method: 'POST',
@@ -1265,16 +1349,16 @@ document.addEventListener('DOMContentLoaded', () => {
           headless: chosenSettings.headless,
           contactUsEnabled: !!chosenSettings.contactUsEnabled,
           batchSize: chosenSettings.batchSize,
-          timeouts: chosenSettings.timeouts || getTimeoutSettings(),
+          timeouts: chosenTimeouts,
           targets,
-          disabledSections: getDisabledSections(),
-          enabledSections: getEnabledSections(),
+          disabledSections: chosenDisabledSections,
+          enabledSections: chosenEnabledSections,
         }),
       });
 
       const data = await res.json();
       if (!data.success) {
-        alert('Failed to rerun failed tests: ' + (data.error || 'Unknown error'));
+        showToast('Failed to rerun failed tests: ' + (data.error || 'Unknown error'), 'error');
         isStartingRun = false;
         updateButtonStates();
         return;
@@ -1286,14 +1370,16 @@ document.addEventListener('DOMContentLoaded', () => {
         contactUsEnabled: !!chosenSettings.contactUsEnabled,
         batchSize: chosenSettings.batchSize,
         retries: chosenSettings.retries,
-        timeouts: chosenSettings.timeouts || getTimeoutSettings(),
+        timeouts: chosenTimeouts,
+        enabledSections: chosenEnabledSections,
+        disabledSections: chosenDisabledSections,
       };
       isRunActive = true;
       showProgressPanel(data.sessionId, data.runNumber, data.totalExecutions, chosenSettings.batchSize);
       connectSse(data.sessionId);
     } catch (err) {
       console.error('Error rerunning failed tests:', err);
-      alert('Network error rerunning failed tests: ' + err.message);
+      showToast('Network error rerunning failed tests: ' + err.message, 'error');
     } finally {
       isStartingRun = false;
       updateButtonStates();
@@ -1305,7 +1391,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isRunActive || isStartingRun) return;
     const failedExecs = getFailedExecutions();
     if (failedExecs.length === 0) {
-      alert('No failed test cases found to rerun.');
+      showToast('No failed test cases found to rerun.', 'info');
       return;
     }
 
@@ -1322,7 +1408,10 @@ document.addEventListener('DOMContentLoaded', () => {
             origSettings = {
               headless: data.session.options.headless !== undefined ? !!data.session.options.headless : true,
               batchSize: data.session.options.batchSize ? parseInt(data.session.options.batchSize, 10) : 5,
-              retries: data.session.options.retries !== undefined ? parseInt(data.session.options.retries, 10) : 1,
+              retries: data.session.options.retries !== undefined ? parseInt(data.session.options.retries, 10) : 0,
+              timeouts: data.session.options.timeouts || null,
+              enabledSections: Array.isArray(data.session.options.enabledSections) ? data.session.options.enabledSections : null,
+              disabledSections: Array.isArray(data.session.options.disabledSections) ? data.session.options.disabledSections : null,
             };
             currentSessionOptions = origSettings;
           }
@@ -1336,11 +1425,23 @@ document.addEventListener('DOMContentLoaded', () => {
       origSettings = { ...currentSettings };
     }
 
+    const normalizeTimeoutObj = (t) => t ? JSON.stringify({
+      testTimeout: Number(t.testTimeout) || 300000,
+      actionTimeout: Number(t.actionTimeout) || 15000,
+      navigationTimeout: Number(t.navigationTimeout) || 30000,
+      assertionTimeout: Number(t.assertionTimeout) || 15000,
+    }) : '';
+    const normalizeSectionList = (arr) => Array.isArray(arr)
+      ? JSON.stringify(arr.map((s) => String(s).trim().toLowerCase()).filter(Boolean).sort())
+      : '';
+
     // Check if any setting changed between original run and live UI
     const hasChanges = (
       currentSettings.headless !== origSettings.headless ||
       currentSettings.batchSize !== origSettings.batchSize ||
-      currentSettings.retries !== origSettings.retries
+      currentSettings.retries !== origSettings.retries ||
+      (origSettings.timeouts && normalizeTimeoutObj(currentSettings.timeouts) !== normalizeTimeoutObj(origSettings.timeouts)) ||
+      (origSettings.enabledSections && normalizeSectionList(currentSettings.enabledSections) !== normalizeSectionList(origSettings.enabledSections))
     );
 
     if (hasChanges) {
@@ -1363,12 +1464,15 @@ document.addEventListener('DOMContentLoaded', () => {
   if (selectFailedBtn) {
     selectFailedBtn.addEventListener('click', () => {
       const failedExecs = getFailedExecutions();
-      const failedTestFiles = Array.from(new Set(failedExecs.map((e) => e.testScript)));
+      const failedTestFiles = Array.from(new Set(failedExecs.map((e) => e.testScript)))
+        .filter(isSpecRunnableForCurrentSelection);
       if (failedTestFiles.length > 0) {
         selectedTests = new Set(failedTestFiles);
         renderTestGrid();
         updateSummary();
         updateButtonStates();
+      } else {
+        showToast('None of the failed scripts have blocks in the active sections.', 'info');
       }
     });
   }
@@ -1388,7 +1492,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch(`/api/executions/${execId}/retry`, { method: 'POST' });
       const data = await res.json();
       if (!data.success) {
-        alert('Failed to retry test: ' + (data.error || 'Unknown error'));
+        showToast('Failed to retry test: ' + (data.error || 'Unknown error'), 'error');
         isStartingRun = false;
         updateButtonStates();
         return;
@@ -1400,7 +1504,7 @@ document.addEventListener('DOMContentLoaded', () => {
       connectSse(data.sessionId);
     } catch (err) {
       console.error('Error retrying execution:', err);
-      alert('Network error retrying execution: ' + err.message);
+      showToast('Network error retrying execution: ' + err.message, 'error');
     } finally {
       isStartingRun = false;
       updateButtonStates();
@@ -1643,13 +1747,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let failureContext = '';
     if (errorData.failureUrl && errorData.failureUrl !== 'N/A') {
-      failureContext += `<div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);"><strong>Failed at:</strong> <a href="${escapeHtml(errorData.failureUrl)}" target="_blank" style="color:#0284c7;text-decoration:underline;">${escapeHtml(errorData.failureUrl)}</a></div>`;
+      failureContext += `<div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);"><strong>Failed at:</strong> <a href="${safeExternalHref(errorData.failureUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:underline;">${escapeHtml(errorData.failureUrl)}</a></div>`;
     }
     if (errorData.failureDomPath && errorData.failureDomPath !== 'N/A') {
-      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>DOM snapshot:</strong> <a href="${escapeHtml(errorData.failureDomPath)}" target="_blank" style="color:#0284c7;text-decoration:underline;">open HTML</a></div>`;
+      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>DOM snapshot:</strong> <a href="${escapeHtml(errorData.failureDomPath)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:underline;">open HTML</a></div>`;
     }
     if (errorData.failureScreenshot && errorData.failureScreenshot !== 'N/A') {
-      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>Failure screenshot:</strong> <a href="${escapeHtml(errorData.failureScreenshot)}" target="_blank" style="color:#0284c7;text-decoration:underline;">view image</a></div>`;
+      failureContext += `<div style="margin-top:2px;font-size:11.5px;color:var(--text-muted);"><strong>Failure screenshot:</strong> <a href="${escapeHtml(errorData.failureScreenshot)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;text-decoration:underline;">view image</a></div>`;
     }
     if (errorModalMeta) {
       errorModalMeta.innerHTML = `
@@ -1772,7 +1876,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ${titleStr}
             <div class="url-history-box">${escapeHtml(h.url)}</div>
             <div class="url-history-actions">
-              <button type="button" class="btn-table btn-table-icon" onclick="copySingleUrl('${escapeHtml(h.url)}', this)" title="Copy URL">
+              <button type="button" class="btn-table btn-table-icon js-copy-url" data-copy-url="${escapeHtml(h.url)}" title="Copy URL">
                 <i class="fas fa-copy"></i> Copy
               </button>
             </div>
@@ -1811,6 +1915,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   };
+
+  const handleDelegatedUrlCopy = (event) => {
+    const btn = event.target.closest('button[data-copy-url]');
+    if (!btn) return;
+    const urlText = btn.getAttribute('data-copy-url');
+    if (urlText) window.copySingleUrl(urlText, btn);
+  };
+  if (urlsModalList) urlsModalList.addEventListener('click', handleDelegatedUrlCopy);
+  if (resultsList) resultsList.addEventListener('click', handleDelegatedUrlCopy);
 
   if (urlsModalCloseBtn) urlsModalCloseBtn.addEventListener('click', closeUrlsModal);
   if (urlsModalOkBtn) urlsModalOkBtn.addEventListener('click', closeUrlsModal);
@@ -2071,10 +2184,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const singleUrl = shownUrls[0];
       payUrlHtml = `
         <div class="url-cell-wrapper">
-          <button type="button" class="btn-table btn-table-url-single" onclick="openUrlsModal('${exec.id}')" title="View captured URL details">
+          <button type="button" class="btn-table btn-table-url-single" onclick="openUrlsModal('${escapeHtml(exec.id)}')" title="View captured URL details">
             <i class="fas fa-link"></i> 1 URL
           </button>
-          <button type="button" class="btn-table-icon" onclick="copySingleUrl('${escapeHtml(singleUrl)}', this)" title="Copy URL">
+          <button type="button" class="btn-table-icon js-copy-url" data-copy-url="${escapeHtml(singleUrl)}" title="Copy URL">
             <i class="fas fa-copy"></i>
           </button>
         </div>
@@ -2278,7 +2391,10 @@ document.addEventListener('DOMContentLoaded', () => {
       currentSessionOptions = latest.options ? {
         headless: latest.options.headless !== undefined ? !!latest.options.headless : true,
         batchSize: latest.options.batchSize ? parseInt(latest.options.batchSize, 10) : 5,
-        retries: latest.options.retries !== undefined ? parseInt(latest.options.retries, 10) : 1,
+        retries: latest.options.retries !== undefined ? parseInt(latest.options.retries, 10) : 0,
+        timeouts: latest.options.timeouts || null,
+        enabledSections: Array.isArray(latest.options.enabledSections) ? latest.options.enabledSections : null,
+        disabledSections: Array.isArray(latest.options.disabledSections) ? latest.options.disabledSections : null,
       } : null;
       showProgressPanel(
         latest.id,
@@ -2376,7 +2492,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <td><span class="rs-state-wrap"><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span>${(Number(r.visualMismatches) || 0) > 0 ? `<a class="rs-visual-dot" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener noreferrer" title="${escapeHtml(`${Number(r.visualMismatches)} screenshot${Number(r.visualMismatches) === 1 ? '' : 's'} failed visual comparison — click to inspect`)}" aria-label="${escapeHtml(`${Number(r.visualMismatches)} screenshot comparison failure${Number(r.visualMismatches) === 1 ? '' : 's'}`)}"><span>${Number(r.visualMismatches)}</span></a>` : ''}</span></td>
           <td><span class="rs-attempt">Attempt #${escapeHtml(r.attempts || 1)}</span></td>
           <td class="rs-pay">${r.paymentUrl
-            ? `<a href="${escapeHtml(r.paymentUrl)}" target="_blank" rel="noopener" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
+            ? `<a href="${safeExternalHref(r.paymentUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
             : '<span class="rs-dash">—</span>'}</td>
           <td class="rs-shots">${r.statusOnly
             ? '<span class="rs-dash">—</span>'
@@ -2577,6 +2693,56 @@ document.addEventListener('DOMContentLoaded', () => {
       window.open('/reports/execution-report.html', '_blank');
     });
   }
+
+  // ── Generic In-Page Confirmation Modal ──
+  const appConfirmModal = document.getElementById('appConfirmModal');
+  const appConfirmTitle = document.getElementById('appConfirmTitle');
+  const appConfirmMessage = document.getElementById('appConfirmMessage');
+  const appConfirmCloseBtn = document.getElementById('appConfirmCloseBtn');
+  const appConfirmCancelBtn = document.getElementById('appConfirmCancelBtn');
+  const appConfirmOkBtn = document.getElementById('appConfirmOkBtn');
+  let activeConfirmResolver = null;
+
+  function resolveConfirmModal(accepted) {
+    if (appConfirmModal) appConfirmModal.classList.add('hidden');
+    if (activeConfirmResolver) {
+      const done = activeConfirmResolver;
+      activeConfirmResolver = null;
+      done(Boolean(accepted));
+    }
+  }
+
+  function showConfirmModal({ title = 'Confirm Action', message = '', confirmText = 'Confirm', danger = false } = {}) {
+    if (!appConfirmModal || !appConfirmMessage || !appConfirmOkBtn) {
+      return Promise.resolve(true);
+    }
+    if (activeConfirmResolver) resolveConfirmModal(false);
+    if (appConfirmTitle) {
+      appConfirmTitle.innerHTML = `<i class="fas ${danger ? 'fa-triangle-exclamation' : 'fa-circle-question'}" style="color: ${danger ? 'var(--danger)' : 'var(--accent)'};"></i> ${escapeHtml(title)}`;
+    }
+    appConfirmMessage.textContent = String(message || '');
+    appConfirmOkBtn.textContent = confirmText;
+    appConfirmOkBtn.className = `btn btn-sm ${danger ? 'btn-danger' : 'btn-primary'}`;
+    appConfirmModal.classList.remove('hidden');
+    appConfirmOkBtn.focus();
+    return new Promise((resolve) => {
+      activeConfirmResolver = resolve;
+    });
+  }
+
+  if (appConfirmCloseBtn) appConfirmCloseBtn.addEventListener('click', () => resolveConfirmModal(false));
+  if (appConfirmCancelBtn) appConfirmCancelBtn.addEventListener('click', () => resolveConfirmModal(false));
+  if (appConfirmOkBtn) appConfirmOkBtn.addEventListener('click', () => resolveConfirmModal(true));
+  if (appConfirmModal) {
+    appConfirmModal.addEventListener('click', (e) => {
+      if (e.target === appConfirmModal) resolveConfirmModal(false);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && appConfirmModal && !appConfirmModal.classList.contains('hidden')) {
+      resolveConfirmModal(false);
+    }
+  });
 
   // ── Toast Notifications ──
   function showToast(message, type = 'info') {
@@ -3819,7 +3985,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentRepo = data.repo || '';
 
         if (data.canPush) {
-          ghPermissionChip.innerHTML = `<i class="fas fa-check-circle" style="color: #16a34a;"></i> Write access: ${data.level || 'write'}`;
+          ghPermissionChip.innerHTML = `<i class="fas fa-check-circle" style="color: #16a34a;"></i> Write access: ${escapeHtml(data.level || 'write')}`;
           ghPermissionChip.style.background = '#dcfce7';
           ghPermissionChip.style.color = '#15803d';
           if (ghPermissionUserHint) ghPermissionUserHint.textContent = `(@${currentUsername})`;
@@ -3833,7 +3999,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (ghPermissionUserHint) ghPermissionUserHint.textContent = `(@${currentUsername})`;
 
           if (ghRequestAccessBtn) {
-            if (data.requestUrl) {
+            if (data.requestUrl && /^https:\/\//i.test(String(data.requestUrl))) {
               ghRequestAccessBtn.href = data.requestUrl;
               ghRequestAccessBtn.classList.remove('hidden');
             } else {
@@ -3934,7 +4100,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const trimmed = f.trim();
             const statusChar = trimmed.substring(0, 2).trim();
             const filename = trimmed.substring(2).trim();
-            return `<div class="gh-file-item"><span class="gh-file-status">[${statusChar || 'M'}]</span> <span>${filename || trimmed}</span></div>`;
+            return `<div class="gh-file-item"><span class="gh-file-status">[${escapeHtml(statusChar || 'M')}]</span> <span>${escapeHtml(filename || trimmed)}</span></div>`;
           }).join('');
         } else {
           ghModifiedFilesContainer.style.display = 'none';
@@ -3945,26 +4111,30 @@ document.addEventListener('DOMContentLoaded', () => {
       // Commit history log with diff viewer & GitHub links
       if (ghCommitHistoryList) {
         if (Array.isArray(data.commitLog) && data.commitLog.length > 0) {
-          const repoCleanUrl = (data.repoUrl || '').replace(/\.git$/i, '');
-          ghCommitHistoryList.innerHTML = data.commitLog.map(c => `
-            <div class="gh-commit-entry" id="commit-entry-${c.hash}">
+          const rawCleanUrl = (data.repoUrl || '').replace(/\.git$/i, '');
+          const repoCleanUrl = /^https?:\/\//i.test(rawCleanUrl) ? rawCleanUrl : '';
+          ghCommitHistoryList.innerHTML = data.commitLog.map(c => {
+            const safeHash = escapeHtml(c.hash || '');
+            return `
+            <div class="gh-commit-entry" id="commit-entry-${safeHash}">
               <div class="gh-commit-top">
-                <span class="gh-commit-hash">${c.hash || ''}</span>
-                <span class="gh-commit-time"><i class="far fa-clock"></i> ${c.time || ''}</span>
+                <span class="gh-commit-hash">${safeHash}</span>
+                <span class="gh-commit-time"><i class="far fa-clock"></i> ${escapeHtml(c.time || '')}</span>
               </div>
               <div class="gh-commit-msg">${escapeHtml(c.message || 'No commit message')}</div>
               <div class="gh-commit-author" style="display: flex; align-items: center; justify-content: space-between; margin-top: 6px; flex-wrap: wrap; gap: 6px;">
                 <span><i class="fas fa-user-circle"></i> ${escapeHtml(c.author || 'User')}</span>
                 <div style="display: flex; gap: 6px;">
-                  <button type="button" class="btn btn-secondary btn-sm gh-view-diff-btn" data-sha="${c.hash}" style="font-size: 11px; padding: 2px 7px;">
+                  <button type="button" class="btn btn-secondary btn-sm gh-view-diff-btn" data-sha="${safeHash}" style="font-size: 11px; padding: 2px 7px;">
                     <i class="fas fa-code-compare"></i> View diff
                   </button>
-                  ${repoCleanUrl ? `<a href="${repoCleanUrl}/commit/${c.hash}" target="_blank" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 2px 7px; text-decoration: none;"><i class="fas fa-external-link-alt"></i> Open on GitHub</a>` : ''}
+                  ${repoCleanUrl ? `<a href="${safeExternalHref(`${repoCleanUrl}/commit/${encodeURIComponent(c.hash || '')}`)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="font-size: 11px; padding: 2px 7px; text-decoration: none;"><i class="fas fa-external-link-alt"></i> Open on GitHub</a>` : ''}
                 </div>
               </div>
-              <div class="gh-diff-container hidden" id="diff-box-${c.hash}" style="margin-top: 8px;"></div>
+              <div class="gh-diff-container hidden" id="diff-box-${safeHash}" style="margin-top: 8px;"></div>
             </div>
-          `).join('');
+          `;
+          }).join('');
 
           // Attach diff viewers
           document.querySelectorAll('.gh-view-diff-btn').forEach(btn => {
@@ -4099,12 +4269,12 @@ document.addEventListener('DOMContentLoaded', () => {
           let html = '<option value="">-- Choose Branch or Tag --</option>';
           if (branches.length > 0) {
             html += `<optgroup label="Branches">` +
-              branches.map(b => `<option value="${b.name}" data-type="branch">🌿 Branch: ${b.name}</option>`).join('') +
+              branches.map(b => `<option value="${escapeHtml(b.name)}" data-type="branch">🌿 Branch: ${escapeHtml(b.name)}</option>`).join('') +
               `</optgroup>`;
           }
           if (tags.length > 0) {
             html += `<optgroup label="Tags (stable builds)">` +
-              tags.map(t => `<option value="${t.name}" data-type="tag">🏷️ Tag: ${t.name}</option>`).join('') +
+              tags.map(t => `<option value="${escapeHtml(t.name)}" data-type="tag">🏷️ Tag: ${escapeHtml(t.name)}</option>`).join('') +
               `</optgroup>`;
           }
           githubVersionSelect.innerHTML = html;
@@ -4126,7 +4296,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (githubRollbackBtn) {
         if (isTag) {
           githubRollbackBtn.classList.remove('hidden');
-          githubRollbackBtn.innerHTML = `<i class="fas fa-history"></i> Rollback to ${opt.value}`;
+          githubRollbackBtn.innerHTML = `<i class="fas fa-history"></i> Rollback to ${escapeHtml(opt.value)}`;
         } else {
           githubRollbackBtn.classList.add('hidden');
         }
@@ -4139,9 +4309,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const selectedTag = githubVersionSelect ? githubVersionSelect.value : '';
       if (!selectedTag) return;
 
-      const confirmed = confirm(
-        `Switch working tree to ${selectedTag}? Your local data/, reports/, and screenshots/ will be preserved. You will be in detached HEAD state.`
-      );
+      const confirmed = await showConfirmModal({
+        title: 'Rollback Working Tree',
+        message: `Switch working tree to ${selectedTag}? Your local data/, reports/, and screenshots/ will be preserved. You will be in detached HEAD state.`,
+        confirmText: 'Rollback',
+        danger: true,
+      });
       if (!confirmed) return;
 
       setGhFeedback(githubPullStatus, `Rolling back repository working tree to tag '${selectedTag}'...`, 'info');
@@ -4253,11 +4426,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         const data = await res.json();
         if (res.status === 403 || data.error === 'no_write_permission') {
-          let errorMsg = data.message || 'You do not have write permission to push to this branch.';
-          if (data.requestUrl) {
-            errorMsg += ` <a href="${data.requestUrl}" target="_blank" style="color: #2563eb; text-decoration: underline; font-weight: 600;">Request Access on GitHub</a>`;
+          let errorMsg = escapeHtml(data.message || 'You do not have write permission to push to this branch.');
+          if (data.requestUrl && /^https:\/\//i.test(String(data.requestUrl))) {
+            errorMsg += ` <a href="${safeExternalHref(data.requestUrl)}" target="_blank" rel="noopener noreferrer" style="color: #2563eb; text-decoration: underline; font-weight: 600;">Request Access on GitHub</a>`;
           }
-          setGhFeedback(githubPushStatus, errorMsg, 'error');
+          if (githubPushStatus) {
+            githubPushStatus.innerHTML = errorMsg;
+            githubPushStatus.className = 'gh-feedback-msg error';
+          }
           showToast('Push forbidden: No write access.', 'error');
           checkGithubPermission(true);
           return;
@@ -4290,7 +4466,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      if (!confirm(`Are you sure you want to pull '${selectedVersion}'? This will update framework code while preserving your reports and run sessions.`)) {
+      const pullConfirmed = await showConfirmModal({
+        title: 'Pull & Update Framework',
+        message: `Are you sure you want to pull '${selectedVersion}'? This will update framework code while preserving your reports and run sessions.`,
+        confirmText: 'Pull Update',
+      });
+      if (!pullConfirmed) {
         return;
       }
 
@@ -4481,7 +4662,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await res.json();
       if (data.success && Array.isArray(data.specs)) {
         genExistingScriptSelect.innerHTML = '<option value="">-- Choose an existing test script --</option>' +
-          data.specs.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+          data.specs.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
       } else {
         genExistingScriptSelect.innerHTML = '<option value="">No existing specs found</option>';
       }
@@ -4631,12 +4812,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const urlDisplay = p.url ? escapeHtml(p.url) : (p.vendor === 'gemini' ? 'api.google.com/genai' : 'Default');
       const modelDisplay = p.model ? escapeHtml(p.model) : 'N/A';
 
+      const safeId = escapeHtml(p.id);
+      const safeVendor = escapeHtml(p.vendor);
       return `
-        <div class="ai-card ${isActive ? 'active-card' : ''}" data-id="${p.id}">
+        <div class="ai-card ${isActive ? 'active-card' : ''}" data-id="${safeId}">
           <div class="ai-card-info">
             <div class="ai-card-title-row">
               <span class="ai-card-title">${escapeHtml(p.name)}</span>
-              <span class="ai-vendor-pill ${p.vendor}">${p.vendor}</span>
+              <span class="ai-vendor-pill ${safeVendor}">${safeVendor}</span>
               ${isActive ? '<span style="font-size: 11px; font-weight: 700; color: #4f46e5; background: #e0e7ff; padding: 1px 6px; border-radius: 4px;"><i class="fas fa-check-circle"></i> ACTIVE</span>' : ''}
             </div>
             <div class="ai-card-meta">
@@ -4648,22 +4831,22 @@ document.addEventListener('DOMContentLoaded', () => {
             ${p.status?.message ? `<div style="font-size: 11px; color: ${state === 'connected' ? '#16a34a' : (state === 'offline' ? '#dc2626' : '#64748b')}; margin-top: 2px;">${escapeHtml(p.status.message)}</div>` : ''}
           </div>
           <div class="ai-card-actions">
-            <span class="ai-status-badge ${state}" title="${escapeHtml(statusTitle)}">
-              <span class="status-dot"></span> <span>${statusLabel}</span>
+            <span class="ai-status-badge ${escapeHtml(state)}" title="${escapeHtml(statusTitle)}">
+              <span class="status-dot"></span> <span>${escapeHtml(statusLabel)}</span>
             </span>
-            <button type="button" class="btn btn-secondary btn-sm btn-test-connection" data-id="${p.id}" title="Test Connection">
+            <button type="button" class="btn btn-secondary btn-sm btn-test-connection" data-id="${safeId}" title="Test Connection">
               <i class="fas fa-bolt"></i> Ping
             </button>
             ${!isActive ? `
-              <button type="button" class="btn btn-primary btn-sm btn-set-active" data-id="${p.id}" title="Set as Active Engine">
+              <button type="button" class="btn btn-primary btn-sm btn-set-active" data-id="${safeId}" title="Set as Active Engine">
                 Set Active
               </button>
             ` : ''}
             ${p.vendor !== 'builtin' ? `
-              <button type="button" class="btn btn-secondary btn-sm btn-edit-endpoint" data-id="${p.id}" title="Edit Endpoint">
+              <button type="button" class="btn btn-secondary btn-sm btn-edit-endpoint" data-id="${safeId}" title="Edit Endpoint">
                 <i class="fas fa-edit"></i>
               </button>
-              <button type="button" class="btn btn-danger btn-sm btn-delete-endpoint" data-id="${p.id}" title="Delete Endpoint">
+              <button type="button" class="btn btn-danger btn-sm btn-delete-endpoint" data-id="${safeId}" title="Delete Endpoint">
                 <i class="fas fa-trash"></i>
               </button>
             ` : ''}
@@ -4700,7 +4883,13 @@ document.addEventListener('DOMContentLoaded', () => {
     aiProvidersListContainer.querySelectorAll('.btn-delete-endpoint').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
-        if (!confirm('Are you sure you want to remove this AI Endpoint?')) return;
+        const deleteConfirmed = await showConfirmModal({
+          title: 'Remove AI Endpoint',
+          message: 'Are you sure you want to remove this AI Endpoint?',
+          confirmText: 'Remove',
+          danger: true,
+        });
+        if (!deleteConfirmed) return;
         const filtered = cachedAiProviders.filter(p => p.id !== id);
         const newActive = currentActiveAiId === id ? (filtered[0]?.id || 'google-gemini') : currentActiveAiId;
         await saveAiProvidersToServer(filtered, newActive);
@@ -5068,7 +5257,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (data.generatedCode && genSpecCodeViewer) {
             genSpecCodeViewer.value = data.generatedCode;
           }
-          if (typeof loadTestSuites === 'function') loadTestSuites();
+          if (typeof loadTests === 'function') loadTests();
           return;
         }
         if (data.status === 'failed' || data.status === 'stopped') {
@@ -5187,7 +5376,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Fenced code blocks ```lang ... ```
     html = html.replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/gm, (match, lang, code) => {
-      return `<pre><code class="language-${lang}">${code}</code></pre>`;
+      return `<pre><code class="language-${escapeHtml(lang)}">${code}</code></pre>`;
     });
 
     // Inline code `...`
@@ -5348,7 +5537,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data.success) {
           showToast(`Successfully saved to tests/spec/${data.fileName}!`, 'success');
           // Refresh dashboard test suites list
-          if (typeof loadTestSuites === 'function') loadTestSuites();
+          if (typeof loadTests === 'function') loadTests();
         } else {
           throw new Error(data.error || 'Failed to save script');
         }

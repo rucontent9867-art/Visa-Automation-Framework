@@ -192,7 +192,7 @@ export async function captureScreenshot(page: Page, screenshotName: string, spec
     fs.mkdirSync(fullDir, { recursive: true });
 
     const fullPath = path.join(fullDir, cleanName);
-    const relativePath = path.join('screenshots', sessionTimestamp, specKey, cleanName).replace(/\\/g, '/');
+    const relativePath = '/' + path.join('screenshots', sessionTimestamp, specKey, cleanName).replace(/\\/g, '/');
 
     // Also mirror to reports/screenshots/ for static html report serving
     const reportsDir = path.join(process.cwd(), 'reports', 'screenshots', sessionTimestamp, specKey);
@@ -215,15 +215,26 @@ export async function captureScreenshot(page: Page, screenshotName: string, spec
     // Stable capture: animations frozen, caret hidden, CSS pixels (device scale ignored) and
     // only the narrowly configured masks, so a diff means the page changed, not the browser.
     const masks = masksFor(page, specKey, cleanName);
-    await page.screenshot({
+    const screenshotOpts = {
       path: fullPath,
-      fullPage: true,
-      timeout: 5000,
-      animations: 'disabled',
-      caret: 'hide',
-      scale: 'css',
+      animations: 'disabled' as const,
+      caret: 'hide' as const,
+      scale: 'css' as const,
       ...(masks.length ? { mask: masks } : {}),
-    });
+    };
+    try {
+      await page.screenshot({
+        ...screenshotOpts,
+        fullPage: true,
+        timeout: 5000,
+      });
+    } catch {
+      await page.screenshot({
+        ...screenshotOpts,
+        fullPage: false,
+        timeout: 3000,
+      });
+    }
 
     // Copy to reports directory for static report embedding
     if (fs.existsSync(fullPath)) {

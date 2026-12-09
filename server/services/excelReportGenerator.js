@@ -398,7 +398,7 @@ function buildRows() {
 
   for (const session of sessions) {
     const executions = (store.getExecutionsForSession(session.id) || [])
-      .filter((e) => !isGhostExecution(e))
+      .filter((e) => !isGhostExecution(e) && !isMissingSectionSkip(e, session.options || {}, planCache))
       .slice()
       .sort((a, b) => new Date(a.startTime || 0) - new Date(b.startTime || 0));
 
@@ -447,8 +447,10 @@ function buildRows() {
       const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
       const isFailure = /^FAIL/i.test(String(exec.status || ''));
       const rawError = isFailure ? stripAnsi(exec.error || exec.failedStep || '') : '';
-      const failedShot = (Array.isArray(exec.screenshots) ? exec.screenshots : []).find((s) => /-failed\.png$/i.test(String(s)))
-        || (/-failed\.png$/i.test(String(exec.screenshotPath || '')) ? exec.screenshotPath : '');
+      const failedShot = isFailure
+        ? ((Array.isArray(exec.screenshots) ? exec.screenshots : []).find((s) => /-failed\.png$/i.test(String(s)))
+          || (/-failed\.png$/i.test(String(exec.screenshotPath || '')) ? exec.screenshotPath : ''))
+        : '';
 
       rows.push({
         run: session.runNumber != null ? session.runNumber : '—',
@@ -494,6 +496,25 @@ function isGhostExecution(exec) {
   const fail = Number(exec.failCount) || 0;
   const status = String(exec.status || '').toUpperCase();
   return (status === 'PASS' || status === 'RETRY_PASS') && blocks === 0 && pass === 0 && fail === 0;
+}
+
+function isMissingSectionSkip(exec, sessionOptions = {}, planCache = null) {
+  if (String(exec && exec.status || '').toUpperCase() !== 'SKIPPED') return false;
+  const reason = String(exec.sectionSkipReason || exec.error || '');
+  if (/no\s+.+\s+test block in this spec|nothing to run/i.test(reason)) return true;
+  const enabled = Array.isArray(exec.enabledSections) && exec.enabledSections.length
+    ? exec.enabledSections
+    : (Array.isArray(sessionOptions.enabledSections) ? sessionOptions.enabledSections : []);
+  if (!enabled.length) return false;
+  let planned = planCache && planCache.get(exec.testScript);
+  if (!planned) {
+    try { planned = sectionDetector.getTestsForSpec(exec.testScript) || []; }
+    catch { planned = []; }
+    if (planCache) planCache.set(exec.testScript, planned);
+  }
+  if (planned.length === 0) return true;
+  const enabledLower = new Set(enabled.map((s) => norm(s)));
+  return !planned.some((b) => enabledLower.has(norm(b.section)));
 }
 
 function paint(cell, argb) {

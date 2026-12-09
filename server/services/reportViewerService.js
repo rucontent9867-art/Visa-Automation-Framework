@@ -20,13 +20,39 @@ const path = require('path');
 const store = require('./sessionStore');
 const sectionDetector = require('./sectionDetector');
 
-// scanAllSections() re-parses every spec on each call (expensive); cache for the life of
-// the process since specs only change on a server restart.
 let _scanCache = null;
+let _scanSignature = '';
+function currentSpecsSignature() {
+  try {
+    const testDir = path.resolve(process.cwd(), process.env.TEST_DIR || './tests/spec');
+    if (!fs.existsSync(testDir)) return 'missing';
+    const files = fs.readdirSync(testDir)
+      .filter((f) => f.endsWith('.spec.ts') || f.endsWith('.spec.js'))
+      .sort();
+    return files.map((f) => {
+      try {
+        return `${f}:${Math.trunc(fs.statSync(path.join(testDir, f)).mtimeMs)}`;
+      } catch {
+        return `${f}:0`;
+      }
+    }).join('|');
+  } catch {
+    return '';
+  }
+}
+function invalidateScanCache() {
+  _scanCache = null;
+  _scanSignature = '';
+}
 function scanAllSectionsCached() {
-  if (!_scanCache) {
-    try { _scanCache = sectionDetector.scanAllSections(); }
-    catch (e) { _scanCache = { specMap: {} }; }
+  const sig = currentSpecsSignature();
+  if (!_scanCache || sig !== _scanSignature) {
+    try {
+      _scanCache = sectionDetector.scanAllSections();
+      _scanSignature = sig;
+    } catch (e) {
+      _scanCache = { specMap: {} };
+    }
   }
   return _scanCache;
 }
@@ -759,6 +785,20 @@ function isGhostExecution(exec) {
   return (status === 'PASS' || status === 'RETRY_PASS') && blocks === 0 && pass === 0 && fail === 0;
 }
 
+function isMissingSectionSkip(exec, runOptions = {}) {
+  if (String(exec && exec.status || '').toUpperCase() !== 'SKIPPED') return false;
+  const reason = String(exec.sectionSkipReason || exec.error || '');
+  if (/no\s+.+\s+test block in this spec|nothing to run/i.test(reason)) return true;
+  const enabled = Array.isArray(exec.enabledSections) && exec.enabledSections.length
+    ? exec.enabledSections
+    : (Array.isArray(runOptions.enabledSections) ? runOptions.enabledSections : []);
+  if (!enabled.length) return false;
+  const specTests = (scanAllSectionsCached().specMap || {})[exec.testScript] || [];
+  if (specTests.length === 0) return true;
+  const enabledLower = new Set(enabled.map((s) => String(s).toLowerCase()));
+  return !specTests.some((t) => enabledLower.has(String(t.section || '').toLowerCase()));
+}
+
 function buildSessionModel(sessionId, source = null) {
   const src = normalizeSource(source);
   const sessions = src.store.getAllSessions();
@@ -777,7 +817,7 @@ function buildSessionModel(sessionId, source = null) {
     const disabledLower = disabledSections.map((s) => String(s).toLowerCase());
     const hasNoRunnableBlock = (file) => {
       const sections = Array.from(new Set((specMap[file] || []).map((b) => b.section).filter(Boolean)));
-      if (sections.length === 0) return false;
+      if (sections.length === 0) return true;
       return !sections.some((sec) => {
         const lower = String(sec).toLowerCase();
         return enabledLower.length ? enabledLower.includes(lower) : !disabledLower.includes(lower);
@@ -790,7 +830,7 @@ function buildSessionModel(sessionId, source = null) {
   }
   const executions = src.store
     .getExecutionsForSession(sessionId)
-    .filter((e) => !isGhostExecution(e))
+    .filter((e) => !isGhostExecution(e) && !isMissingSectionSkip(e, session.options || {}))
     .map((e) => buildExecutionModel(e, diskShots, ts, session.options || {}, src));
   const totals = executions.reduce(
     (acc, e) => {
@@ -913,7 +953,7 @@ function getHub(options = {}) {
 
   for (const session of sessions) {
     const allExecs = src.store.getExecutionsForSession(session.id);
-    const execs = allExecs.filter((e) => !isGhostExecution(e));
+    const execs = allExecs.filter((e) => !isGhostExecution(e) && !isMissingSectionSkip(e, session.options || {}));
     executions += execs.length;
     const ts = session.options && session.options.sessionTimestamp;
     const sessionDiskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
@@ -2415,4 +2455,5 @@ module.exports = {
   stageLabel,
   buildExecutionModel,
   diskCaptures,
+  invalidateScanCache,
 };

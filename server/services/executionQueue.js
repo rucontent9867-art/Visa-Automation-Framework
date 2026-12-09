@@ -455,13 +455,8 @@ async function runSingleTestTask(exec, session) {
     );
 
     const rj = result.resultJson;
+    const isStopped = Boolean(session.stopRequested || exec.status === 'STOPPED');
     if (rj) {
-      if (session.stopRequested) {
-        exec.status = 'STOPPED';
-        exec.error = 'Stopped by user';
-      } else {
-        exec.status = rj.status || (result.exitCode === 0 ? 'PASS' : 'FAIL');
-      }
       exec.duration = rj.duration || 0;
       exec.paymentUrl = rj.paymentUrl || 'N/A';
       exec.capturedUrls = Array.isArray(rj.capturedUrls) && rj.capturedUrls.length > 0
@@ -486,11 +481,17 @@ async function runSingleTestTask(exec, session) {
       exec.completePartiallyScreenshot = rj.completePartiallyScreenshot || 'N/A';
       // Per-URL verdicts for /visa-status/ and /complete-partially/ (404 / skipped lookup included)
       exec.directUrlVerifications = Array.isArray(rj.directUrlVerifications) ? rj.directUrlVerifications : [];
-      exec.error = rj.error || '';
       exec.failedStep = rj.failedStep || '';
       if (rj.testName) exec.testName = rj.testName;
       if (rj.retries !== undefined) exec.retries = rj.retries;
       if (Array.isArray(rj.testBlocks)) exec.testBlocks = rj.testBlocks;
+      if (isStopped) {
+        exec.status = 'STOPPED';
+        exec.error = 'Stopped by user';
+      } else {
+        exec.status = rj.status || (result.exitCode === 0 ? 'PASS' : 'FAIL');
+        exec.error = rj.error || '';
+      }
       // Visual comparison happens here, after the test has finished: a missing library, a bad
       // PNG or a dimension mismatch can never touch the Playwright status, the block status or
       // failCount. It only attaches evidence.
@@ -508,8 +509,8 @@ async function runSingleTestTask(exec, session) {
       if (rj.failCount !== undefined) exec.failCount = rj.failCount;
       if (rj.skipCount !== undefined) exec.skipCount = rj.skipCount;
     } else {
-      exec.status = session.stopRequested ? 'STOPPED' : (result.exitCode === 0 ? 'PASS' : 'FAIL');
-      if (session.stopRequested) {
+      exec.status = isStopped ? 'STOPPED' : (result.exitCode === 0 ? 'PASS' : 'FAIL');
+      if (isStopped) {
         exec.error = 'Stopped by user';
       } else if (result.exitCode !== 0) {
         const combined = [result.stderr, result.stdout]
@@ -525,7 +526,7 @@ async function runSingleTestTask(exec, session) {
       }
     }
   } catch (err) {
-    if (session.stopRequested) {
+    if (session.stopRequested || exec.status === 'STOPPED') {
       exec.status = 'STOPPED';
       exec.error = 'Stopped by user';
     } else {
@@ -533,7 +534,9 @@ async function runSingleTestTask(exec, session) {
       exec.error = err.message || 'Execution error';
     }
   } finally {
-    exec.endTime = new Date().toISOString();
+    if (!exec.endTime || exec.status !== 'STOPPED') {
+      exec.endTime = new Date().toISOString();
+    }
     store.upsertExecution(exec);
     broadcast(session.id, { type: 'executionUpdate', execution: exec });
 
@@ -583,12 +586,19 @@ function cancelExecution(execId) {
     return { success: false, error: `Cannot cancel execution in state ${exec.status}` };
   }
 
+  const qIdx = runQueue.indexOf(execId);
+  if (qIdx >= 0) {
+    runQueue.splice(qIdx, 1);
+  }
+
   exec.status = 'CANCELLED';
   exec.error = 'Cancelled by user';
+  exec.endTime = new Date().toISOString();
   store.upsertExecution(exec);
   updateReportDisk();
 
   broadcast(exec.sessionId, { type: 'executionUpdate', execution: exec });
+  checkSessionCompletion(exec.sessionId);
   return { success: true, execution: exec };
 }
 

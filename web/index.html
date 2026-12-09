@@ -58,7 +58,7 @@
         <h2><i class="fas fa-sliders-h"></i> Configuration</h2>
       </div>
       <div class="card-body">
-        <div id="configWarningBanner" class="section-status-banner hidden" style="margin: 0 0 16px 0; background: #fef3c7; border-color: #f59e0b; color: #92400e;">
+        <div id="configWarningBanner" class="section-status-banner config-warning-banner hidden">
           <i class="fas fa-triangle-exclamation"></i>
           <span id="configWarningText">Status Check, Contact Us, and Watch Page run exclusively on Desktop Chromium. Non-desktop and non-chromium selections have been automatically locked.</span>
         </div>
@@ -1652,6 +1652,25 @@
           <span>AI-powered script generation &amp; locator healing (no attempt cap).</span>
         </div>
         <button type="button" class="btn btn-secondary" id="generatorFooterCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ GENERIC CONFIRMATION MODAL ═══════════════ -->
+  <div class="modal-backdrop hidden" id="appConfirmModal" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle">
+    <div class="modal-container" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="appConfirmTitle">
+          <i class="fas fa-circle-question" style="color: var(--accent);"></i> Confirm Action
+        </h3>
+        <button type="button" class="modal-close-btn" id="appConfirmCloseBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px;">
+        <p id="appConfirmMessage" style="margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.5;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="appConfirmCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="appConfirmOkBtn">Confirm</button>
       </div>
     </div>
   </div>

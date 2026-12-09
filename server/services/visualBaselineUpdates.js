@@ -579,6 +579,13 @@ function promote(exec, request) {
         /* best effort */
       }
     }
+    for (const backup of backups) {
+      try {
+        fs.rmSync(backup.backup, { force: true });
+      } catch {
+        /* best effort */
+      }
+    }
     fs.rmSync(staging, { recursive: true, force: true });
     return { status: 'NOT_APPLIED', blockTitle: request.blockTitle, reason: `promotion failed: ${err.message}` };
   }
@@ -592,11 +599,36 @@ function promote(exec, request) {
   }
   fs.rmSync(staging, { recursive: true, force: true });
 
+  const appliedAt = new Date().toISOString();
+  const stagedByRel = new Map(staged.map((entry) => [entry.rel, entry]));
+  if (block.visual && Array.isArray(block.visual.items)) {
+    for (const item of items) {
+      if (item.diffUrl) removeStaleDiffSafely(item.diffUrl);
+      const matchedEntry = stagedByRel.get(safeRel(item.baselineRel));
+      item.status = 'MATCH';
+      item.ratio = 0;
+      item.changedPixels = 0;
+      item.diffUrl = '';
+      item.reason = '';
+      if (matchedEntry) {
+        item.baselineRel = matchedEntry.rel;
+        item.baselineUrl = `/visual-baselines/${matchedEntry.rel}`;
+      }
+      item.baselineUpdatedAt = appliedAt;
+    }
+    const counts = countVisualBy(block.visual.items);
+    block.visual = {
+      ...block.visual,
+      status: pickVisualStatus(block.visual.items),
+      ...counts,
+    };
+  }
+
   return {
     status: 'APPLIED',
     blockTitle: request.blockTitle,
     executionId: exec.id,
-    appliedAt: new Date().toISOString(),
+    appliedAt,
     files: staged.map((entry) => entry.rel),
   };
 }
@@ -620,11 +652,34 @@ function applyForExecution(exec) {
     );
     if (!matching.length) return outcomes;
 
+    let anyApplied = false;
+    let lastAppliedAt = '';
     for (const request of matching) {
       const outcome = promote(exec, request);
+      if (outcome.status === 'APPLIED') {
+        anyApplied = true;
+        lastAppliedAt = outcome.appliedAt || new Date().toISOString();
+      }
       outcomes.push({ ...outcome, requestId: request.id, captureNames: request.captureNames });
       state.pending = state.pending.filter((entry) => entry.id !== request.id);
       state.recent.unshift({ ...outcome, requestId: request.id, captureNames: request.captureNames, specScript: request.specScript });
+    }
+    if (anyApplied) {
+      const allItems = [];
+      for (const b of exec.testBlocks) {
+        if (b && b.visual && Array.isArray(b.visual.items)) {
+          allItems.push(...b.visual.items);
+        }
+      }
+      const prevSkipped = exec.visualSummary && Number.isFinite(exec.visualSummary.skipped)
+        ? exec.visualSummary.skipped
+        : 0;
+      exec.visualSummary = {
+        ...countVisualBy(allItems),
+        skipped: prevSkipped,
+        status: pickVisualStatus(allItems),
+        baselineUpdatedAt: lastAppliedAt,
+      };
     }
     writeState(state);
     exec.visualBaselineUpdates = outcomes;

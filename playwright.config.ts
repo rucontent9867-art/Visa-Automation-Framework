@@ -104,9 +104,6 @@ export default defineConfig({
       use: {
         viewport: { width: 1920, height: 1080 },
         browserName: 'firefox',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {
@@ -114,9 +111,6 @@ export default defineConfig({
       use: {
         viewport: { width: 1920, height: 1080 },
         browserName: 'webkit',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {
@@ -146,9 +140,6 @@ export default defineConfig({
       use: {
         ...devices['iPhone 14'],
         browserName: 'firefox',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {
@@ -156,9 +147,6 @@ export default defineConfig({
       use: {
         ...devices['iPhone 14'],
         browserName: 'webkit',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {
@@ -188,9 +176,6 @@ export default defineConfig({
       use: {
         ...devices['Pixel 5'],
         browserName: 'firefox',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {
@@ -198,9 +183,6 @@ export default defineConfig({
       use: {
         ...devices['Pixel 5'],
         browserName: 'webkit',
-        launchOptions: {
-          args: getContainerLaunchArgs(),
-        },
       },
     },
     {

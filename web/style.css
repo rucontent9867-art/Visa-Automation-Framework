@@ -1979,6 +1979,7 @@ button, .btn {
   font-family: 'Fira Code', 'Cascadia Code', monospace;
   font-size: 12px;
   word-break: break-all;
+  overflow-wrap: anywhere;
   border: 1px solid #1e293b;
   user-select: all;
 }
@@ -2253,9 +2254,13 @@ button, .btn {
   flex-direction: column;
   gap: 6px;
   line-height: 1.4;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .guide-card-list li {
+  min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -2267,8 +2272,9 @@ button, .btn {
   border-radius: 4px;
   font-size: 11.5px;
   color: var(--accent);
+  max-width: 100%;
   overflow-wrap: anywhere;
-  word-break: break-all;
+  word-break: break-word;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -4479,14 +4485,26 @@ button, .btn {
 
 .section-status-banner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 11.5px;
-  padding: 6px 10px;
+  line-height: 1.45;
+  padding: 8px 12px;
   border-radius: 6px;
   background: #fef3c7;
   border: 1px solid #fde68a;
   color: #92400e;
+}
+
+.section-status-banner i {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.config-warning-banner {
+  margin: 0 0 16px 0;
+  border-color: #f59e0b;
 }
 
 .section-status-banner.all-active {

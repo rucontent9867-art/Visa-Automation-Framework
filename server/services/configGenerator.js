@@ -94,7 +94,7 @@ function assertSafeSpecFile(testFile) {
 function clampRetries(value) {
   const parsed = parseInt(value, 10);
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return Math.min(5, parsed);
+  return Math.min(10, parsed);
 }
 
 function generateSingleExecutionConfig({ testFile, browser, device, retries, headless, timeouts, disabledSections, enabledSections, contactUs = false }) {

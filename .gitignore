@@ -14,6 +14,7 @@ test-results/
 .temp*
 .logs/
 data/
+data/github-config.json
 *.png
 *.xlsx
 

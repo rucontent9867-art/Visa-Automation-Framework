@@ -129,6 +129,7 @@ class SessionStore {
 
     this.isWriting = true;
     this.isDirty = false;
+    const tmpFile = `${STORE_FILE}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
 
     try {
       await fs.promises.mkdir(DATA_DIR, { recursive: true });
@@ -138,14 +139,17 @@ class SessionStore {
         settings: this.settings,
       };
       // Write-then-rename: a crash or a concurrent read never sees a half-written store.json.
-      const tmpFile = `${STORE_FILE}.tmp`;
       await fs.promises.writeFile(tmpFile, JSON.stringify(data, null, 2), 'utf8');
       await fs.promises.rename(tmpFile, STORE_FILE);
     } catch (err) {
       console.error('[sessionStore] Async save error:', err.message);
       this.isDirty = true; // Re-mark dirty to retry on next cycle
+      try { await fs.promises.rm(tmpFile, { force: true }); } catch (_) {}
     } finally {
       this.isWriting = false;
+      if (this.isDirty && !this.saveTimer) {
+        this.save(50);
+      }
     }
   }
 

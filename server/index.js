@@ -145,13 +145,22 @@ app.use(express.json({ limit: '10mb' }));
 
 // Lightweight in-process rate limiter for API routes (no extra dependency)
 const _rateBuckets = new Map();
+const _rateWindowMs = 60 * 1000;
+setInterval(() => {
+  const cutoff = Date.now() - _rateWindowMs;
+  for (const [key, bucket] of _rateBuckets.entries()) {
+    if (!bucket || bucket.start < cutoff) {
+      _rateBuckets.delete(key);
+    }
+  }
+}, _rateWindowMs).unref();
+
 app.use('/api', (req, res, next) => {
   const ip = req.ip || req.connection.remoteAddress || 'unknown';
   const now = Date.now();
-  const windowMs = 60 * 1000;
   const limit = 300;
   let bucket = _rateBuckets.get(ip);
-  if (!bucket || now - bucket.start > windowMs) {
+  if (!bucket || now - bucket.start > _rateWindowMs) {
     bucket = { start: now, count: 0 };
     _rateBuckets.set(ip, bucket);
   }

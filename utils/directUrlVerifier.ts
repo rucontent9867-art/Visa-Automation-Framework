@@ -134,7 +134,7 @@ export async function extractOrderId(page: Page, customSelector?: string): Promi
         const text = (await loc.textContent().catch(() => '')) || (await loc.inputValue().catch(() => ''));
         const cleaned = text?.trim();
         if (cleaned && cleaned.length >= 3) {
-          const tokens = cleaned.match(/[A-Z0-9_-]{4,32}/gi) || [];
+          const tokens = cleaned.match(/[A-Z0-9_-]{3,32}/gi) || [];
           const validId = tokens.find(t => /\d/.test(t));
           if (validId) {
             return validId;
@@ -150,7 +150,7 @@ export async function extractOrderId(page: Page, customSelector?: string): Promi
   try {
     const pageText = await page.evaluate(() => document.body?.innerText || '');
     const match = pageText.match(/(?:Order\s*(?:ID|Number|No|#)|Application\s*(?:ID|No|#))\s*[:#-]?\s*([A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)/i);
-    if (match && match[1] && match[1].length >= 4) {
+    if (match && match[1] && match[1].trim().length >= 3) {
       return match[1].trim();
     }
   } catch {
@@ -369,15 +369,15 @@ export async function verifyDirectUrls(
     orderId = 'ORDER-PENDING';
   }
 
-  // 2. Resolve Target URLs
-  let origin = 'https://azerbaijan-visa.info';
+  // 2. Resolve Target URLs from the current page origin (no hardcoded portal fallback)
+  let origin = '';
   try {
     const currentUrl = page.url();
-    if (currentUrl && currentUrl.startsWith('http')) {
+    if (currentUrl && /^https?:\/\//i.test(currentUrl)) {
       origin = new URL(currentUrl).origin;
     }
   } catch {
-    // fallback origin
+    origin = '';
   }
 
   const rawTargets = (options.urls && options.urls.length > 0)
@@ -386,29 +386,73 @@ export async function verifyDirectUrls(
     ? options.relativeUrls
     : ['/visa-status/', '/complete-partially/'];
 
-  const normalizedTargets: DirectUrlTarget[] = rawTargets.map(item => {
-    if (typeof item === 'string') {
-      let fullUrl = item;
-      if (item.startsWith('/')) {
-        fullUrl = `${origin}${item}`;
-      } else if (!item.startsWith('http')) {
-        fullUrl = `${origin}/${item}`;
+  const results: DirectUrlVerificationResult['results'] = [];
+  const normalizedTargets: Array<DirectUrlTarget & { resolveError?: string }> = rawTargets.map((item) => {
+    try {
+      if (typeof item === 'string') {
+        const trimmed = item.trim();
+        let fullUrl = trimmed;
+        if (!/^https?:\/\//i.test(trimmed)) {
+          if (!origin) {
+            return {
+              slug: trimmed.replace(/^\/+|\/+$/g, '').replace(/[\/\.]/g, '-') || 'status-check',
+              url: trimmed,
+              resolveError: `Cannot resolve relative verification URL "${trimmed}": current page has no HTTP(S) origin.`,
+            };
+          }
+          fullUrl = trimmed.startsWith('/') ? `${origin}${trimmed}` : `${origin}/${trimmed}`;
+        }
+        const urlObj = new URL(fullUrl);
+        const cleanPath = urlObj.pathname.replace(/^\/+|\/+$/g, '').replace(/[\/\.]/g, '-');
+        const slug = cleanPath || 'status-check';
+        return { slug, url: fullUrl };
       }
-      // Derive slug
-      const urlObj = new URL(fullUrl);
-      const cleanPath = urlObj.pathname.replace(/^\/+|\/+$/g, '').replace(/[\/\.]/g, '-');
-      const slug = cleanPath || 'status-check';
-      return { slug, url: fullUrl };
+      if (item && typeof item.url === 'string') {
+        const trimmed = item.url.trim();
+        let fullUrl = trimmed;
+        if (!/^https?:\/\//i.test(trimmed)) {
+          if (!origin) {
+            return {
+              slug: item.slug || 'status-check',
+              url: trimmed,
+              resolveError: `Cannot resolve relative verification URL "${trimmed}": current page has no HTTP(S) origin.`,
+            };
+          }
+          fullUrl = trimmed.startsWith('/') ? `${origin}${trimmed}` : `${origin}/${trimmed}`;
+        }
+        new URL(fullUrl);
+        return { slug: item.slug || 'status-check', url: fullUrl };
+      }
+      return { slug: 'status-check', url: '', resolveError: 'Invalid verification target entry' };
+    } catch (urlErr: any) {
+      return {
+        slug: typeof item === 'string' ? 'status-check' : (item?.slug || 'status-check'),
+        url: typeof item === 'string' ? item : String(item?.url || ''),
+        resolveError: `Invalid verification URL: ${urlErr?.message || String(urlErr)}`,
+      };
     }
-    return item;
   });
 
   console.log(`[DirectURL:${stageName}] Initiating verification for Order ID: "${orderId}" across ${normalizedTargets.length} URLs`);
 
-  const results: DirectUrlVerificationResult['results'] = [];
+  const captchaWaitMs = (() => {
+    const raw = parseInt(process.env.CAPTCHA_CLEAR_TIMEOUT_MS || '', 10);
+    return Number.isFinite(raw) && raw >= 0 ? raw : 20000;
+  })();
 
   // 3. Process each URL in a separate tab
   for (const target of normalizedTargets) {
+    if (target.resolveError) {
+      results.push({
+        slug: target.slug,
+        url: target.url,
+        success: false,
+        screenshot: null,
+        error: target.resolveError,
+      });
+      continue;
+    }
+
     let tab: Page | null = null;
     let resultTab: Page | null = null;
     let screenshotPath: string | null = null;
@@ -436,8 +480,9 @@ export async function verifyDirectUrls(
       // Navigate to target URL
       console.log(`[DirectURL:${stageName}:${target.slug}] Opening tab: ${target.url}`);
       const response = await tab.goto(target.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      if (!response || response.status() !== 200) {
-        throw new Error(`HTTP ${response?.status() ?? 0} for ${target.url}`);
+      const statusCode = response?.status() ?? 0;
+      if (!response || statusCode < 200 || statusCode >= 400) {
+        throw new Error(`HTTP ${statusCode} for ${target.url}`);
       }
       try {
         recordCustomUrl(page, target.url, `Direct Verification (${stageName}): ${target.slug}`);
@@ -496,7 +541,7 @@ export async function verifyDirectUrls(
           console.log(`[DirectURL:${stageName}:${target.slug}] Waiting for Captcha resolution...`);
           const captchaCode = await Promise.race([
             captchaPromise,
-            new Promise<string>((resolve) => setTimeout(() => resolve(''), 7000))
+            new Promise<string>((resolve) => setTimeout(() => resolve(''), captchaWaitMs))
           ]);
           if (captchaCode) {
             await captchaInput.fill(captchaCode);

@@ -280,7 +280,7 @@ router.get('/sessions/:id', (req, res) => {
 // ── POST /api/run ── start a new execution session
 router.post('/run', (req, res) => {
   try {
-    const { testFiles, browsers, devices, retries = 0, headless = true, batchSize = 1, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false } = req.body || {};
+    const { testFiles, browsers, devices, retries = 0, headless = true, batchSize = 5, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false } = req.body || {};
     // Basic input validation
     if (testFiles !== undefined && (!Array.isArray(testFiles) || !testFiles.every((f) => typeof f === 'string'))) {
       return res.status(400).json({ error: 'testFiles must be an array of strings' });
@@ -382,11 +382,21 @@ router.post('/run', (req, res) => {
         disabledSections,
       });
       const specSections = sectionPolicy.getSectionsForSpec(target.testScript);
+      const hasRequestedSection = requestedSectionNames.length === 0
+        ? specSections.length > 0
+        : specSections.some((section) =>
+            requestedSectionNames.some((reqSec) => sectionPolicy.toLower(reqSec) === sectionPolicy.toLower(section))
+          );
       const enabledLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
       const runnable = resolved.effectiveEnabled.length > 0
         && specSections.some((section) => enabledLower.has(sectionPolicy.toLower(section)));
 
       if (!runnable) {
+        // Specs that have zero blocks for the selected sections are simply omitted — never
+        // queued or saved as SKIPPED executions in the live session or HTML/Excel reports.
+        if (!hasRequestedSection) {
+          continue;
+        }
         const reason = describeTargetSkip({
           testScript: target.testScript,
           browser: target.browser,
@@ -551,6 +561,7 @@ router.post('/run-failed', (req, res) => {
     const finalContactUsEnabled = body.contactUsEnabled !== undefined ? !!body.contactUsEnabled : !!sessionOptions.contactUsEnabled;
 
     // Resolve each target against its own browser+device's allowed sections (same policy as /api/run).
+    const requestedRerunSections = sectionPolicy.normalizeList(finalEnabledSections);
     const runnableTargets = [];
     const skippedTargets = [];
     for (const t of targets) {
@@ -562,11 +573,17 @@ router.post('/run-failed', (req, res) => {
         disabledSections: finalDisabledSections,
       });
       const specSections = sectionPolicy.getSectionsForSpec(t.testScript);
+      const hasRequestedSection = requestedRerunSections.length === 0
+        ? specSections.length > 0
+        : specSections.some((section) =>
+            requestedRerunSections.some((reqSec) => sectionPolicy.toLower(reqSec) === sectionPolicy.toLower(section))
+          );
       const allowedLower = new Set(resolved.effectiveEnabled.map(sectionPolicy.toLower));
       const runnable = resolved.effectiveEnabled.length > 0
         && specSections.some((section) => allowedLower.has(sectionPolicy.toLower(section)));
 
       if (!runnable) {
+        if (!hasRequestedSection) continue;
         skippedTargets.push({
           testScript: t.testScript,
           browser: t.browser,
@@ -602,8 +619,8 @@ router.post('/run-failed', (req, res) => {
       targets: runnableTargets,
       skippedTargets,
       testFiles: Array.from(new Set(runnableTargets.map((t) => t.testScript))),
-      browsers: Array.from(new Set(targets.map((t) => t.browser))),
-      devices: Array.from(new Set(targets.map((t) => t.device))),
+      browsers: Array.from(new Set(runnableTargets.map((t) => t.browser))),
+      devices: Array.from(new Set(runnableTargets.map((t) => t.device))),
       retries: finalRetries,
       headless: finalHeadless,
       batchSize: finalBatchSize,
@@ -1184,6 +1201,7 @@ router.post('/github/pull', async (req, res) => {
     const { versionName, ref } = req.body;
     const target = ref || versionName;
     const result = await githubService.pullVersion(target);
+    reportViewer.invalidateScanCache();
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1210,6 +1228,7 @@ router.post('/github/rollback', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Tag parameter is required for rollback.' });
     }
     const result = await githubService.rollbackToTag(tag);
+    reportViewer.invalidateScanCache();
     res.json(result);
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1354,6 +1373,7 @@ router.post('/generator/save-script', (req, res) => {
   try {
     const { scriptName, code } = req.body;
     const result = scriptGeneratorService.saveScript(scriptName, code);
+    reportViewer.invalidateScanCache();
     res.json(result);
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
