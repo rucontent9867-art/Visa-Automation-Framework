@@ -1213,7 +1213,7 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
 .bl-pane-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;
   font-size:12px;font-weight:700;color:#334155;background:#f8fafc;border-bottom:1px solid var(--line)}
 .bl-pane-cap a{font-size:11.5px;font-weight:600}
-.bl-pane-img{padding:10px;display:flex;align-items:center;justify-content:center;background:#fff;min-height:180px}
+.bl-pane-img{padding:10px;display:flex;align-items:center;justify-content:center;background:#fff;min-height:180px;overflow:auto;max-height:70vh}
 .bl-pane-img img{max-width:100%;max-height:68vh;height:auto;display:block;border:1px solid #e2e8f0;border-radius:6px}
 .bl-pane-empty{padding:36px 16px;text-align:center;color:var(--muted);font-size:13px}
 .step-urls{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px}
@@ -1222,6 +1222,42 @@ h3.sec{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:#64748
 .block-title{font-size:13px;font-weight:800;color:#0f172a;margin:16px 0 8px}
 .block-title:first-of-type{margin-top:4px}
 .step-note{font-size:12px;color:#94a3b8;font-weight:500}
+
+/* Visual Difference Region Highlights & Overlay */
+.visual-regions-strip{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;width:100%}
+.regions-header{font-size:11.5px;font-weight:700;color:#991b1b;display:inline-flex;align-items:center;gap:4px}
+.region-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;background:#fff;border:1px solid #fecaca;color:#991b1b;font:inherit;font-size:11px;line-height:1.25;font-weight:600;cursor:pointer;transition:all .12s ease}
+.region-chip:hover{background:#fee2e2;border-color:#f87171;transform:translateY(-1px)}
+.region-chip .rc-id{font-weight:800;background:#ef4444;color:#fff;border-radius:4px;padding:0 4px;font-size:10px}
+.region-chip .rc-meta{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+.bl-toggle-regions{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:7px;border:1px solid #fca5a5;background:#fff;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;transition:all .15s ease}
+.bl-toggle-regions:hover{background:#fef2f2;border-color:#f87171}
+.bl-toggle-regions.active{background:#dc2626;border-color:#dc2626;color:#fff}
+.bl-toggle-regions.active .bl-reg-dot{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.4)}
+.bl-reg-dot{width:8px;height:8px;border-radius:50%;background:#dc2626;display:inline-block}
+
+.bl-regions-bar{display:flex;gap:8px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;align-items:center}
+.bl-regions-bar::-webkit-scrollbar{height:6px}
+.bl-regions-bar::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
+.bl-regions-bar-title{font-size:12px;font-weight:800;color:#1e293b;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.bl-region-card{display:inline-flex;align-items:center;gap:8px;padding:4px 9px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;font-size:12px;cursor:pointer;white-space:nowrap;transition:all .15s ease}
+.bl-region-card:hover, .bl-region-card.active{border-color:#f43f5e;background:#fff1f2;box-shadow:0 2px 6px rgba(244,63,94,.15)}
+.bl-region-card .rc-num{font-weight:800;background:#e11d48;color:#fff;border-radius:4px;padding:1px 5px;font-size:11px}
+.bl-region-card .rc-dims{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;color:#334155}
+.bl-region-card .rc-px{color:#64748b;font-size:11px}
+.bl-region-card .rc-locate{font-size:11px;color:#e11d48;font-weight:700}
+
+.bl-img-wrap{position:relative;display:inline-block;max-width:100%;line-height:0}
+.bl-img-wrap img{display:block;max-width:100%;max-height:68vh;height:auto;border:1px solid #e2e8f0;border-radius:6px}
+.bl-region-svg-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.svg-region-group{pointer-events:auto;cursor:pointer}
+.svg-region-box{fill:rgba(225,29,72,0.12);stroke:#e11d48;stroke-width:2.5px;vector-effect:non-scaling-stroke;transition:fill .15s,stroke-width .15s}
+.svg-region-group:hover .svg-region-box{fill:rgba(225,29,72,0.22);stroke:#be123c;stroke-width:3.5px}
+.svg-region-group.active .svg-region-box{fill:rgba(225,29,72,0.28);stroke:#be123c;stroke-width:4.5px;animation:regionPulse 1.4s ease-in-out infinite}
+@keyframes regionPulse{0%,100%{stroke-opacity:1;fill-opacity:.28}50%{stroke-opacity:.55;fill-opacity:.14}}
+.svg-badge-rect{fill:#be123c}
+.svg-badge-text{fill:#ffffff;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:800}
 
 @media print{body{background:#fff}.btn,.nav,.visual-update-wrap,.step-head-actions,.bl-modal{display:none!important}.card{break-inside:avoid;box-shadow:none}.step{break-inside:avoid}}
 `;
@@ -1461,9 +1497,40 @@ function visualDiffHtml(visual) {
     actualHref ? `<a href="${esc(actualHref)}" target="_blank" rel="noopener noreferrer">View actual</a>` : '',
     diffHref ? `<a href="${esc(diffHref)}" target="_blank" rel="noopener noreferrer">View diff</a>` : '',
   ].filter(Boolean).join(' · ');
-  return `<div class="visual-diff"><span>Visual mismatch — ${esc(px)} px changed (${esc(pct)}%)${
-    visual.reason ? ` · ${esc(visual.reason)}` : ''
-  }</span>${links ? `<span>${links}</span>` : ''}</div>`;
+
+  const regions = Array.isArray(visual.regions) ? visual.regions : [];
+  const regionsSummary = regions.length > 0
+    ? ` · <span style="color:#b91c1c;font-weight:700">${regions.length} error section${regions.length === 1 ? '' : 's'} highlighted</span>`
+    : '';
+
+  const regionsListHtml = regions.length > 0
+    ? `<div class="visual-regions-strip">
+        <span class="regions-header">Highlighted error sections:</span>
+        ${regions.map((r) => {
+          const rid = Number(r.id) || 0;
+          const rw = Number(r.w) || 0;
+          const rh = Number(r.h) || 0;
+          const rx = Number(r.x) || 0;
+          const ry = Number(r.y) || 0;
+          const rpx = Number(r.changedPixels || 0).toLocaleString('en-US');
+          const rpct = Number(r.percent || 0);
+          return `<button type="button" class="region-chip" data-region-id="${rid}" title="${esc(`Section #${rid}: ${rw}×${rh} at (${rx}, ${ry}) — ${rpx} px changed (${rpct}%)`)}">
+            <span class="rc-id">#${rid}</span>
+            <span class="rc-meta">${rw}×${rh} · ${rpct}%</span>
+          </button>`;
+        }).join('')}
+      </div>`
+    : '';
+
+  return `<div class="visual-diff">
+    <div>
+      <span>Visual mismatch — ${esc(px)} px changed (${esc(pct)}%)${
+        visual.reason ? ` · ${esc(visual.reason)}` : ''
+      }${regionsSummary}</span>
+      ${links ? ` · <span>${links}</span>` : ''}
+    </div>
+    ${regionsListHtml}
+  </div>`;
 }
 
 function flowStepHtml(step) {
@@ -1475,30 +1542,50 @@ function flowStepHtml(step) {
   const bl = shot.baselinePreview && safePath(shot.baselinePreview.url) ? shot.baselinePreview : null;
   const diffHref = shot.visual ? safePath(shot.visual.diffUrl) : '';
   const actualHref = safePath(shot.url);
-  const baselineActionHtml = bl
+  const regionsJson = shot.visual && Array.isArray(shot.visual.regions) && shot.visual.regions.length
+    ? JSON.stringify(shot.visual.regions)
+    : '';
+  const w = (shot.visual && (shot.visual.diffWidth || shot.visual.width)) || (bl && bl.width) || 0;
+  const h = (shot.visual && (shot.visual.diffHeight || shot.visual.height)) || (bl && bl.height) || 0;
+  const dimsStr = w && h ? `${w}x${h}` : '';
+  const baseW = (shot.visual && shot.visual.baselineWidth) || (bl && bl.width) || w;
+  const baseH = (shot.visual && shot.visual.baselineHeight) || (bl && bl.height) || h;
+  const baseDimsStr = baseW && baseH ? `${baseW}x${baseH}` : dimsStr;
+  const actW = (shot.visual && shot.visual.width) || w;
+  const actH = (shot.visual && shot.visual.height) || h;
+  const actDimsStr = actW && actH ? `${actW}x${actH}` : dimsStr;
+  const baselineActionHtml = (bl || diffHref)
     ? (() => {
-        const meta = [bl.platform, bl.project, bl.viewport].filter(Boolean).join(' · ');
+        const meta = bl ? [bl.platform, bl.project, bl.viewport].filter(Boolean).join(' · ') : '';
         const isCreated = !!(shot.visual && String(shot.visual.status || '').toUpperCase() === 'CREATED');
-        const tip = isCreated
-          ? `View reference baseline image created from this run (${meta || bl.rel})`
-          : bl.exact
-            ? `View reference baseline image used for comparison (${meta || bl.rel})`
-            : `View saved reference baseline image (${meta || bl.rel})`;
-        const note = isCreated
-          ? `Baseline created from this run · ${bl.rel}`
-          : bl.exact
-            ? `Baseline used for comparison · ${bl.rel}`
-            : `Saved reference baseline (${bl.platform || 'other OS'}) · ${bl.rel}`;
+        const tip = !bl
+          ? 'View visual comparison diff and highlighted error sections'
+          : isCreated
+            ? `View reference baseline image created from this run (${meta || bl.rel})`
+            : bl.exact
+              ? `View reference baseline image used for comparison (${meta || bl.rel})`
+              : `View saved reference baseline image (${meta || bl.rel})`;
+        const note = !bl
+          ? 'Reference baseline image unavailable on disk — showing diff & captured screenshot'
+          : isCreated
+            ? `Baseline created from this run · ${bl.rel}`
+            : bl.exact
+              ? `Baseline used for comparison · ${bl.rel}`
+              : `Saved reference baseline (${bl.platform || 'other OS'}) · ${bl.rel}`;
         return `<span class="step-head-actions">
           <button type="button" class="btn-bl" data-bl-open
-            data-bl-url="${esc(bl.url)}"
+            data-bl-url="${esc(bl ? bl.url : '')}"
             data-bl-actual="${esc(actualHref)}"
             data-bl-diff="${esc(diffHref)}"
             data-bl-name="${esc(shotName)}"
             data-bl-note="${esc(note)}"
+            ${regionsJson ? `data-bl-regions="${esc(regionsJson)}"` : ''}
+            ${dimsStr ? `data-bl-dims="${esc(dimsStr)}"` : ''}
+            ${baseDimsStr ? `data-bl-base-dims="${esc(baseDimsStr)}"` : ''}
+            ${actDimsStr ? `data-bl-act-dims="${esc(actDimsStr)}"` : ''}
             title="${esc(tip)}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-            View baseline
+            ${bl ? 'View baseline' : 'View diff'}
           </button>
         </span>`;
       })()
@@ -1778,10 +1865,14 @@ function renderSessionHtml(sessionId, source = null) {
             <button type="button" class="bl-tab" data-bl-mode="side" role="tab" aria-selected="false">Side-by-side</button>
             <button type="button" class="bl-tab vu-hidden" data-bl-mode="diff" role="tab" aria-selected="false">Diff</button>
           </div>
+          <button type="button" class="bl-toggle-regions vu-hidden" id="bl-toggle-regions" title="Toggle highlighted error section boxes">
+            <span class="bl-reg-dot"></span> <span id="bl-reg-btn-text">Sections</span>
+          </button>
           <a class="btn" id="bl-modal-open" href="#" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;font-size:12px">Open PNG ↗</a>
           <button type="button" class="bl-close" id="bl-modal-close" aria-label="Close baseline preview">×</button>
         </div>
       </div>
+      <div class="bl-regions-bar vu-hidden" id="bl-regions-bar"></div>
       <div class="bl-body">
         <div class="bl-grid" id="bl-modal-grid"></div>
       </div>
@@ -1909,20 +2000,39 @@ function renderSessionHtml(sessionId, source = null) {
       }
     });
 
-    // Baseline reference image preview modal (Baseline / Side-by-side / Diff).
+    // Baseline reference image preview modal (Baseline / Side-by-side / Diff) with Section Highlights.
     const blModal = document.getElementById('baseline-modal');
     const blTitle = document.getElementById('bl-modal-title');
     const blSub = document.getElementById('bl-modal-sub');
     const blOpen = document.getElementById('bl-modal-open');
     const blClose = document.getElementById('bl-modal-close');
     const blGrid = document.getElementById('bl-modal-grid');
-    let blState = { url: '', actual: '', diff: '', name: '', note: '', mode: 'baseline' };
+    const blToggleRegions = document.getElementById('bl-toggle-regions');
+    const blRegionsBar = document.getElementById('bl-regions-bar');
+    let blState = {
+      url: '',
+      actual: '',
+      diff: '',
+      name: '',
+      note: '',
+      mode: 'baseline',
+      regions: [],
+      showRegions: true,
+      imgWidth: 0,
+      imgHeight: 0,
+      baseWidth: 0,
+      baseHeight: 0,
+      actWidth: 0,
+      actHeight: 0,
+      activeRegionId: null,
+    };
 
     function isSafeLocalPath(u) {
       return typeof u === 'string' && u.startsWith('/') && !u.startsWith('//');
     }
 
-    function makeImagePane(label, src, missingText) {
+    function makeImagePane(label, src, missingText, options = {}) {
+      const { regions = [], showRegions = false, imgWidth = 0, imgHeight = 0, activeRegionId = null } = options;
       const pane = document.createElement('div');
       pane.className = 'bl-pane';
       const cap = document.createElement('div');
@@ -1948,6 +2058,13 @@ function renderSessionHtml(sessionId, source = null) {
         empty.textContent = missingText;
         box.appendChild(empty);
       } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'bl-img-wrap';
+        if (imgWidth > 0 && imgHeight > 0) {
+          wrap.setAttribute('data-pane-width', String(imgWidth));
+          wrap.setAttribute('data-pane-height', String(imgHeight));
+        }
+
         const img = document.createElement('img');
         img.src = src;
         img.alt = label;
@@ -1957,16 +2074,122 @@ function renderSessionHtml(sessionId, source = null) {
           empty.textContent = missingText;
           box.replaceChildren(empty);
         });
-        box.appendChild(img);
+        wrap.appendChild(img);
+
+        if (showRegions && regions.length > 0 && imgWidth > 0 && imgHeight > 0) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'bl-region-svg-overlay');
+          svg.setAttribute('viewBox', '0 0 ' + imgWidth + ' ' + imgHeight);
+          svg.setAttribute('preserveAspectRatio', 'none');
+
+          const scale = Math.max(1, imgWidth / 750);
+          regions.forEach((r) => {
+            // Skip or clip boxes if pane is smaller than padded diff canvas
+            if (r.x >= imgWidth || r.y >= imgHeight) return;
+            const rx = Math.max(0, r.x);
+            const ry = Math.max(0, r.y);
+            const rw = Math.max(4, Math.min(imgWidth - rx, r.w));
+            const rh = Math.max(4, Math.min(imgHeight - ry, r.h));
+
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('class', 'svg-region-group' + (activeRegionId === r.id ? ' active' : ''));
+            g.setAttribute('data-region-id', String(r.id));
+
+            const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            rect.setAttribute('class', 'svg-region-box');
+            rect.setAttribute('x', String(rx));
+            rect.setAttribute('y', String(ry));
+            rect.setAttribute('width', String(rw));
+            rect.setAttribute('height', String(rh));
+            rect.setAttribute('rx', String(Math.round(4 * scale)));
+
+            const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+            title.textContent = 'Section #' + r.id + ': ' + r.w + '×' + r.h + ' at (' + r.x + ', ' + r.y + ') · ' + Number(r.changedPixels || 0).toLocaleString('en-US') + ' px (' + r.percent + '%)';
+            rect.appendChild(title);
+            g.appendChild(rect);
+
+            const badgeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            badgeG.setAttribute('class', 'svg-badge-grp');
+            const badgeText = '#' + r.id + ' (' + r.percent + '%)';
+            const fontSize = Math.round(11 * scale);
+            const badgeW = Math.max(Math.round(54 * scale), Math.round(badgeText.length * 7.2 * scale + 10 * scale));
+            const badgeH = Math.round(18 * scale);
+            const badgeY = Math.max(0, ry - badgeH);
+
+            const badgeRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            badgeRect.setAttribute('class', 'svg-badge-rect');
+            badgeRect.setAttribute('x', String(Math.min(Math.max(0, imgWidth - badgeW), rx)));
+            badgeRect.setAttribute('y', String(badgeY));
+            badgeRect.setAttribute('width', String(badgeW));
+            badgeRect.setAttribute('height', String(badgeH));
+            badgeRect.setAttribute('rx', String(Math.round(3 * scale)));
+
+            const badgeTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            badgeTxt.setAttribute('class', 'svg-badge-text');
+            badgeTxt.setAttribute('x', String(Math.min(Math.max(0, imgWidth - badgeW), rx) + Math.round(5 * scale)));
+            badgeTxt.setAttribute('y', String(badgeY + Math.round(13 * scale)));
+            badgeTxt.style.fontSize = fontSize + 'px';
+            badgeTxt.textContent = badgeText;
+
+            badgeG.appendChild(badgeRect);
+            badgeG.appendChild(badgeTxt);
+            g.appendChild(badgeG);
+
+            svg.appendChild(g);
+          });
+
+          wrap.appendChild(svg);
+        }
+
+        box.appendChild(wrap);
       }
       pane.appendChild(box);
       return pane;
+    }
+
+    function focusRegion(regionId) {
+      blState.activeRegionId = regionId;
+      if (blRegionsBar) {
+        blRegionsBar.querySelectorAll('.bl-region-card').forEach((c) => {
+          c.classList.toggle('active', c.getAttribute('data-region-id') === String(regionId));
+        });
+      }
+      if (blGrid) {
+        blGrid.querySelectorAll('.svg-region-group').forEach((g) => {
+          g.classList.toggle('active', g.getAttribute('data-region-id') === String(regionId));
+        });
+      }
+      const reg = blState.regions.find((r) => r.id === regionId);
+      if (reg) {
+        const paneImgs = blGrid ? blGrid.querySelectorAll('.bl-pane-img') : [];
+        paneImgs.forEach((paneImg) => {
+          const wrap = paneImg.querySelector('.bl-img-wrap');
+          const paneW = Number(wrap && wrap.getAttribute('data-pane-width')) || blState.imgWidth;
+          const paneH = Number(wrap && wrap.getAttribute('data-pane-height')) || blState.imgHeight;
+          if (wrap && paneW > 0 && paneH > 0 && wrap.clientWidth > 0 && wrap.clientHeight > 0) {
+            const scaleX = wrap.clientWidth / paneW;
+            const scaleY = wrap.clientHeight / paneH;
+            const targetTop = (reg.y * scaleY) - (paneImg.clientHeight / 2) + ((reg.h * scaleY) / 2);
+            const targetLeft = (reg.x * scaleX) - (paneImg.clientWidth / 2) + ((reg.w * scaleX) / 2);
+            paneImg.scrollTo({
+              top: Math.max(0, targetTop),
+              left: Math.max(0, targetLeft),
+              behavior: 'smooth',
+            });
+          }
+        });
+      }
     }
 
     function renderBaselineModal() {
       if (!blModal || !blGrid) return;
       const diffTab = blModal.querySelector('[data-bl-mode="diff"]');
       if (diffTab) diffTab.classList.toggle('vu-hidden', !isSafeLocalPath(blState.diff));
+      const baseTab = blModal.querySelector('[data-bl-mode="baseline"]');
+      if (baseTab) baseTab.classList.toggle('vu-hidden', !isSafeLocalPath(blState.url));
+      if (blState.mode === 'baseline' && !isSafeLocalPath(blState.url) && isSafeLocalPath(blState.diff)) {
+        blState.mode = 'diff';
+      }
       blModal.querySelectorAll('[data-bl-mode]').forEach((tab) => {
         const active = tab.getAttribute('data-bl-mode') === blState.mode;
         tab.classList.toggle('active', active);
@@ -1975,52 +2198,197 @@ function renderSessionHtml(sessionId, source = null) {
       if (blTitle) blTitle.textContent = blState.name ? 'Comparison baseline — ' + blState.name : 'Reference baseline image';
       if (blSub) blSub.textContent = blState.note || '';
       if (blOpen) {
-        const activeHref = blState.mode === 'diff' && isSafeLocalPath(blState.diff) ? blState.diff : blState.url;
+        const activeHref = blState.mode === 'diff' && isSafeLocalPath(blState.diff)
+          ? blState.diff
+          : (isSafeLocalPath(blState.url) ? blState.url : blState.actual);
         blOpen.href = isSafeLocalPath(activeHref) ? activeHref : '#';
       }
+
+      const hasRegions = Array.isArray(blState.regions) && blState.regions.length > 0;
+      if (blToggleRegions) {
+        blToggleRegions.classList.toggle('vu-hidden', !hasRegions);
+        blToggleRegions.classList.toggle('active', blState.showRegions);
+        const btnText = document.getElementById('bl-reg-btn-text');
+        if (btnText) {
+          btnText.textContent = hasRegions
+            ? (blState.showRegions ? ('Sections (' + blState.regions.length + ')') : 'Show sections')
+            : 'Sections';
+        }
+      }
+
+      if (blRegionsBar) {
+        if (hasRegions && blState.showRegions) {
+          blRegionsBar.classList.remove('vu-hidden');
+          blRegionsBar.replaceChildren();
+          const barTitle = document.createElement('span');
+          barTitle.className = 'bl-regions-bar-title';
+          const barDot = document.createElement('span');
+          barDot.className = 'bl-reg-dot';
+          barTitle.appendChild(barDot);
+          barTitle.appendChild(document.createTextNode(' Error sections (' + blState.regions.length + '):'));
+          blRegionsBar.appendChild(barTitle);
+
+          blState.regions.forEach((r) => {
+            const rid = Number(r.id) || 0;
+            const rw = Number(r.w) || 0;
+            const rh = Number(r.h) || 0;
+            const rx = Number(r.x) || 0;
+            const ry = Number(r.y) || 0;
+            const rpx = Number(r.changedPixels || 0).toLocaleString('en-US');
+            const rpct = Number(r.percent || 0);
+
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'bl-region-card' + (blState.activeRegionId === rid ? ' active' : '');
+            card.setAttribute('data-region-id', String(rid));
+            card.title = 'Section #' + rid + ': ' + rw + '×' + rh + ' at (' + rx + ', ' + ry + ') · ' + rpx + ' pixels changed (' + rpct + '%)';
+
+            const numSpan = document.createElement('span');
+            numSpan.className = 'rc-num';
+            numSpan.textContent = '#' + rid;
+
+            const dimsSpan = document.createElement('span');
+            dimsSpan.className = 'rc-dims';
+            dimsSpan.textContent = rw + '×' + rh;
+
+            const pxSpan = document.createElement('span');
+            pxSpan.className = 'rc-px';
+            pxSpan.textContent = rpx + ' px (' + rpct + '%)';
+
+            const locSpan = document.createElement('span');
+            locSpan.className = 'rc-locate';
+            locSpan.textContent = 'Focus ↗';
+
+            card.appendChild(numSpan);
+            card.appendChild(dimsSpan);
+            card.appendChild(pxSpan);
+            card.appendChild(locSpan);
+            blRegionsBar.appendChild(card);
+          });
+        } else {
+          blRegionsBar.classList.add('vu-hidden');
+          blRegionsBar.replaceChildren();
+        }
+      }
+
+      const diffOpts = {
+        regions: blState.regions,
+        showRegions: blState.showRegions,
+        imgWidth: blState.imgWidth,
+        imgHeight: blState.imgHeight,
+        activeRegionId: blState.activeRegionId,
+      };
+      const baseOpts = {
+        ...diffOpts,
+        imgWidth: blState.baseWidth || blState.imgWidth,
+        imgHeight: blState.baseHeight || blState.imgHeight,
+      };
+      const actOpts = {
+        ...diffOpts,
+        imgWidth: blState.actWidth || blState.imgWidth,
+        imgHeight: blState.actHeight || blState.imgHeight,
+      };
 
       blGrid.className = 'bl-grid' + (blState.mode === 'side' ? ' two' : '');
       if (blState.mode === 'side') {
         blGrid.replaceChildren(
-          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.'),
-          makeImagePane('Captured screenshot (this run)', blState.actual, 'Captured screenshot file is not stored on disk for this run.')
+          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.', baseOpts),
+          makeImagePane('Captured screenshot (this run)', blState.actual, 'Captured screenshot file is not stored on disk for this run.', actOpts)
         );
       } else if (blState.mode === 'diff' && isSafeLocalPath(blState.diff)) {
         blGrid.replaceChildren(
-          makeImagePane('Visual diff (highlighted changes)', blState.diff, 'Visual diff PNG could not be loaded.')
+          makeImagePane('Visual diff (highlighted changes)', blState.diff, 'Visual diff PNG could not be loaded.', diffOpts)
         );
       } else {
         blGrid.replaceChildren(
-          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.')
+          makeImagePane('Baseline (reference)', blState.url, 'Baseline PNG could not be loaded.', baseOpts)
         );
       }
     }
 
     function closeBaselineModal() {
       if (blModal) blModal.classList.add('vu-hidden');
+      blState.activeRegionId = null;
+    }
+
+    function openBaselineForButton(openBtn, opts = {}) {
+      if (!openBtn || !blModal) return;
+      const url = openBtn.getAttribute('data-bl-url') || '';
+      const actual = openBtn.getAttribute('data-bl-actual') || '';
+      const diffUrl = openBtn.getAttribute('data-bl-diff') || '';
+      if (!isSafeLocalPath(url) && !isSafeLocalPath(diffUrl) && !isSafeLocalPath(actual)) return;
+      let parsedRegions = [];
+      try {
+        const rawRegions = openBtn.getAttribute('data-bl-regions');
+        if (rawRegions) parsedRegions = JSON.parse(rawRegions);
+      } catch {}
+      const dims = (openBtn.getAttribute('data-bl-dims') || '').split('x').map(Number);
+      const baseDims = (openBtn.getAttribute('data-bl-base-dims') || '').split('x').map(Number);
+      const actDims = (openBtn.getAttribute('data-bl-act-dims') || '').split('x').map(Number);
+
+      const mode = opts.initialMode || (parsedRegions.length > 0 && isSafeLocalPath(diffUrl) ? 'diff' : (isSafeLocalPath(url) ? 'baseline' : 'diff'));
+      blState = {
+        url,
+        actual,
+        diff: diffUrl,
+        name: openBtn.getAttribute('data-bl-name') || '',
+        note: openBtn.getAttribute('data-bl-note') || '',
+        mode,
+        regions: Array.isArray(parsedRegions) ? parsedRegions : [],
+        showRegions: true,
+        imgWidth: dims[0] || 0,
+        imgHeight: dims[1] || 0,
+        baseWidth: baseDims[0] || dims[0] || 0,
+        baseHeight: baseDims[1] || dims[1] || 0,
+        actWidth: actDims[0] || dims[0] || 0,
+        actHeight: actDims[1] || dims[1] || 0,
+        activeRegionId: opts.focusRegionId || null,
+      };
+      renderBaselineModal();
+      blModal.classList.remove('vu-hidden');
+      if (blState.activeRegionId != null) {
+        setTimeout(() => focusRegion(blState.activeRegionId), 80);
+      }
     }
 
     document.addEventListener('click', (event) => {
       const openBtn = event.target && event.target.closest ? event.target.closest('[data-bl-open]') : null;
       if (openBtn && blModal) {
-        const url = openBtn.getAttribute('data-bl-url') || '';
-        if (!isSafeLocalPath(url)) return;
-        blState = {
-          url,
-          actual: openBtn.getAttribute('data-bl-actual') || '',
-          diff: openBtn.getAttribute('data-bl-diff') || '',
-          name: openBtn.getAttribute('data-bl-name') || '',
-          note: openBtn.getAttribute('data-bl-note') || '',
-          mode: 'baseline',
-        };
-        renderBaselineModal();
-        blModal.classList.remove('vu-hidden');
+        openBaselineForButton(openBtn);
         return;
+      }
+      const regionChip = event.target && event.target.closest ? event.target.closest('.region-chip') : null;
+      if (regionChip && blModal) {
+        const stepEl = regionChip.closest('.step') || regionChip.closest('.exec');
+        const btn = stepEl ? stepEl.querySelector('[data-bl-open]') : null;
+        if (btn) {
+          const regionId = Number(regionChip.getAttribute('data-region-id')) || 1;
+          openBaselineForButton(btn, { initialMode: 'diff', focusRegionId: regionId });
+          return;
+        }
       }
       const modeBtn = event.target && event.target.closest ? event.target.closest('[data-bl-mode]') : null;
       if (modeBtn && blModal && !blModal.classList.contains('vu-hidden')) {
         blState.mode = modeBtn.getAttribute('data-bl-mode') || 'baseline';
         renderBaselineModal();
+        return;
+      }
+      const toggleRegBtn = event.target && event.target.closest ? event.target.closest('#bl-toggle-regions') : null;
+      if (toggleRegBtn && blModal && !blModal.classList.contains('vu-hidden')) {
+        blState.showRegions = !blState.showRegions;
+        renderBaselineModal();
+        return;
+      }
+      const regionCard = event.target && event.target.closest ? event.target.closest('.bl-region-card') : null;
+      if (regionCard && blModal && !blModal.classList.contains('vu-hidden')) {
+        const rid = Number(regionCard.getAttribute('data-region-id'));
+        if (rid) focusRegion(rid);
+        return;
+      }
+      const svgGroup = event.target && event.target.closest ? event.target.closest('.svg-region-group') : null;
+      if (svgGroup && blModal && !blModal.classList.contains('vu-hidden')) {
+        const rid = Number(svgGroup.getAttribute('data-region-id'));
+        if (rid) focusRegion(rid);
         return;
       }
       if (event.target === blModal || (blClose && event.target.closest && event.target.closest('#bl-modal-close'))) {

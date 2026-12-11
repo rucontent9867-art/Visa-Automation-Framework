@@ -365,6 +365,7 @@ function visualCells(exec) {
   let errors = 0;
   let changed = 0;
   let total = 0;
+  let totalRegions = 0;
   let firstDiff = '';
   for (const block of blocks) {
     const items = block && block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
@@ -374,6 +375,7 @@ function visualCells(exec) {
       mismatches += 1;
       changed += Number(item.changedPixels) || 0;
       total += Number(item.totalPixels) || 0;
+      if (Array.isArray(item.regions)) totalRegions += item.regions.length;
       if (!firstDiff && item.diffUrl) firstDiff = item.diffUrl;
     }
   }
@@ -383,8 +385,9 @@ function visualCells(exec) {
     return errors ? { text: `COMPARE_ERROR — ${errors} capture${errors === 1 ? '' : 's'}`, url: '' } : { text: '', url: '' };
   }
   const pct = total ? ((changed / total) * 100).toFixed(2) : '0.00';
+  const regionsSuffix = totalRegions > 0 ? `, ${totalRegions} error section${totalRegions === 1 ? '' : 's'}` : '';
   return {
-    text: `MISMATCH — ${mismatches} capture${mismatches === 1 ? '' : 's'}, ${pct}% px`,
+    text: `MISMATCH — ${mismatches} capture${mismatches === 1 ? '' : 's'}, ${pct}% px${regionsSuffix}`,
     // Diff images live under reports/visual-diffs, next to this workbook.
     url: firstDiff ? firstDiff.replace(/^\/reports\//, './') : '',
   };

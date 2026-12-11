@@ -442,6 +442,7 @@ function applyImmediateForExecution(exec, { shotsRoot, archiveName = '', mutateE
           item.changedPixels = 0;
           item.diffUrl = '';
           item.reason = '';
+          item.regions = [];
           if (matchedEntry) {
             item.baselineRel = matchedEntry.rel;
             item.baselineUrl = `/visual-baselines/${matchedEntry.rel}`;

@@ -183,6 +183,274 @@ function diffUrlFor(execId, rel) {
   return `/reports/visual-diffs/${execId}/${rel}`;
 }
 
+// ─── Visual Difference Region Detection & Overlay Drawing ───
+
+const FONT_5X7 = {
+  '#': [0x14, 0x7f, 0x14, 0x7f, 0x14, 0x00, 0x00],
+  '0': [0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e],
+  '1': [0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e],
+  '2': [0x0e, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1f],
+  '3': [0x1f, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0e],
+  '4': [0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02],
+  '5': [0x1f, 0x10, 0x1e, 0x01, 0x01, 0x11, 0x0e],
+  '6': [0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e],
+  '7': [0x1f, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+  '8': [0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e],
+  '9': [0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c],
+};
+
+/**
+ * Groups pixel-level differences into cohesive rectangular UI regions (bounding boxes).
+ * Returns an array of regions with coordinates, size, changed pixel count, and percentage.
+ */
+function detectDiffRegions(diffPng, options = {}) {
+  const {
+    cellSize = 16,
+    minChangedPixelsPerCell = 2,
+    boxPadding = 8,
+    mergeDistance = 18,
+    minBoxPixels = 10,
+    maxBoxes = 20,
+  } = options;
+
+  const width = diffPng.width;
+  const height = diffPng.height;
+  const cols = Math.ceil(width / cellSize);
+  const rows = Math.ceil(height / cellSize);
+
+  const grid = new Uint8Array(cols * rows);
+  const cellCounts = new Uint32Array(cols * rows);
+  let totalChangedInDiff = 0;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const r = diffPng.data[idx];
+      const g = diffPng.data[idx + 1];
+      const b = diffPng.data[idx + 2];
+      // Pixelmatch marks differing pixels in red (r > 200, g < 100, b < 100)
+      if (r > 200 && g < 100 && b < 100) {
+        totalChangedInDiff++;
+        const c = Math.floor(x / cellSize);
+        const rIdx = Math.floor(y / cellSize);
+        const cellPos = rIdx * cols + c;
+        cellCounts[cellPos]++;
+        if (cellCounts[cellPos] >= minChangedPixelsPerCell) {
+          grid[cellPos] = 1;
+        }
+      }
+    }
+  }
+
+  if (totalChangedInDiff === 0) return [];
+
+  // 8-way connected components clustering on active cells
+  const visited = new Uint8Array(cols * rows);
+  let rawBoxes = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const start = r * cols + c;
+      if (!grid[start] || visited[start]) continue;
+      const queue = [[r, c]];
+      visited[start] = 1;
+      let minR = r, maxR = r, minC = c, maxC = c;
+      let pxInComponent = 0;
+
+      while (queue.length > 0) {
+        const [cr, cc] = queue.pop();
+        pxInComponent += cellCounts[cr * cols + cc];
+        if (cr < minR) minR = cr;
+        if (cr > maxR) maxR = cr;
+        if (cc < minC) minC = cc;
+        if (cc > maxC) maxC = cc;
+
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const nr = cr + dr;
+            const nc = cc + dc;
+            if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+            const npos = nr * cols + nc;
+            if (grid[npos] && !visited[npos]) {
+              visited[npos] = 1;
+              queue.push([nr, nc]);
+            }
+          }
+        }
+      }
+
+      if (pxInComponent >= minBoxPixels || rawBoxes.length === 0) {
+        rawBoxes.push({
+          x: Math.max(0, minC * cellSize - boxPadding),
+          y: Math.max(0, minR * cellSize - boxPadding),
+          maxX: Math.min(width, (maxC + 1) * cellSize + boxPadding),
+          maxY: Math.min(height, (maxR + 1) * cellSize + boxPadding),
+          changedPixels: pxInComponent,
+        });
+      }
+    }
+  }
+
+  // Iteratively merge adjacent or overlapping bounding boxes
+  let merged = true;
+  while (merged && rawBoxes.length > 1) {
+    merged = false;
+    for (let i = 0; i < rawBoxes.length; i++) {
+      for (let j = i + 1; j < rawBoxes.length; j++) {
+        const a = rawBoxes[i];
+        const b = rawBoxes[j];
+        const overlaps =
+          a.x - mergeDistance <= b.maxX &&
+          a.maxX + mergeDistance >= b.x &&
+          a.y - mergeDistance <= b.maxY &&
+          a.maxY + mergeDistance >= b.y;
+
+        if (overlaps) {
+          rawBoxes[i] = {
+            x: Math.min(a.x, b.x),
+            y: Math.min(a.y, b.y),
+            maxX: Math.max(a.maxX, b.maxX),
+            maxY: Math.max(a.maxY, b.maxY),
+            changedPixels: a.changedPixels + b.changedPixels,
+          };
+          rawBoxes.splice(j, 1);
+          merged = true;
+          break;
+        }
+      }
+      if (merged) break;
+    }
+  }
+
+  // Sort top-to-bottom, left-to-right
+  rawBoxes.sort((a, b) => (Math.abs(a.y - b.y) > 30 ? a.y - b.y : a.x - b.x));
+
+  if (rawBoxes.length > maxBoxes) {
+    rawBoxes.sort((a, b) => b.changedPixels - a.changedPixels);
+    rawBoxes = rawBoxes.slice(0, maxBoxes);
+    rawBoxes.sort((a, b) => (Math.abs(a.y - b.y) > 30 ? a.y - b.y : a.x - b.x));
+  }
+
+  return rawBoxes.map((box, idx) => {
+    const w = box.maxX - box.x;
+    const h = box.maxY - box.y;
+    const boxArea = Math.max(1, w * h);
+    const px = Math.min(boxArea, box.changedPixels);
+    return {
+      id: idx + 1,
+      x: box.x,
+      y: box.y,
+      w,
+      h,
+      changedPixels: px,
+      ratio: Number((px / boxArea).toFixed(4)),
+      percent: totalChangedInDiff > 0 ? Number(((px / totalChangedInDiff) * 100).toFixed(1)) : 0,
+    };
+  });
+}
+
+/**
+ * Draws highlighted bounding boxes, translucent section tints, and numbered badges
+ * directly on the generated diff PNG buffer.
+ */
+function drawRegionHighlights(diffPng, regions) {
+  if (!Array.isArray(regions) || regions.length === 0) return;
+  const width = diffPng.width;
+  const height = diffPng.height;
+  const stroke = 3;
+  const borderColor = [225, 29, 72, 255]; // Vibrant rose-600 #e11d48
+  const badgeBg = [190, 18, 60, 255];     // Rose-700
+  const textColor = [255, 255, 255, 255];
+
+  for (const reg of regions) {
+    const rx = Math.max(0, Math.min(width - 1, reg.x));
+    const ry = Math.max(0, Math.min(height - 1, reg.y));
+    const rw = Math.max(1, Math.min(width - rx, reg.w));
+    const rh = Math.max(1, Math.min(height - ry, reg.h));
+
+    // 1. Subtle translucent tint fill inside the bounding box
+    for (let y = ry; y < ry + rh; y++) {
+      for (let x = rx; x < rx + rw; x++) {
+        const idx = (y * width + x) * 4;
+        diffPng.data[idx] = Math.round(diffPng.data[idx] * 0.88 + 225 * 0.12);
+        diffPng.data[idx + 1] = Math.round(diffPng.data[idx + 1] * 0.88 + 29 * 0.12);
+        diffPng.data[idx + 2] = Math.round(diffPng.data[idx + 2] * 0.88 + 72 * 0.12);
+      }
+    }
+
+    // 2. Thick rectangular border
+    for (let y = ry; y < ry + rh; y++) {
+      for (let x = rx; x < rx + rw; x++) {
+        const onBorder =
+          x < rx + stroke ||
+          x >= rx + rw - stroke ||
+          y < ry + stroke ||
+          y >= ry + rh - stroke;
+        if (onBorder) {
+          const idx = (y * width + x) * 4;
+          diffPng.data[idx] = borderColor[0];
+          diffPng.data[idx + 1] = borderColor[1];
+          diffPng.data[idx + 2] = borderColor[2];
+          diffPng.data[idx + 3] = 255;
+        }
+      }
+    }
+
+    // 3. Label badge in top-left (scaled for legibility on high-res screenshots)
+    const labelText = `#${reg.id}`;
+    const scale = width >= 900 ? 2 : 1;
+    const charStep = 6 * scale;
+    const padX = 4 * scale;
+    const padY = 3 * scale;
+    const badgeW = Math.min(width, labelText.length * charStep + padX * 2);
+    const badgeH = 7 * scale + padY * 2;
+    const bx = Math.max(0, Math.min(width - badgeW - 1, rx + stroke));
+    const by = ry >= badgeH + 2
+      ? ry - badgeH - 1
+      : Math.max(0, Math.min(height - badgeH - 1, ry + stroke));
+
+    for (let y = by; y < by + badgeH; y++) {
+      for (let x = bx; x < bx + badgeW; x++) {
+        const idx = (y * width + x) * 4;
+        diffPng.data[idx] = badgeBg[0];
+        diffPng.data[idx + 1] = badgeBg[1];
+        diffPng.data[idx + 2] = badgeBg[2];
+        diffPng.data[idx + 3] = 255;
+      }
+    }
+
+    // Draw text inside badge using 5x7 bitmap font
+    let curX = bx + padX;
+    const textY = by + padY;
+    for (const ch of labelText) {
+      const bitmap = FONT_5X7[ch];
+      if (bitmap) {
+        for (let r = 0; r < 7; r++) {
+          for (let c = 0; c < 5; c++) {
+            if (bitmap[r] & (1 << (4 - c))) {
+              for (let sy = 0; sy < scale; sy++) {
+                const py = textY + r * scale + sy;
+                if (py >= height) continue;
+                for (let sx = 0; sx < scale; sx++) {
+                  const px = curX + c * scale + sx;
+                  if (px >= width) continue;
+                  const idx = (py * width + px) * 4;
+                  diffPng.data[idx] = textColor[0];
+                  diffPng.data[idx + 1] = textColor[1];
+                  diffPng.data[idx + 2] = textColor[2];
+                  diffPng.data[idx + 3] = 255;
+                }
+              }
+            }
+          }
+        }
+      }
+      curX += charStep;
+    }
+  }
+}
+
 /**
  * Compare one actual capture with its baseline. Never throws: every failure mode becomes a
  * verdict (COMPARE_ERROR) with a reason, so a broken comparison can never look like a match.
@@ -211,36 +479,51 @@ function compareToBaseline({ actualPath, baselinePath, diffPath }, cfg) {
     };
   }
 
+  const { PNG, pixelmatch } = libsOrThrow();
+  let actualComp = actual;
+  let baselineComp = baseline;
+  let isDimensionMismatch = false;
+  const maxW = Math.max(actual.width, baseline.width);
+  const maxH = Math.max(actual.height, baseline.height);
+
   if (actual.width !== baseline.width || actual.height !== baseline.height) {
-    const total = actual.width * actual.height;
-    return {
-      status: 'MISMATCH',
-      reason: 'dimension mismatch',
-      changedPixels: total,
-      totalPixels: total,
-      ratio: 1,
-      width: actual.width,
-      height: actual.height,
-      baselineWidth: baseline.width,
-      baselineHeight: baseline.height,
-    };
+    isDimensionMismatch = true;
+    if (actual.width !== maxW || actual.height !== maxH) {
+      actualComp = new PNG({ width: maxW, height: maxH });
+      actualComp.data.fill(245);
+      for (let y = 0; y < actual.height; y++) {
+        actual.data.copy(actualComp.data, y * maxW * 4, y * actual.width * 4, (y + 1) * actual.width * 4);
+      }
+    }
+    if (baseline.width !== maxW || baseline.height !== maxH) {
+      baselineComp = new PNG({ width: maxW, height: maxH });
+      baselineComp.data.fill(245);
+      for (let y = 0; y < baseline.height; y++) {
+        baseline.data.copy(baselineComp.data, y * maxW * 4, y * baseline.width * 4, (y + 1) * baseline.width * 4);
+      }
+    }
   }
 
-  const total = actual.width * actual.height;
+  const total = maxW * maxH;
   let changedPixels = 0;
+  let regions = [];
   try {
-    const { PNG, pixelmatch } = libsOrThrow();
-    const diff = new PNG({ width: actual.width, height: actual.height });
-    changedPixels = pixelmatch(actual.data, baseline.data, diff.data, actual.width, actual.height, {
+    const diff = new PNG({ width: maxW, height: maxH });
+    changedPixels = pixelmatch(actualComp.data, baselineComp.data, diff.data, maxW, maxH, {
       threshold: cfg.pixelThreshold,
       includeAA: false,
     });
-    if (changedPixels > 0 && diffPath) {
-      try {
-        fs.mkdirSync(path.dirname(diffPath), { recursive: true });
-        fs.writeFileSync(diffPath, PNG.sync.write(diff));
-      } catch {
-        /* the diff image is a convenience; its absence must not change the verdict */
+
+    if (changedPixels > 0) {
+      regions = detectDiffRegions(diff);
+      if (diffPath) {
+        try {
+          drawRegionHighlights(diff, regions);
+          fs.mkdirSync(path.dirname(diffPath), { recursive: true });
+          fs.writeFileSync(diffPath, PNG.sync.write(diff));
+        } catch {
+          /* the diff image is a convenience; its absence must not change the verdict */
+        }
       }
     }
   } catch (err) {
@@ -248,13 +531,20 @@ function compareToBaseline({ actualPath, baselinePath, diffPath }, cfg) {
   }
 
   const ratio = total > 0 ? changedPixels / total : 0;
+  const isMismatch = isDimensionMismatch || ratio > cfg.maxDiffRatio;
   return {
-    status: ratio > cfg.maxDiffRatio ? 'MISMATCH' : 'MATCH',
+    status: isMismatch ? 'MISMATCH' : 'MATCH',
+    reason: isDimensionMismatch ? `dimension mismatch (${actual.width}x${actual.height} vs ${baseline.width}x${baseline.height})` : '',
     changedPixels,
     totalPixels: total,
     ratio: Number(ratio.toFixed(6)),
     width: actual.width,
     height: actual.height,
+    baselineWidth: baseline.width,
+    baselineHeight: baseline.height,
+    diffWidth: maxW,
+    diffHeight: maxH,
+    regions,
   };
 }
 
@@ -512,6 +802,11 @@ function evaluateExecution(exec, options = {}) {
           ratio: verdict.ratio || 0,
           width: verdict.width || 0,
           height: verdict.height || 0,
+          baselineWidth: verdict.baselineWidth || 0,
+          baselineHeight: verdict.baselineHeight || 0,
+          diffWidth: verdict.diffWidth || verdict.width || 0,
+          diffHeight: verdict.diffHeight || verdict.height || 0,
+          regions: Array.isArray(verdict.regions) ? verdict.regions : [],
           ...(verdict.status === 'CREATED' ? { baselineCreatedAt: createdTimestamp } : {}),
         });
       }
@@ -554,5 +849,7 @@ module.exports = {
   compareToBaseline,
   createBaselineFromActual,
   loadConfig,
+  detectDiffRegions,
+  drawRegionHighlights,
   DEFAULTS: DEFAULT_CONFIG,
 };
