@@ -133,8 +133,9 @@ function resolveBaselinePreview(shot, visual, exec, blocks) {
   // 2. Fall back to matching a saved reference PNG in visual-baselines/ for this script & capture slot.
   const shotName = String((shot && shot.name) || '').trim();
   if (!shotName || !/\.png$/i.test(shotName)) return null;
-  const specKey = baselineSlug(path.basename(String((exec && exec.testScript) || '')).replace(/\.spec\.ts$/i, '')) || '';
-  if (!specKey) return null;
+  const baseSpecKey = baselineSlug(path.basename(String((exec && exec.testScript) || '')).replace(/\.spec\.ts$/i, '')) || '';
+  if (!baseSpecKey) return null;
+  const specKey = exec && exec.testOnLogin ? `${baseSpecKey}--logged-in` : baseSpecKey;
 
   const deviceBrowser = exec && (exec.device || exec.deviceType) && exec.browser
     ? `${exec.device || exec.deviceType}-${exec.browser}`
@@ -669,45 +670,62 @@ function sectionOf(title) {
 
 function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {}, source = null) {
   const src = normalizeSource(source);
+  const screenshotsEnabled = runOptions.enableScreenshotCapture !== false;
+  const isFailureShotName = (name) => /-failed(?:\.[a-z0-9]+)?$/i.test(String(name || '')) || /^test-failed/i.test(String(name || ''));
   // Prefer the spec's own detected section (Application Flow / Status Check / Contact Us …)
   // so a Status Check block is not relabelled as Application Flow by the title heuristic.
   const plannedSections = new Map(
     plannedTestsFor(exec.testScript).map((p) => [p.title, p.section])
   );
-  const blocks = (Array.isArray(exec.testBlocks) ? exec.testBlocks : []).map((b) => ({
-    title: b.title || exec.testName || 'test',
-    section: plannedSections.get(b.title) || sectionOf(b.title),
-    status: b.status || exec.status,
-    durationMs: toMs(b.duration),
-    error: stripAnsi(b.error || ''),
-    failedStep: b.failedStep || '',
-    screenshot: rewriteShotUrl(b.screenshotPath || '', src.shotsUrlPrefix),
-    // The block's own images, so each test in the file gets its own flow (the application
-    // test never shows the Contact Us confirmation and vice versa).
-    screenshots: (Array.isArray(b.screenshots) ? b.screenshots : []).map((p) => path.basename(String(p))),
-    // Visual verdicts are evidence only; they never change b.status above.
-    visual: b.visual || null,
-  }));
-  const passCount = num(exec.passCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'PASS').length;
+  const blocks = (Array.isArray(exec.testBlocks) ? exec.testBlocks : []).map((b) => {
+    const rawScreenshot = rewriteShotUrl(b.screenshotPath || '', src.shotsUrlPrefix);
+    const rawBlockShots = (Array.isArray(b.screenshots) ? b.screenshots : []).map((p) => path.basename(String(p)));
+    const filteredBlockShots = screenshotsEnabled
+      ? rawBlockShots
+      : rawBlockShots.filter((name) => isFailureShotName(name));
+    return {
+      title: b.title || exec.testName || 'test',
+      section: plannedSections.get(b.title) || sectionOf(b.title),
+      status: b.status || exec.status,
+      durationMs: toMs(b.duration),
+      error: stripAnsi(b.error || ''),
+      failedStep: b.failedStep || '',
+      screenshot: screenshotsEnabled || isFailureShotName(rawScreenshot) ? rawScreenshot : '',
+      // The block's own images, so each test in the file gets its own flow (the application
+      // test never shows the Contact Us confirmation and vice versa).
+      screenshots: filteredBlockShots,
+      // Visual verdicts are evidence only; they never change b.status above.
+      visual: screenshotsEnabled ? (b.visual || null) : null,
+    };
+  });
+  const passCount = num(exec.passCount) || blocks.filter((b) => /^(PASS|RETRY_PASS)$/i.test(String(b.status || ''))).length;
   const failCount = num(exec.failCount) || blocks.filter((b) => String(b.status).toUpperCase() === 'FAIL').length;
   const skipCount = num(exec.skipCount) || blocks.filter((b) => /SKIP/i.test(String(b.status))).length;
   // Visual verdicts live on the block; surface them on the shot the report renders so a
   // mismatch can link to its baseline, the actual image and the diff.
-  const labelledShots = addStatusAssertionLabels(exec, collectShots(exec, diskShots, src.shotsUrlPrefix));
+  const collected = collectShots(exec, diskShots, src.shotsUrlPrefix);
+  const visibleCollected = screenshotsEnabled
+    ? collected
+    : collected.filter((s) => isFailureShotName(s.name));
+  const labelledShots = addStatusAssertionLabels(exec, visibleCollected);
   const visualByShot = new Map();
-  for (const block of blocks) {
-    const items = block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
-    for (const item of items) {
-      visualByShot.set(String(item.name || ''), {
-        ...item,
-        actualUrl: rewriteShotUrl(item.actualUrl || '', src.shotsUrlPrefix),
-        diffUrl: rewriteDiffUrl(item.diffUrl || '', src.diffsUrlPrefix),
-      });
+  if (screenshotsEnabled) {
+    for (const block of blocks) {
+      const items = block.visual && Array.isArray(block.visual.items) ? block.visual.items : [];
+      for (const item of items) {
+        visualByShot.set(String(item.name || ''), {
+          ...item,
+          actualUrl: rewriteShotUrl(item.actualUrl || '', src.shotsUrlPrefix),
+          diffUrl: rewriteDiffUrl(item.diffUrl || '', src.diffsUrlPrefix),
+        });
+      }
     }
   }
   const shots = labelledShots.map((shot) => {
-    const visual = visualByShot.get(String(shot.name || ''));
-    const baselinePreview = resolveBaselinePreview(shot, visual, exec, blocks);
+    const visual = screenshotsEnabled ? visualByShot.get(String(shot.name || '')) : undefined;
+    const baselinePreview = screenshotsEnabled && !isFailureShotName(shot.name)
+      ? resolveBaselinePreview(shot, visual, exec, blocks)
+      : null;
     const fileExists = safeShotFileExists(shot.url, src);
     return {
       ...shot,
@@ -716,7 +734,10 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
       ...(baselinePreview ? { baselinePreview } : {}),
     };
   });
-  const visualSummary = summarizeVisualForExec(exec);
+  const hasComparableShots = screenshotsEnabled && shots.some((s) => !isFailureShotName(s.name));
+  const visualSummary = hasComparableShots
+    ? summarizeVisualForExec(exec)
+    : { status: 'NONE', compared: 0, matches: 0, mismatches: 0, created: 0, unbaselined: 0, errors: 0 };
   return {
     id: exec.id,
     testScript: exec.testScript,
@@ -736,6 +757,14 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
     contactUsEnabled: !!exec.contactUsEnabled,
     contactUsStatus: exec.contactUsStatus || '',
     contactUsReason: stripAnsi(exec.contactUsReason || ''),
+    testOnLogin: typeof exec.testOnLogin === 'boolean' ? exec.testOnLogin : !!runOptions.testOnLogin,
+    loginAuthMode: exec.loginAuthMode || (runOptions.testOnLogin ? (runOptions.loginAuthMode || 'credentials') : ''),
+    loginStatus: exec.loginStatus || 'SKIPPED',
+    loginError: stripAnsi(exec.loginError || ''),
+    popupCheckEnabled: typeof exec.popupCheckEnabled === 'boolean' ? exec.popupCheckEnabled : !!runOptions.popupCheckEnabled,
+    popupCheckStatus: exec.popupCheckStatus || 'SKIPPED',
+    popupCheckReason: stripAnsi(exec.popupCheckReason || ''),
+    popupCheckResults: Array.isArray(exec.popupCheckResults) ? exec.popupCheckResults : [],
     error: stripAnsi(exec.error || ''),
     failedStep: exec.failedStep || '',
     orderId: orderIdFromExec(exec),
@@ -956,7 +985,10 @@ function getHub(options = {}) {
     const execs = allExecs.filter((e) => !isGhostExecution(e) && !isMissingSectionSkip(e, session.options || {}));
     executions += execs.length;
     const ts = session.options && session.options.sessionTimestamp;
-    const sessionDiskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
+    const screenshotsEnabled = !(session.options && session.options.enableScreenshotCapture === false);
+    const isFailureShot = (s) => /-failed(?:\.[a-z0-9]+)?$/i.test(String(s && s.name || '')) || /^test-failed/i.test(String(s && s.name || ''));
+    const allSessionDiskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
+    const sessionDiskShots = screenshotsEnabled ? allSessionDiskShots : allSessionDiskShots.filter(isFailureShot);
     const diskShots = sessionDiskShots.length;
     let sPass = 0;
     let sFail = 0;
@@ -968,10 +1000,12 @@ function getHub(options = {}) {
       urls += execUrls.length;
       const portal = String(e.testScript || '').replace(/\.spec\.ts$/, '');
       const shot = previewShotFor(e);
-      const visual = summarizeVisualForExec(e);
+      const visual = screenshotsEnabled
+        ? summarizeVisualForExec(e)
+        : { status: 'NONE', compared: 0, matches: 0, mismatches: 0, created: 0, unbaselined: 0, errors: 0 };
       scripts.push({
         executionId: e.id,
-        shot: rewriteShotUrl(shot.path, src.shotsUrlPrefix),
+        shot: screenshotsEnabled || isFailureShot({ name: shot.path }) ? rewriteShotUrl(shot.path, src.shotsUrlPrefix) : '',
         shotKind: shot.kind,
         statusOnly: shot.statusOnly === true,
         script: e.testScript,
@@ -1001,6 +1035,12 @@ function getHub(options = {}) {
           return best ? best.url.replace(/&amp;/g, '&') : '';
         })(),
         contactUs: e.contactUsEnabled || e.contactUsStatus || '',
+        testOnLogin: typeof e.testOnLogin === 'boolean' ? e.testOnLogin : !!(session.options && session.options.testOnLogin),
+        loginAuthMode: e.loginAuthMode || (session.options && session.options.loginAuthMode) || '',
+        loginStatus: e.loginStatus || 'SKIPPED',
+        popupCheckEnabled: typeof e.popupCheckEnabled === 'boolean' ? e.popupCheckEnabled : !!(session.options && session.options.popupCheckEnabled),
+        popupCheckStatus: e.popupCheckStatus || 'SKIPPED',
+        popupCheckReason: stripAnsi(e.popupCheckReason || ''),
         browser: e.browser || '',
         device: e.device || e.deviceType || '',
         project: e.project || '',
@@ -1020,6 +1060,9 @@ function getHub(options = {}) {
       id: session.id,
       runNumber: session.runNumber,
       status: session.status,
+      testOnLogin: !!(session.options && session.options.testOnLogin),
+      loginAuthMode: (session.options && session.options.loginAuthMode) || '',
+      popupCheckEnabled: !!(session.options && session.options.popupCheckEnabled),
       createdAt: session.createdAt,
       completedAt: session.completedAt,
       tests: execs.length,
@@ -1290,6 +1333,8 @@ const CAPTURE_POINTS = [
   // Read-only status verification captures: one shot per order id / passport lookup,
   // so this point accepts more than one image.
   { n: 14, title: 'Status verification', note: 'lookup result', names: [/^status[-_]/], multiple: true },
+  // Diagnostic failure captures taken when a test fails.
+  { n: 15, title: 'Failure screenshot', note: 'captured at the moment of failure', names: [/-failed$/i, /^test-failed/], multiple: true },
 ];
 
 /** The shots that belong to the flow, deduplicated and in capture order. */
@@ -1430,11 +1475,11 @@ function withUrls(exec, steps) {
     const name = String(s.shot.name || '');
     // The URL of the capture itself is the honest one: it is the page the image shows.
     const exact = captured.get(name);
-    if (exact) return { ...s, urls: [{ url: exact }] };
+    if (exact && /^https?:\/\//i.test(String(exact))) return { ...s, urls: [{ url: exact }] };
     if (/-result\.png$/i.test(name)) {
       // A lookup's evidence is the page it landed on, never the lookup form it was typed into.
       const landed = landedByShot.get(name);
-      return { ...s, urls: landed ? [{ url: landed }] : [] };
+      return { ...s, urls: landed && /^https?:\/\//i.test(String(landed)) ? [{ url: landed }] : [] };
     }
     return { ...s, urls: journey.get(s.n) || [] };
   });
@@ -1554,7 +1599,10 @@ function flowStepHtml(step) {
   const actW = (shot.visual && shot.visual.width) || w;
   const actH = (shot.visual && shot.visual.height) || h;
   const actDimsStr = actW && actH ? `${actW}x${actH}` : dimsStr;
-  const baselineActionHtml = (bl || diffHref)
+  const isDiagnosticFailure = step.n === 15;
+  const baselineActionHtml = isDiagnosticFailure
+    ? ''
+    : (bl || diffHref)
     ? (() => {
         const meta = bl ? [bl.platform, bl.project, bl.viewport].filter(Boolean).join(' · ') : '';
         const isCreated = !!(shot.visual && String(shot.visual.status || '').toUpperCase() === 'CREATED');
@@ -1590,6 +1638,9 @@ function flowStepHtml(step) {
         </span>`;
       })()
     : '<span class="step-head-actions"><span class="step-bl-none" title="No baseline PNG saved yet — will be created automatically on the next passing run">No baseline image</span></span>';
+  const stepVisualBadge = isDiagnosticFailure
+    ? '<span class="shot-visual muted" title="Diagnostic failure capture — excluded from visual baseline comparison">Diagnostic capture</span>'
+    : visualBadgeHtml(shot.visual);
   const thumbHtml = shot.fileExists
     ? `<a class="thumb" href="${esc(shot.url)}" target="_blank" rel="noopener noreferrer" title="Open the full image in a new tab">
         <img src="${esc(shot.url)}" alt="${esc(step.title)} — ${esc(step.note)}" loading="lazy" />
@@ -1612,7 +1663,7 @@ function flowStepHtml(step) {
     <div class="step-body">
       ${thumbHtml}
       <div class="step-meta">
-        <div class="name"><span>${esc(shot.name)}</span>${orderId ? `<span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? `<span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}${visualBadgeHtml(shot.visual)}</div>
+        <div class="name"><span>${esc(shot.name)}</span>${orderId ? `<span class="order-id">${esc(orderId)}</span>` : ''}${shot.statusAssertion ? `<span class="status-assertion">Asserted: ${esc(shot.statusAssertion)}</span>` : ''}${stepVisualBadge}</div>
         ${visualDiffHtml(shot.visual)}
         <div class="file">${esc(shot.portal || '')}${shot.sizeLabel ? ' · ' + esc(shot.sizeLabel) : ''}</div>
         ${openLinkHtml}
@@ -1632,13 +1683,15 @@ function flowStepHtml(step) {
 }
 
 /** One merged test table: what ran, then anything declared but never reached. */
-function testRows(exec) {
+function testRows(exec, allowVisualPills = true) {
   const ran = exec.blocks.map(
     (b) => `<tr>
       <td><strong>${esc(b.title)}</strong></td>
       <td>${esc(b.section)}</td>
       <td>${statusPill(b.status)}${
-        b.visual && b.visual.status === 'MISMATCH'
+        !allowVisualPills
+          ? ''
+          : b.visual && b.visual.status === 'MISMATCH'
           ? ` <span class="pill bad visual-pill" title="Screenshot comparison failed — functional test status is unchanged"><span class="vdot"></span>${esc(b.visual.mismatches || 1)} screenshot${(b.visual.mismatches || 1) === 1 ? '' : 's'} failed</span>`
           : b.visual && b.visual.status === 'MATCH'
             ? ` <span class="pill ok" title="All compared screenshots matched their baseline">✓ screenshots passed</span>${
@@ -1678,25 +1731,30 @@ function testRows(exec) {
 
 function executionCard(exec, index, src) {
   const sections = flowSections(exec);
-  const vs = exec.visualSummary || { status: 'NONE', matches: 0, mismatches: 0, created: 0, errors: 0, unbaselined: 0 };
+  const hasVisibleSteps = sections.some((s) => Array.isArray(s.steps) && s.steps.length > 0);
+  const vs = hasVisibleSteps && exec.visualSummary
+    ? exec.visualSummary
+    : { status: 'NONE', matches: 0, mismatches: 0, created: 0, errors: 0, unbaselined: 0 };
   const archiveName = src && src.archiveName ? String(src.archiveName) : '';
-  const visualHeaderPills = [
-    vs.mismatches > 0
-      ? `<span class="pill bad visual-pill" title="${vs.mismatches} screenshot${vs.mismatches === 1 ? '' : 's'} failed visual comparison"><span class="vdot"></span>${vs.mismatches} visual fail</span>`
-      : '',
-    vs.matches > 0 && vs.mismatches === 0 && vs.errors === 0 && vs.unbaselined === 0
-      ? `<span class="pill ok" title="All ${vs.matches} compared screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} visual pass</span>`
-      : (vs.matches > 0 && vs.mismatches > 0
-          ? `<span class="pill ok" title="${vs.matches} screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} matched</span>`
-          : ''),
-    vs.created > 0
-      ? `<span class="pill info" title="Automatically saved ${vs.created} new baseline PNG${vs.created === 1 ? '' : 's'} for future comparisons">${vs.created} baseline${vs.created === 1 ? '' : 's'} created</span>`
-      : '',
-    vs.errors > 0
-      ? `<span class="pill warn" title="${vs.errors} screenshot comparison${vs.errors === 1 ? '' : 's'} could not run">${vs.errors} visual error</span>`
-      : '',
-  ].filter(Boolean).join('');
-  const updateBaselinesHtml = vs.mismatches > 0
+  const visualHeaderPills = hasVisibleSteps
+    ? [
+        vs.mismatches > 0
+          ? `<span class="pill bad visual-pill" title="${vs.mismatches} screenshot${vs.mismatches === 1 ? '' : 's'} failed visual comparison"><span class="vdot"></span>${vs.mismatches} visual fail</span>`
+          : '',
+        vs.matches > 0 && vs.mismatches === 0 && vs.errors === 0 && vs.unbaselined === 0
+          ? `<span class="pill ok" title="All ${vs.matches} compared screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} visual pass</span>`
+          : (vs.matches > 0 && vs.mismatches > 0
+              ? `<span class="pill ok" title="${vs.matches} screenshot${vs.matches === 1 ? '' : 's'} matched baseline">✓ ${vs.matches} matched</span>`
+              : ''),
+        vs.created > 0
+          ? `<span class="pill info" title="Automatically saved ${vs.created} new baseline PNG${vs.created === 1 ? '' : 's'} for future comparisons">${vs.created} baseline${vs.created === 1 ? '' : 's'} created</span>`
+          : '',
+        vs.errors > 0
+          ? `<span class="pill warn" title="${vs.errors} screenshot comparison${vs.errors === 1 ? '' : 's'} could not run">${vs.errors} visual error</span>`
+          : '',
+      ].filter(Boolean).join('')
+    : '';
+  const updateBaselinesHtml = hasVisibleSteps && vs.mismatches > 0
     ? `<span class="visual-update-wrap" data-vu-wrap data-exec-id="${esc(exec.id)}" data-archive="${esc(archiveName)}" data-count="${vs.mismatches}" data-script="${esc(exec.testScript)}">
         <button type="button" class="btn-vu" data-vu-trigger title="Replace ${vs.mismatches} failing baseline PNG${vs.mismatches === 1 ? '' : 's'} with the new screenshot${vs.mismatches === 1 ? '' : 's'} for ${esc(exec.testScript)}">↻ Update baseline${vs.mismatches === 1 ? '' : 's'} (${vs.mismatches})</button>
         <span class="vu-prompt vu-hidden" data-vu-confirm-box>
@@ -1718,6 +1776,8 @@ function executionCard(exec, index, src) {
         } · attempt ${exec.attempts}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto">
+        ${exec.testOnLogin ? `<span class="pill info" title="Logged-in run (${esc(exec.loginAuthMode || 'credentials')})">Logged In${exec.loginStatus && exec.loginStatus !== 'SKIPPED' ? ` · ${esc(exec.loginStatus)}` : ''}</span>` : ''}
+        ${exec.popupCheckEnabled ? `<span class="pill ${tone(exec.popupCheckStatus || 'SKIPPED')}" title="${esc(exec.popupCheckReason || 'Fresh-context link credential popup verification')}">Link Popup · ${esc(exec.popupCheckStatus || 'SKIPPED')}</span>` : ''}
         <span class="pill ok">${exec.passCount} pass</span>
         ${exec.failCount ? `<span class="pill bad">${exec.failCount} fail</span>` : ''}
         ${exec.skipCount ? `<span class="pill muted">${exec.skipCount} skip</span>` : ''}
@@ -1733,7 +1793,41 @@ function executionCard(exec, index, src) {
           exec.viewport && exec.viewport !== 'N/A' ? ' · ' + esc(exec.viewport) : ''
         }</div></div>
         <div class="row"><div class="k">Sections run</div><div class="v">${esc((Array.isArray(exec.sectionsRun) && exec.sectionsRun.length ? exec.sectionsRun.join(', ') : '—'))}</div></div>
+        <div class="row"><div class="k">User session</div><div class="v">${exec.testOnLogin ? esc(`Logged In (${exec.loginAuthMode || 'credentials'})${exec.loginStatus ? ` · ${exec.loginStatus}` : ''}`) : 'Guest'}</div></div>
+        ${exec.popupCheckEnabled ? `<div class="row"><div class="k">Link popup check</div><div class="v">${esc(`${exec.popupCheckStatus || 'SKIPPED'}${exec.popupCheckReason ? ` — ${exec.popupCheckReason}` : ''}`)}</div></div>` : ''}
       </div>
+
+      ${
+        exec.popupCheckEnabled && Array.isArray(exec.popupCheckResults) && exec.popupCheckResults.length > 0
+          ? `<h3 class="sec">Link Credential Popup Verification (Fresh Browser Context)</h3>
+             <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 14px">
+               <thead>
+                 <tr style="text-align:left;border-bottom:1px solid #e2e8f0;color:#475569">
+                   <th style="padding:6px 8px">Target</th>
+                   <th style="padding:6px 8px">URL</th>
+                   <th style="padding:6px 8px">Popup Appeared</th>
+                   <th style="padding:6px 8px">Popup Dismissed</th>
+                   <th style="padding:6px 8px">Full Page Visible</th>
+                   <th style="padding:6px 8px">Result</th>
+                 </tr>
+               </thead>
+               <tbody>
+                 ${exec.popupCheckResults
+                   .map(
+                     (r) => `<tr style="border-bottom:1px solid #f1f5f9">
+                       <td style="padding:6px 8px;font-weight:600;text-transform:capitalize">${esc(r.kind || 'link')}</td>
+                       <td style="padding:6px 8px;word-break:break-all;color:#334155">${esc(r.url || '—')}</td>
+                       <td style="padding:6px 8px">${r.popupAppeared ? 'Yes' : 'No'}</td>
+                       <td style="padding:6px 8px">${r.popupDisappeared ? 'Yes' : 'No'}</td>
+                       <td style="padding:6px 8px">${r.fullPageVisible ? 'Yes' : 'No'}</td>
+                       <td style="padding:6px 8px"><span class="pill ${tone(r.status || 'SKIPPED')}">${esc(r.status || 'SKIPPED')}</span>${r.error ? `<div style="color:#b91c1c;margin-top:4px;font-size:11.5px">${esc(r.error)}</div>` : ''}</td>
+                     </tr>`
+                   )
+                   .join('')}
+               </tbody>
+             </table>`
+          : ''
+      }
 
       ${exec.error ? `<details class="err" open><summary>Failure — ${esc(exec.failedStep || 'error')}</summary><pre>${esc(exec.error)}</pre></details>` : ''}
 
@@ -1760,7 +1854,7 @@ function executionCard(exec, index, src) {
       }
 
       <h3 class="sec">Tests in this script (${exec.planned.length || exec.blocks.length})</h3>
-      ${testRows(exec)}
+      ${testRows(exec, hasVisibleSteps && vs.status !== 'NONE')}
     </div>
   </details>`;
 }
@@ -1788,12 +1882,16 @@ function renderSessionHtml(sessionId, source = null) {
     `${opts.batchSize != null ? opts.batchSize : '—'} at a time`,
     opts.headless ? 'headless' : 'headed',
     opts.enableScreenshotCapture ? 'screenshots on' : 'screenshots off',
+    opts.testOnLogin ? `logged in (${opts.loginAuthMode || 'credentials'})` : 'guest',
+    opts.popupCheckEnabled ? 'link credential popup check' : '',
   ]
     .filter(Boolean)
     .join(' · ');
 
   const visualTotals = (model.executions || []).reduce(
     (acc, e) => {
+      const hasVisible = flowSections(e).some((s) => s.steps && s.steps.length > 0);
+      if (!hasVisible) return acc;
       const vs = e.visualSummary || {};
       acc.matches += num(vs.matches);
       acc.mismatches += num(vs.mismatches);
@@ -1809,7 +1907,7 @@ function renderSessionHtml(sessionId, source = null) {
   <div class="wrap">
     <div class="top">
       <div>
-        <div class="title"><span class="dot"></span> Execution session #${esc(model.runNumber != null ? model.runNumber : '—')}${src.archiveName ? ` <span class="pill" style="font-size:11px;font-weight:600;margin-left:6px">${esc(src.archiveName)}</span>` : ''}</div>
+        <div class="title"><span class="dot"></span> Execution session #${esc(model.runNumber != null ? model.runNumber : '—')}${opts.testOnLogin ? ` <span class="pill info" style="font-size:11px;font-weight:600;margin-left:6px">Logged In · ${esc(opts.loginAuthMode || 'credentials')}</span>` : ''}${opts.popupCheckEnabled ? ` <span class="pill info" style="font-size:11px;font-weight:600;margin-left:6px">Link Popup Check</span>` : ''}${src.archiveName ? ` <span class="pill" style="font-size:11px;font-weight:600;margin-left:6px">${esc(src.archiveName)}</span>` : ''}</div>
         <div class="sub">${esc(model.id)} · ${esc(fmtDate(model.createdAt))}${
           model.completedAt ? ' → ' + esc(fmtDate(model.completedAt)) : ''
         }</div>
@@ -1828,6 +1926,7 @@ function renderSessionHtml(sessionId, source = null) {
           <span class="dotsep"></span>
           <span style="color:var(--ok)"><b>${model.totals.pass}</b> passed</span>
           <span style="color:var(--bad)"><b>${model.totals.fail}</b> failed</span>
+          ${model.totals.skip > 0 ? `<span style="color:var(--muted)"><b>${model.totals.skip}</b> skipped</span>` : ''}
           <span class="dotsep"></span>
           <span><b>${flowShots}</b> screenshots</span>
           ${

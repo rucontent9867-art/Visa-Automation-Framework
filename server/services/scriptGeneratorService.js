@@ -110,8 +110,26 @@ function getExistingSpecs() {
   }
 }
 
+function normalizeSpecFileName(scriptName, appendExt = false) {
+  if (typeof scriptName !== 'string' || !scriptName.trim()) {
+    throw new Error('Invalid spec filename.');
+  }
+  const trimmed = scriptName.trim();
+  if (/[\\/]/.test(trimmed) || trimmed.includes('..')) {
+    throw new Error('Invalid spec filename.');
+  }
+  let fileName = path.basename(trimmed);
+  if (appendExt && !fileName.endsWith('.spec.ts') && !fileName.endsWith('.spec.js')) {
+    fileName += '.spec.ts';
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.spec\.(ts|js)$/.test(fileName)) {
+    throw new Error('Invalid spec filename. Must be a valid *.spec.ts or *.spec.js name.');
+  }
+  return fileName;
+}
+
 function loadSpecContent(scriptName) {
-  const cleanName = path.basename(scriptName);
+  const cleanName = normalizeSpecFileName(scriptName, false);
   const fullPath = path.join(SPECS_DIR, cleanName);
   if (fs.existsSync(fullPath)) {
     return fs.readFileSync(fullPath, 'utf8');
@@ -120,10 +138,7 @@ function loadSpecContent(scriptName) {
 }
 
 function saveScript(scriptName, code) {
-  let fileName = path.basename(scriptName).trim();
-  if (!fileName.endsWith('.spec.ts') && !fileName.endsWith('.spec.js')) {
-    fileName += '.spec.ts';
-  }
+  const fileName = normalizeSpecFileName(scriptName, true);
 
   const validationErr = aiProviderService.validateGeneratedScript(code);
   if (validationErr) {
@@ -265,6 +280,8 @@ async function runGenerationPipeline(jobId) {
       }
     }
 
+    const shouldStop = () => activeJob.id !== jobId || activeJob.status === 'stopped';
+
     let generatedScript = await aiProviderService.generateScript({
       providerId: activeJob.providerId,
       testTitle,
@@ -274,10 +291,11 @@ async function runGenerationPipeline(jobId) {
       failureContext,
       mode: activeJob.mode,
       options: activeJob.options,
-      onLog: (msg, lvl) => addLog(msg, lvl)
+      onLog: (msg, lvl) => addLog(msg, lvl),
+      shouldStop,
     });
 
-    if (activeJob.status === 'stopped') return;
+    if (shouldStop()) return;
 
     // Backup previous content in memory in case tsc check fails permanently
     const targetPath = path.join(SPECS_DIR, path.basename(activeJob.scriptName));
@@ -289,7 +307,7 @@ async function runGenerationPipeline(jobId) {
     addLog(`🔍 Running TypeScript compiler check (tsc --noEmit)...`, 'info');
     let tscCheck = await verifyWithTypeScript();
     while (!tscCheck.ok) {
-      if (activeJob.status === 'stopped') return;
+      if (shouldStop()) return;
       addLog(`⚠️ TypeScript check detected errors. Asking AI to heal type/syntax issues...`, 'warning');
       try {
         generatedScript = await aiProviderService.generateScript({
@@ -301,7 +319,8 @@ async function runGenerationPipeline(jobId) {
           failureContext: `TypeScript compiler errors:\n${tscCheck.error}`,
           mode: 'update',
           options: activeJob.options,
-          onLog: (msg, lvl) => addLog(msg, lvl)
+          onLog: (msg, lvl) => addLog(msg, lvl),
+          shouldStop,
         });
         saveRes = saveScript(activeJob.scriptName, generatedScript);
         tscCheck = await verifyWithTypeScript();
@@ -319,7 +338,7 @@ async function runGenerationPipeline(jobId) {
     if (activeJob.options?.verifyWithPlaywright) {
       let liveAttempt = 0;
       while (true) {
-        if (activeJob.status === 'stopped') return;
+        if (shouldStop()) return;
         liveAttempt++;
         addLog(`🧪 Live Playwright Verification Run ${liveAttempt}: ${saveRes.fileName}...`, 'info');
         const pwResult = await runSinglePlaywrightCheck(saveRes.fileName);
@@ -344,13 +363,15 @@ async function runGenerationPipeline(jobId) {
           failureContext: combinedFailure,
           mode: 'update',
           options: activeJob.options,
-          onLog: (msg, lvl) => addLog(msg, lvl)
+          onLog: (msg, lvl) => addLog(msg, lvl),
+          shouldStop,
         });
 
         saveRes = saveScript(activeJob.scriptName, generatedScript);
       }
     }
 
+    if (shouldStop()) return;
     activeJob.generatedCode = generatedScript;
     activeJob.status = 'completed';
     activeJob.endTime = new Date().toLocaleTimeString();
@@ -359,6 +380,10 @@ async function runGenerationPipeline(jobId) {
     broadcastEvent('completed', { fileName: saveRes.fileName, code: generatedScript });
 
   } catch (err) {
+    if (activeJob.id === jobId && activeJob.status === 'stopped') {
+      addLog('⏹ Generator job stopped by user.', 'warning');
+      return;
+    }
     activeJob.status = 'failed';
     activeJob.error = err.message;
     activeJob.endTime = new Date().toLocaleTimeString();

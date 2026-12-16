@@ -189,7 +189,11 @@ export async function sweepEmptyRequiredFields(page: Page, passport: string): Pr
 
   let filled = 0;
   for (const t of targets.slice(0, 30)) {
-    const selector = t.id ? `#${t.id}` : t.name ? `[name="${t.name}"]` : '';
+    const selector = t.id
+      ? `[id="${t.id.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`
+      : t.name
+        ? `[name="${t.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`
+        : '';
     if (!selector) continue;
     if (t.tag === 'select') {
       if (await pickOption(page, selector)) filled++;

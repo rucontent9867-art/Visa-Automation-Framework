@@ -19,13 +19,13 @@ export async function selectOptionByLabel(
   const labelPattern =
     typeof label === 'string' ? new RegExp(`^\\s*${escapeRegex(label)}\\s*$`, 'i') : label;
 
-  const matchedValue = await locator.evaluate((el, source) => {
-    const re = new RegExp(source, 'i');
+  const matchedValue = await locator.evaluate((el, { source, flags }) => {
+    const re = new RegExp(source, flags);
     const option = Array.from((el as HTMLSelectElement).options).find((o) =>
       re.test(o.textContent || '')
     );
     return option ? option.value : null;
-  }, labelPattern.source);
+  }, { source: labelPattern.source, flags: labelPattern.flags });
 
   if (matchedValue === null) {
     throw new Error(`No option matching ${labelPattern} found in ${selector}`);
@@ -64,7 +64,13 @@ export async function uploadAvailableDocuments(
       continue;
     }
 
-    await input.setInputFiles(filePath).catch(() => undefined);
+    const attached = await input
+      .setInputFiles(filePath)
+      .then(() => true)
+      .catch(() => false);
+    if (!attached) {
+      continue;
+    }
     await page
       .locator(`[id^="${prefix}"]`)
       .first()

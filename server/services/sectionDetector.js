@@ -457,6 +457,28 @@ function parseSpecContent(content) {
 }
 
 /**
+ * Detects whether a spec's active (non-commented) source opts into Logged-In Mode
+ * by calling `registerPortalLogin(...)`.
+ */
+function hasPortalLoginInContent(content) {
+  if (!content || typeof content !== 'string') return false;
+  const stripped = stripCommentsPreservingLines(content);
+  return /\bregisterPortalLogin\s*\(/.test(stripped);
+}
+
+function hasPortalLogin(specFileName) {
+  try {
+    const testDirRel = process.env.TEST_DIR || './tests/spec';
+    const filePath = path.resolve(process.cwd(), testDirRel, specFileName);
+    if (!fs.existsSync(filePath)) return false;
+    const content = fs.readFileSync(filePath, 'utf8');
+    return hasPortalLoginInContent(content);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Scans a single spec file from disk
  *
  * @param {string} specFileName e.g. "azerbaijan-visa.spec.ts"
@@ -488,6 +510,7 @@ function scanAllSections() {
     return {
       sections: [],
       specMap: {},
+      loginSupported: {},
       totalTests: 0,
       totalSpecs: 0,
     };
@@ -498,11 +521,20 @@ function scanAllSections() {
 
   const sectionCounts = new Map(); // sectionName -> { count: number, specs: Set<string> }
   const specMap = {};
+  const loginSupported = {};
   let totalTests = 0;
 
   for (const file of files) {
-    const tests = getTestsForSpec(file);
+    const filePath = path.join(testsDir, file);
+    let content = '';
+    try {
+      content = fs.readFileSync(filePath, 'utf8');
+    } catch {
+      content = '';
+    }
+    const tests = content ? parseSpecContent(content) : [];
     specMap[file] = tests;
+    loginSupported[file] = hasPortalLoginInContent(content);
     totalTests += tests.length;
 
     for (const t of tests) {
@@ -536,6 +568,7 @@ function scanAllSections() {
   return {
     sections,
     specMap,
+    loginSupported,
     totalTests,
     totalSpecs: files.length,
   };
@@ -612,6 +645,8 @@ function getGrepInvertPatterns(specFileName, disabledSections) {
 module.exports = {
   detectTestSection,
   parseSpecContent,
+  hasPortalLoginInContent,
+  hasPortalLogin,
   getTestsForSpec,
   scanAllSections,
   getDisabledTestTitles,

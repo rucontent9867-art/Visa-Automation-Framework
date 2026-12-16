@@ -37,7 +37,7 @@ const DEFAULT_CONFIG = {
   // automatically seed a missing baseline from the first passing capture (never overwrites existing)
   autoCreateMissing: true,
   // runner-generated diagnostics: never compared against a baseline
-  ignore: ['^test-failed', '^error-context'],
+  ignore: ['^test-failed', '^error-context', '-failed\\.png$', '-cloudflare\\.png$'],
 };
 
 let libs = null;
@@ -687,6 +687,10 @@ function countBy(items) {
 function evaluateExecution(exec, options = {}) {
   try {
     if (!exec || !Array.isArray(exec.testBlocks) || exec.testBlocks.length === 0) return exec;
+    if (options.enableScreenshotCapture === false || String(exec.status || '').toUpperCase() === 'SKIPPED') {
+      exec.visualSummary = null;
+      return exec;
+    }
 
     const cfg = loadConfig();
     const ignore = cfg.ignore.map((pattern) => {
@@ -697,7 +701,9 @@ function evaluateExecution(exec, options = {}) {
       }
     }).filter(Boolean);
 
-    const specKey = slug(path.basename(String(exec.testScript || '')).replace(/\.spec\.ts$/i, '')) || 'spec';
+    const baseSpecKey = slug(path.basename(String(exec.testScript || '')).replace(/\.spec\.ts$/i, '')) || 'spec';
+    const isLoggedInRun = options.testOnLogin === true || exec.testOnLogin === true;
+    const specKey = isLoggedInRun ? `${baseSpecKey}--logged-in` : baseSpecKey;
     const project = String(exec.project || 'Desktop-Chromium');
     const browser = String(exec.browser || '').toLowerCase();
     const device = String(exec.device || exec.deviceType || '').toLowerCase();
@@ -726,6 +732,7 @@ function evaluateExecution(exec, options = {}) {
     for (const block of exec.testBlocks) {
       const blockSlug = slug(block.title) || 'block';
       const blockStatus = String(block.status || exec.status || '').toUpperCase();
+      if (blockStatus === 'SKIPPED') continue;
       const canAutoCreate = autoCreateEnabled && !execStopped && (blockStatus === 'PASS' || blockStatus === 'RETRY_PASS');
       const shots = Array.isArray(block.screenshots) && block.screenshots.length
         ? block.screenshots

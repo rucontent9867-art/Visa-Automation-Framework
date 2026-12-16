@@ -86,8 +86,42 @@ document.addEventListener('DOMContentLoaded', () => {
   const closeStatusVerificationsFooterBtn = document.getElementById('closeStatusVerificationsFooterBtn');
   const saveStatusVerificationsBtn = document.getElementById('saveStatusVerificationsBtn');
 
+  // Test on Login & Phase 2 Link Popup UI Elements
+  const testOnLoginMode = document.getElementById('testOnLoginMode');
+  const popupCheckMode = document.getElementById('popupCheckMode');
+  const loginConfigStatusBadge = document.getElementById('loginConfigStatusBadge');
+  const openLoginConfigBtn = document.getElementById('openLoginConfigBtn');
+  const loginConfigModal = document.getElementById('loginConfigModal');
+  const closeLoginConfigModalBtn = document.getElementById('closeLoginConfigModalBtn');
+  const cancelLoginConfigBtn = document.getElementById('cancelLoginConfigBtn');
+  const saveLoginConfigBtn = document.getElementById('saveLoginConfigBtn');
+  const loginSharedEmail = document.getElementById('loginSharedEmail');
+  const loginSharedPassword = document.getElementById('loginSharedPassword');
+  const loginPasswordHint = document.getElementById('loginPasswordHint');
+  const clearLoginPasswordBtn = document.getElementById('clearLoginPasswordBtn');
+  const loginAutoSaveState = document.getElementById('loginAutoSaveState');
+  const loginStorageStateSummary = document.getElementById('loginStorageStateSummary');
+  const loginSavedPortalStatesWrap = document.getElementById('loginSavedPortalStatesWrap');
+  const loginSavedPortalStatesList = document.getElementById('loginSavedPortalStatesList');
+  const loginStorageStateInput = document.getElementById('loginStorageStateInput');
+  const clearStorageStateBtn = document.getElementById('clearStorageStateBtn');
+  const loginCookiesSummary = document.getElementById('loginCookiesSummary');
+  const loginCookiesInput = document.getElementById('loginCookiesInput');
+  const clearCookiesBtn = document.getElementById('clearCookiesBtn');
+  const loginConfigFeedback = document.getElementById('loginConfigFeedback');
+  const loginReadyCountNote = document.getElementById('loginReadyCountNote');
+  const loginModeTabs = Array.from(document.querySelectorAll('.login-mode-tab'));
+  const loginModePanels = {
+    credentials: document.getElementById('loginPanelCredentials'),
+    storageState: document.getElementById('loginPanelStorageState'),
+    cookies: document.getElementById('loginPanelCookies'),
+  };
+
   // State
   let allTests = [];
+  let specLoginSupportedMap = {};
+  let currentLoginConfig = null;
+  let activeLoginModalMode = 'credentials';
   let selectedTests = new Set();
   let currentSearchTerm = '';
   let currentSessionId = null;
@@ -630,7 +664,12 @@ document.addEventListener('DOMContentLoaded', () => {
       allTests = data.tests || [];
       availableSections = data.sections || [];
       specSectionsMap = data.specMap || {};
+      specLoginSupportedMap = data.loginSupported || {};
       specStatusMap = data.statuses || {};
+      if (data.loginConfig) {
+        currentLoginConfig = data.loginConfig;
+        updateLoginStatusBadge();
+      }
       // Restore previously chosen sections from localStorage when still valid, otherwise default
       // to Application Flow only.
       let restored = false;
@@ -781,6 +820,10 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
+      const isLoginModeChecked = Boolean(testOnLoginMode && testOnLoginMode.checked);
+      const hasLoginSupport = Boolean(specLoginSupportedMap[test]);
+      const showLoginPendingNote = isLoginModeChecked && !hasLoginSupport && !nothingToRun;
+
       return `
         <div class="test-card ${isSelected ? 'selected' : ''}${nothingToRun ? ' no-runnable' : ''}" 
              data-file="${escapeHtml(test)}" 
@@ -792,12 +835,14 @@ document.addEventListener('DOMContentLoaded', () => {
             <i class="fas ${isSelected ? 'fa-check' : ''}"></i>
           </div>
           <div class="test-card-content">
-            <div class="test-card-title">${titleHighlighted}</div>
+            <div class="test-card-title">${titleHighlighted}${hasLoginSupport ? '<span class="login-ready-badge" title="This website has a login step ready for Test on Login"><i class="fas fa-user-check"></i> Login Ready</span>' : ''}</div>
             <div class="test-card-filename"><i class="far fa-file-code"></i> ${filenameHighlighted}</div>
             ${sectionBadgesHtml}
             ${nothingToRun
               ? `<div class="test-card-note"><i class="fas fa-circle-info"></i> No ${escapeHtml(enabledSectionNames.join(' / ') || 'enabled')} block — skipped when a run starts</div>`
-              : ''}
+              : showLoginPendingNote
+                ? `<div class="test-card-note login-pending-note"><i class="fas fa-user-slash"></i> Login not set up yet — skipped while Test on Login is checked</div>`
+                : ''}
           </div>
         </div>
       `;
@@ -1111,10 +1156,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
     const batchSize = isNaN(rawBatchSize) ? 5 : Math.min(10, Math.max(1, rawBatchSize));
     const headless = document.getElementById('headlessMode')?.checked ?? true;
+    const testOnLogin = Boolean(testOnLoginMode?.checked);
+    const popupCheckEnabled = Boolean(popupCheckMode?.checked);
     // Contact Us is a run section ("Test Sections" -> Contact Us), not a config switch: the
     // inline after-run submission this flag used to trigger is gone.
     const contactUsEnabled = false;
     const timeouts = getTimeoutSettings();
+
+    if (testOnLogin && currentLoginConfig && !currentLoginConfig.configured) {
+      isStartingRun = false;
+      updateButtonStates();
+      showToast('Please configure Login Settings before running with Test on Login enabled.', 'warning');
+      openLoginConfigModal();
+      return;
+    }
 
     try {
       const res = await fetch('/api/run', {
@@ -1127,6 +1182,8 @@ document.addEventListener('DOMContentLoaded', () => {
           retries,
           headless,
           contactUsEnabled,
+          testOnLogin,
+          popupCheckEnabled,
           batchSize,
           timeouts,
           disabledSections: getDisabledSections(),
@@ -1134,9 +1191,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }),
       });
 
-      const data = await res.json();
-      if (!data.success) {
-        showToast('Failed to start run: ' + (data.error || 'Unknown error'), 'error');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showToast('Failed to start run: ' + (data.error || `HTTP ${res.status}`), 'error');
+        if (data.code === 'LOGIN_NOT_CONFIGURED') {
+          openLoginConfigModal();
+        }
         isStartingRun = false;
         updateButtonStates();
         return;
@@ -1162,6 +1222,9 @@ document.addEventListener('DOMContentLoaded', () => {
       currentSessionOptions = {
         headless,
         contactUsEnabled,
+        testOnLogin,
+        loginAuthMode: data.loginAuthMode || '',
+        popupCheckEnabled,
         batchSize,
         retries,
         timeouts,
@@ -1199,6 +1262,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawRetries = parseInt(document.getElementById('retryCount')?.value ?? '0', 10);
     const retries = Number.isNaN(rawRetries) ? 0 : Math.min(10, Math.max(0, rawRetries));
     const headless = document.getElementById('headlessMode')?.checked ?? true;
+    const testOnLogin = Boolean(testOnLoginMode?.checked);
+    const popupCheckEnabled = Boolean(popupCheckMode?.checked);
     // Contact Us is a run section ("Test Sections" -> Contact Us), not a config switch: the
     // inline after-run submission this flag used to trigger is gone.
     const contactUsEnabled = false;
@@ -1206,6 +1271,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return {
       headless: !!headless,
       contactUsEnabled: !!contactUsEnabled,
+      testOnLogin: !!testOnLogin,
+      popupCheckEnabled: !!popupCheckEnabled,
       batchSize,
       retries,
       timeouts,
@@ -1350,6 +1417,8 @@ document.addEventListener('DOMContentLoaded', () => {
           retries: chosenSettings.retries,
           headless: chosenSettings.headless,
           contactUsEnabled: !!chosenSettings.contactUsEnabled,
+          testOnLogin: !!chosenSettings.testOnLogin,
+          popupCheckEnabled: !!chosenSettings.popupCheckEnabled,
           batchSize: chosenSettings.batchSize,
           timeouts: chosenTimeouts,
           targets,
@@ -1358,9 +1427,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }),
       });
 
-      const data = await res.json();
-      if (!data.success) {
-        showToast('Failed to rerun failed tests: ' + (data.error || 'Unknown error'), 'error');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showToast('Failed to rerun failed tests: ' + (data.error || `HTTP ${res.status}`), 'error');
+        if (data.code === 'LOGIN_NOT_CONFIGURED') {
+          openLoginConfigModal();
+        }
         isStartingRun = false;
         updateButtonStates();
         return;
@@ -1370,6 +1442,8 @@ document.addEventListener('DOMContentLoaded', () => {
       currentSessionOptions = {
         headless: chosenSettings.headless,
         contactUsEnabled: !!chosenSettings.contactUsEnabled,
+        testOnLogin: !!chosenSettings.testOnLogin,
+        popupCheckEnabled: !!chosenSettings.popupCheckEnabled,
         batchSize: chosenSettings.batchSize,
         retries: chosenSettings.retries,
         timeouts: chosenTimeouts,
@@ -1531,10 +1605,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function showProgressPanel(sessionId, runNumber, totalExecs, batchSize = 5) {
     if (progressPanel) progressPanel.style.display = 'block';
-    if (sessionHeader) sessionHeader.textContent = `Live Execution Session #${runNumber}`;
+    const isLoggedIn = Boolean(currentSessionOptions && currentSessionOptions.testOnLogin);
+    const isPopupCheck = Boolean(currentSessionOptions && currentSessionOptions.popupCheckEnabled);
+    const modeLabel = (currentSessionOptions && currentSessionOptions.loginAuthMode) || (currentLoginConfig && currentLoginConfig.authMode) || 'credentials';
+    if (sessionHeader) {
+      sessionHeader.textContent = `Live Execution Session #${runNumber}${isLoggedIn ? ` · Logged In (${modeLabel})` : ''}${isPopupCheck ? ' · Link Popup Check' : ''}`;
+    }
     const sessionSubtext = document.getElementById('sessionSubtext');
     if (sessionSubtext) {
-      sessionSubtext.textContent = `Target: ${totalExecs} Executions | Batch Size: ${batchSize} Simultaneous`;
+      sessionSubtext.textContent = `Target: ${totalExecs} Executions | Batch Size: ${batchSize} Simultaneous${isLoggedIn ? ' | Mode: Logged In' : ''}${isPopupCheck ? ' | Link Popup: On' : ''}`;
     }
     if (totalCombinationsCount) totalCombinationsCount.textContent = totalExecs.toString();
     if (resultsList) resultsList.innerHTML = '';
@@ -1572,9 +1651,9 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // A dropped stream used to leave the dashboard frozen mid-run (no updates, no completion).
-    // Reconnect with a small capped backoff while the run is still active.
+    // Reconnect with a small capped backoff while checking whether the session has already settled.
     sseSource.onerror = (err) => {
-      console.warn('SSE connection error (will retry):', err);
+      console.warn('SSE connection error (will check session):', err);
       if (sseSource) {
         sseSource.close();
         sseSource = null;
@@ -1582,8 +1661,35 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!isRunActive || sseRetryTimer) return;
       sseRetryCount += 1;
       const delay = Math.min(15000, 1000 * sseRetryCount);
-      sseRetryTimer = setTimeout(() => {
+      sseRetryTimer = setTimeout(async () => {
         sseRetryTimer = null;
+        if (!isRunActive) return;
+        try {
+          const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
+          if (res.status === 404) {
+            isRunActive = false;
+            updateButtonStates();
+            loadTests();
+            return;
+          }
+          if (res.ok) {
+            const payload = await res.json().catch(() => ({}));
+            const sess = payload && payload.session;
+            if (sess) {
+              if (Array.isArray(sess.executions)) {
+                renderExecutions(sess.executions);
+              }
+              if (/^(COMPLETED|STOPPED)$/i.test(String(sess.status || ''))) {
+                isRunActive = false;
+                if (sessionHeader) sessionHeader.textContent = sessionHeader.textContent.replace(/^Live\s+/, '');
+                updateButtonStates();
+                checkReportAvailable();
+                loadTests();
+                return;
+              }
+            }
+          }
+        } catch {}
         connectSse(sessionId);
       }, delay);
     };
@@ -1602,6 +1708,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sessionHeader) sessionHeader.textContent = sessionHeader.textContent.replace(/^Live\s+/, '');
       updateButtonStates();
       checkReportAvailable();
+      loadTests();
     }
   }
 
@@ -1717,6 +1824,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const errorData = executionErrorStore.get(execId);
     if (!errorData || !errorModal) return;
 
+    if (errorModalTitle) {
+      errorModalTitle.innerHTML = '<i class="fas fa-exclamation-triangle" style="color: var(--danger);"></i> Execution Error &amp; Details';
+    }
+
     let blocksHtml = '';
     if (Array.isArray(errorData.testBlocks) && errorData.testBlocks.length > 1) {
       blocksHtml = `
@@ -1777,11 +1888,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!errorModal) return;
     errorModal.classList.add('hidden');
     document.body.style.overflow = '';
-    // Clear the closed modal so reopening it never flashes the previous execution's error.
-    const title = document.getElementById('errorModalTitle');
+    // Clear previous execution's error details while preserving the static modal header.
     const meta = document.getElementById('errorModalMeta');
     const trace = document.getElementById('errorModalTrace');
-    if (title) title.innerHTML = '';
     if (meta) meta.innerHTML = '';
     if (trace) trace.textContent = '';
   }
@@ -1811,6 +1920,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (backupsListModal && !backupsListModal.classList.contains('hidden')) {
         closeBackupsModal();
+      }
+      if (statusVerificationsModal && !statusVerificationsModal.classList.contains('hidden')) {
+        closeStatusVerificationsModal();
+      }
+      if (scriptGeneratorModal && !scriptGeneratorModal.classList.contains('hidden')) {
+        closeGeneratorModal();
       }
     }
   });
@@ -2502,7 +2617,7 @@ document.addEventListener('DOMContentLoaded', () => {
               ? `<a class="rs-shot-link" href="${escapeHtml(r.shot)}" target="_blank" rel="noopener" title="Open the ${escapeHtml(r.shotKind || 'screenshot')} screenshot"><i class="fas fa-image"></i> ${escapeHtml(r.shotKind || 'Screenshot')}</a>`
               : `<span class="rs-shots"><i class="fas fa-image"></i> ${r.screenshots} capture${r.screenshots === 1 ? '' : 's'}</span>`}</td>
           <td class="rs-dur">${r.durationMs ? fmtDur(r.durationMs) : '—'}</td>
-          <td class="rs-err">${r.error ? '<span class="rs-err-badge">View error</span>' : '—'}</td>
+          <td class="rs-err">${r.error ? `<a class="rs-err-badge" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener" title="Inspect error details in the session report">View error</a>` : '—'}</td>
           <td class="rs-chev">
             <a class="btn-table btn-table-report" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener" title="Open this script's section in the session report (reuses one tab)">
               <i class="fas fa-file-lines"></i> Open report
@@ -2514,7 +2629,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     return `<div class="rs-card">
       <div class="rs-card-head">
-        <div class="rs-card-title"><i class="fas fa-layer-group"></i> ${/^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(s.status || '').toUpperCase()) ? 'Live Execution Session' : 'Execution Session'} #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}</div>
+        <div class="rs-card-title"><i class="fas fa-layer-group"></i> ${/^(RUNNING|QUEUED|PENDING|PAUSED)$/.test(String(s.status || '').toUpperCase()) ? 'Live Execution Session' : 'Execution Session'} #${escapeHtml(s.runNumber != null ? s.runNumber : '—')}${s.testOnLogin ? `<span class="rs-login-badge" title="Logged-In Mode (${escapeHtml(s.loginAuthMode || 'credentials')})"><i class="fas fa-user-check"></i> Logged In</span>` : ''}${s.popupCheckEnabled ? `<span class="rs-login-badge" title="Private Link Credential Popup Check enabled"><i class="fas fa-shield-halved"></i> Link Popup</span>` : ''}</div>
         <div class="rs-card-meta">
           <span><i class="far fa-clock"></i> ${escapeHtml(when)}</span>
           <span><i class="fas fa-list-ul"></i> Total Executions: ${s.tests}</span>
@@ -2913,13 +3028,13 @@ document.addEventListener('DOMContentLoaded', () => {
         openExcelReportBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading Excel...';
         const res = await fetch('/api/report/excel');
         const data = await res.json();
-        if (data.success && data.path) {
+        if (res.ok && data.exists && data.path) {
           window.open(data.path + '?t=' + Date.now(), '_blank');
         } else {
-          showToast('Excel report generated: /reports/test-reports.xlsx', 'info');
+          showToast(data.error || 'No Excel report generated yet. Run a test session first.', 'warning');
         }
       } catch (err) {
-        showToast('Error generating Excel report: ' + err.message, 'error');
+        showToast('Error opening Excel report: ' + err.message, 'error');
       } finally {
         openExcelReportBtn.disabled = false;
         openExcelReportBtn.innerHTML = '<i class="fas fa-file-excel" style="color: #107c41;"></i> Open Excel Report (.xlsx)';
@@ -3185,11 +3300,10 @@ document.addEventListener('DOMContentLoaded', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (data.success) {
-        const iframe = document.getElementById('reportFrame');
-        if (iframe) {
-          iframe.src = '/reports/execution-report.html?t=' + Date.now();
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        if (typeof loadReportHub === 'function') {
+          await loadReportHub();
         }
         window.scrollTo({ top: scrollPos, behavior: 'instant' });
       }
@@ -3899,7 +4013,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let iconClass = 'fa-info-circle';
     if (type === 'success') iconClass = 'fa-check-circle';
     if (type === 'error') iconClass = 'fa-exclamation-triangle';
-    element.innerHTML = `<i class="fas ${iconClass}"></i> <span>${text}</span>`;
+    element.innerHTML = `<i class="fas ${iconClass}"></i> <span>${escapeHtml(text)}</span>`;
   }
 
   function switchGhTab(targetTab) {
@@ -3964,7 +4078,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const ghBranchWarning = document.getElementById('ghBranchWarning');
   const githubRollbackBtn = document.getElementById('githubRollbackBtn');
 
-  let currentCanPush = true;
+  let currentCanPush = false;
   let currentUsername = 'user';
   let currentOwner = '';
   let currentRepo = '';
@@ -3978,7 +4092,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const url = forceRefresh ? '/api/github/permission?refresh=true' : '/api/github/permission';
       const res = await fetch(url);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (data.ok) {
         currentCanPush = Boolean(data.canPush);
@@ -4017,11 +4131,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         validateBranchInput();
       } else {
+        currentCanPush = false;
         if (data.error === 'invalid_token') {
           ghPermissionChip.innerHTML = `<i class="fas fa-key text-danger"></i> Invalid / expired token`;
           ghPermissionChip.style.background = '#fee2e2';
           ghPermissionChip.style.color = '#b91c1c';
-          if (githubPushSubmitBtn) githubPushSubmitBtn.disabled = true;
         } else if (data.error === 'not_configured') {
           ghPermissionChip.innerHTML = `<i class="fas fa-circle-info"></i> Repository not configured`;
           ghPermissionChip.style.background = '#f1f5f9';
@@ -4029,8 +4143,11 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
           ghPermissionChip.innerHTML = `<i class="fas fa-triangle-exclamation"></i> Permission check unavailable`;
         }
+        validateBranchInput();
       }
     } catch (err) {
+      currentCanPush = false;
+      validateBranchInput();
       console.warn('Failed to check permission:', err);
     }
   }
@@ -4156,9 +4273,9 @@ document.addEventListener('DOMContentLoaded', () => {
               btn.innerHTML = '<i class="fas fa-chevron-up"></i> Hide diff';
 
               try {
-                const res = await fetch(`/api/github/commit/${sha}`);
+                const res = await fetch(`/api/github/commit/${encodeURIComponent(sha || '')}`);
                 const diffData = await res.json();
-                if (diffData.ok && Array.isArray(diffData.files)) {
+                if (res.ok && diffData.ok && Array.isArray(diffData.files)) {
                   if (diffData.files.length === 0) {
                     diffBox.innerHTML = '<div style="padding: 8px; color: #94a3b8;">No file changes found in this commit.</div>';
                   } else {
@@ -4434,7 +4551,7 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           if (githubPushStatus) {
             githubPushStatus.innerHTML = errorMsg;
-            githubPushStatus.className = 'gh-feedback-msg error';
+            githubPushStatus.className = 'gh-feedback-msg error show';
           }
           showToast('Push forbidden: No write access.', 'error');
           checkGithubPermission(true);
@@ -4722,18 +4839,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (status === 'running') {
       genStatusBadgeText.textContent = 'Generating...';
       if (startGeneratorBtn) startGeneratorBtn.disabled = true;
+      if (stopGeneratorBtn) stopGeneratorBtn.disabled = false;
       if (headerGeneratorRunningDot) headerGeneratorRunningDot.classList.remove('hidden');
     } else if (status === 'completed') {
       genStatusBadgeText.textContent = 'Ready & Saved';
       if (startGeneratorBtn) startGeneratorBtn.disabled = false;
+      if (stopGeneratorBtn) stopGeneratorBtn.disabled = true;
       if (headerGeneratorRunningDot) headerGeneratorRunningDot.classList.add('hidden');
     } else if (status === 'failed') {
       genStatusBadgeText.textContent = 'Notice';
       if (startGeneratorBtn) startGeneratorBtn.disabled = false;
+      if (stopGeneratorBtn) stopGeneratorBtn.disabled = true;
       if (headerGeneratorRunningDot) headerGeneratorRunningDot.classList.add('hidden');
     } else {
       genStatusBadgeText.textContent = 'Ready';
       if (startGeneratorBtn) startGeneratorBtn.disabled = false;
+      if (stopGeneratorBtn) stopGeneratorBtn.disabled = true;
       if (headerGeneratorRunningDot) headerGeneratorRunningDot.classList.add('hidden');
     }
   }
@@ -5119,7 +5240,7 @@ document.addEventListener('DOMContentLoaded', () => {
             name,
             vendor,
             url: item.url || '',
-            model: modelName || (vendor === 'gemini' ? 'gemini-4-hydrogen' : 'default'),
+            model: modelName || (vendor === 'gemini' ? 'gemini-3.8-flash' : 'default'),
             settings: item.settings || {},
             enabled: true
           });
@@ -5360,12 +5481,44 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function sanitizeRenderedHtml(rawHtml) {
+    if (typeof document === 'undefined' || !rawHtml) return '';
+    const tpl = document.createElement('template');
+    tpl.innerHTML = String(rawHtml);
+    const blockedTags = new Set(['script', 'iframe', 'object', 'embed', 'style', 'link', 'meta', 'base', 'form', 'svg']);
+    const walk = (root) => {
+      const children = Array.from(root.children || []);
+      for (const el of children) {
+        const tag = (el.tagName || '').toLowerCase();
+        if (blockedTags.has(tag)) {
+          el.remove();
+          continue;
+        }
+        for (const attr of Array.from(el.attributes || [])) {
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value || '').trim();
+          if (name.startsWith('on') || name === 'srcdoc') {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          if ((name === 'href' || name === 'src' || name === 'action' || name === 'formaction') &&
+              /^(javascript|vbscript|data):/i.test(val.replace(/[\u0000-\u0020]+/g, ''))) {
+            el.removeAttribute(attr.name);
+          }
+        }
+        walk(el);
+      }
+    };
+    walk(tpl.content);
+    return tpl.innerHTML;
+  }
+
   // Markdown renderer with marked.js support + robust offline fallback
   function renderMarkdownSafely(text) {
     if (!text) return '<p style="color: #94a3b8; font-style: italic;">(Empty markdown document)</p>';
     if (typeof window !== 'undefined' && window.marked && typeof window.marked.parse === 'function') {
       try {
-        return window.marked.parse(text);
+        return sanitizeRenderedHtml(window.marked.parse(text));
       } catch (e) {
         console.warn('marked.parse error, using fallback:', e);
       }
@@ -5405,7 +5558,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return `<p>${p.replace(/\n/g, '<br>')}</p>`;
     }).join('\n');
 
-    return html;
+    return sanitizeRenderedHtml(html);
   }
 
   // Guide loading & saving
@@ -5413,7 +5566,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const targetFile = fileName || (genGuideFileSelect ? genGuideFileSelect.value : 'SCRIPT_GENERATOR_GUIDE.md');
     try {
       if (genGuideFormattedContainer) {
-        genGuideFormattedContainer.innerHTML = `<div style="display: flex; justify-content: center; align-items: center; height: 100%; color: var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> &nbsp; Loading ${targetFile}...</div>`;
+        genGuideFormattedContainer.innerHTML = `<div style="display: flex; justify-content: center; align-items: center; height: 100%; color: var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> &nbsp; Loading ${escapeHtml(targetFile)}...</div>`;
       }
       const res = await fetch(`/api/generator/guide?file=${encodeURIComponent(targetFile)}`);
       const data = await res.json();
@@ -5524,7 +5677,16 @@ document.addEventListener('DOMContentLoaded', () => {
   if (genSaveSpecBtn) {
     genSaveSpecBtn.addEventListener('click', async () => {
       const code = genSpecCodeViewer ? genSpecCodeViewer.value : '';
-      const scriptName = genScriptNameInput ? genScriptNameInput.value.trim() : 'custom-visa.spec.ts';
+      const selectedMode = document.querySelector('input[name="genMode"]:checked')?.value || 'update';
+      const chosenExisting = genExistingScriptSelect ? genExistingScriptSelect.value.trim() : '';
+      const typedName = genScriptNameInput ? genScriptNameInput.value.trim() : '';
+      const scriptName = selectedMode === 'update'
+        ? (chosenExisting || typedName)
+        : (typedName || 'custom-visa.spec.ts');
+      if (!scriptName) {
+        showToast('Please select or enter a spec filename before saving.', 'warning');
+        return;
+      }
       if (!code) {
         showToast('No generated code to save.', 'warning');
         return;
@@ -5553,6 +5715,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function openGeneratorModal() {
     if (scriptGeneratorModal) {
       scriptGeneratorModal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
       syncGeneratorStatus();
       loadExistingSpecs();
       loadAiProviders();
@@ -5562,6 +5725,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function closeGeneratorModal() {
     if (scriptGeneratorModal) {
       scriptGeneratorModal.classList.add('hidden');
+      document.body.style.overflow = '';
     }
   }
 
@@ -5592,10 +5756,325 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ── Login Settings ("Test on Login") Modal & State Management ──
+  function formatAuthModeLabel(mode) {
+    if (mode === 'storageState') return 'Saved Session';
+    if (mode === 'cookies') return 'Cookies';
+    return 'Email & Password';
+  }
+
+  function updateLoginStatusBadge() {
+    if (!loginConfigStatusBadge) return;
+    const cfg = currentLoginConfig;
+    if (!cfg || !cfg.configured) {
+      loginConfigStatusBadge.textContent = 'Not configured';
+      loginConfigStatusBadge.className = 'login-status-pill not-configured';
+      return;
+    }
+    loginConfigStatusBadge.textContent = `Ready · ${formatAuthModeLabel(cfg.authMode)}`;
+    loginConfigStatusBadge.className = 'login-status-pill configured';
+  }
+
+  function setLoginModalMode(mode) {
+    activeLoginModalMode = ['credentials', 'storageState', 'cookies'].includes(mode) ? mode : 'credentials';
+    loginModeTabs.forEach((btn) => {
+      const isActive = btn.getAttribute('data-auth-mode') === activeLoginModalMode;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    Object.keys(loginModePanels).forEach((key) => {
+      const panel = loginModePanels[key];
+      if (panel) panel.classList.toggle('hidden', key !== activeLoginModalMode);
+    });
+  }
+
+  function renderLoginConfigToModal(cfg) {
+    if (!cfg) return;
+    setLoginModalMode(cfg.authMode || 'credentials');
+
+    if (loginSharedEmail) {
+      loginSharedEmail.value = cfg.sharedEmail || '';
+    }
+    if (loginSharedPassword) {
+      loginSharedPassword.value = '';
+    }
+    if (loginPasswordHint) {
+      if (cfg.passwordFromEnv) {
+        loginPasswordHint.textContent = 'Using server environment password';
+        loginPasswordHint.className = 'login-secret-hint saved';
+      } else if (cfg.hasPassword) {
+        loginPasswordHint.textContent = 'Password saved (hidden)';
+        loginPasswordHint.className = 'login-secret-hint saved';
+      } else {
+        loginPasswordHint.textContent = 'No password saved yet';
+        loginPasswordHint.className = 'login-secret-hint';
+      }
+    }
+    if (clearLoginPasswordBtn) {
+      clearLoginPasswordBtn.classList.toggle('hidden', !cfg.hasPassword || !!cfg.passwordFromEnv);
+    }
+    if (loginAutoSaveState) {
+      loginAutoSaveState.checked = !!cfg.autoSaveStorageState;
+    }
+
+    const summary = cfg.storageStateSummary || { cookieCount: 0, originCount: 0, savedPortalStates: [] };
+    if (loginStorageStateSummary) {
+      loginStorageStateSummary.textContent = cfg.hasStorageState
+        ? `Saved shared session: ${summary.cookieCount} cookie(s), ${summary.originCount} origin(s).`
+        : 'No shared saved session uploaded yet.';
+    }
+    if (clearStorageStateBtn) {
+      clearStorageStateBtn.classList.toggle('hidden', !cfg.hasStorageState);
+    }
+    if (loginStorageStateInput) {
+      loginStorageStateInput.value = '';
+    }
+
+    const savedPortals = Array.isArray(summary.savedPortalStates) ? summary.savedPortalStates : [];
+    if (loginSavedPortalStatesWrap && loginSavedPortalStatesList) {
+      loginSavedPortalStatesWrap.classList.toggle('hidden', savedPortals.length === 0);
+      loginSavedPortalStatesList.innerHTML = savedPortals.map((specKey) => `
+        <span class="login-portal-chip">
+          <i class="fas fa-globe"></i> ${escapeHtml(specKey)}
+          <button type="button" class="delete-portal-state-btn" data-spec-key="${escapeHtml(specKey)}" title="Remove saved session for ${escapeHtml(specKey)}">&times;</button>
+        </span>
+      `).join('');
+      loginSavedPortalStatesList.querySelectorAll('.delete-portal-state-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const specKey = btn.getAttribute('data-spec-key');
+          if (!specKey) return;
+          try {
+            const res = await fetch(`/api/login-config/storage-state/${encodeURIComponent(specKey)}`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+            currentLoginConfig = data.config;
+            updateLoginStatusBadge();
+            renderLoginConfigToModal(currentLoginConfig);
+            showToast(`Removed saved session for ${specKey}`, 'info');
+          } catch (err) {
+            setLoginFeedback(`Failed to remove saved session: ${err.message}`, true);
+          }
+        });
+      });
+    }
+
+    if (loginCookiesSummary) {
+      const names = Array.isArray(cfg.cookieSummary) ? cfg.cookieSummary.map((c) => c.name).slice(0, 6) : [];
+      loginCookiesSummary.textContent = cfg.cookieCount > 0
+        ? `Saved ${cfg.cookieCount} cookie(s): ${names.join(', ')}${cfg.cookieCount > names.length ? '…' : ''} (values hidden)`
+        : 'No cookies saved yet.';
+    }
+    if (clearCookiesBtn) {
+      clearCookiesBtn.classList.toggle('hidden', !(cfg.cookieCount > 0));
+    }
+    if (loginCookiesInput) {
+      loginCookiesInput.value = '';
+    }
+
+    if (loginReadyCountNote) {
+      const readyCount = Object.values(specLoginSupportedMap || {}).filter(Boolean).length;
+      loginReadyCountNote.textContent = `${readyCount} of ${allTests.length} website(s) currently have a login step set up.`;
+    }
+  }
+
+  function setLoginFeedback(message, isError = false) {
+    if (!loginConfigFeedback) return;
+    loginConfigFeedback.textContent = message || '';
+    loginConfigFeedback.className = message ? `login-feedback ${isError ? 'err' : 'ok'}` : 'login-feedback';
+  }
+
+  async function loadLoginConfig() {
+    try {
+      const res = await fetch('/api/login-config');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.config) {
+        currentLoginConfig = data.config;
+        updateLoginStatusBadge();
+        return data.config;
+      }
+    } catch (err) {
+      console.warn('Could not load login config:', err);
+    }
+    return currentLoginConfig;
+  }
+
+  async function openLoginConfigModal() {
+    if (!loginConfigModal) return;
+    setLoginFeedback('');
+    const cfg = await loadLoginConfig();
+    if (cfg) renderLoginConfigToModal(cfg);
+    loginConfigModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeLoginConfigModal() {
+    if (!loginConfigModal) return;
+    loginConfigModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  loginModeTabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-auth-mode');
+      if (mode) setLoginModalMode(mode);
+      setLoginFeedback('');
+    });
+  });
+
+  if (testOnLoginMode) {
+    testOnLoginMode.addEventListener('change', () => {
+      renderTestGrid();
+      if (testOnLoginMode.checked && currentLoginConfig && !currentLoginConfig.configured) {
+        showToast('Configure Login Settings so Test on Login can sign in.', 'info');
+      }
+    });
+  }
+
+  if (openLoginConfigBtn) {
+    openLoginConfigBtn.addEventListener('click', openLoginConfigModal);
+  }
+  if (closeLoginConfigModalBtn) {
+    closeLoginConfigModalBtn.addEventListener('click', closeLoginConfigModal);
+  }
+  if (cancelLoginConfigBtn) {
+    cancelLoginConfigBtn.addEventListener('click', closeLoginConfigModal);
+  }
+  if (loginConfigModal) {
+    loginConfigModal.addEventListener('click', (e) => {
+      if (e.target === loginConfigModal) closeLoginConfigModal();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && loginConfigModal && !loginConfigModal.classList.contains('hidden')) {
+      closeLoginConfigModal();
+    }
+  });
+
+  if (clearLoginPasswordBtn) {
+    clearLoginPasswordBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/login-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clearPassword: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+        currentLoginConfig = data.config;
+        updateLoginStatusBadge();
+        renderLoginConfigToModal(currentLoginConfig);
+        setLoginFeedback('Saved password removed.');
+      } catch (err) {
+        setLoginFeedback(err.message, true);
+      }
+    });
+  }
+
+  if (clearStorageStateBtn) {
+    clearStorageStateBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/login-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clearStorageState: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+        currentLoginConfig = data.config;
+        updateLoginStatusBadge();
+        renderLoginConfigToModal(currentLoginConfig);
+        setLoginFeedback('Saved session cleared.');
+      } catch (err) {
+        setLoginFeedback(err.message, true);
+      }
+    });
+  }
+
+  if (clearCookiesBtn) {
+    clearCookiesBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/login-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clearCookies: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || `HTTP ${res.status}`);
+        currentLoginConfig = data.config;
+        updateLoginStatusBadge();
+        renderLoginConfigToModal(currentLoginConfig);
+        setLoginFeedback('Saved cookies cleared.');
+      } catch (err) {
+        setLoginFeedback(err.message, true);
+      }
+    });
+  }
+
+  if (saveLoginConfigBtn) {
+    saveLoginConfigBtn.addEventListener('click', async () => {
+      setLoginFeedback('');
+      const payload = {
+        authMode: activeLoginModalMode,
+        sharedEmail: loginSharedEmail ? loginSharedEmail.value.trim() : '',
+        autoSaveStorageState: Boolean(loginAutoSaveState && loginAutoSaveState.checked),
+      };
+
+      const pwd = loginSharedPassword ? loginSharedPassword.value : '';
+      if (pwd) {
+        payload.sharedPassword = pwd;
+      }
+
+      const stateText = loginStorageStateInput ? loginStorageStateInput.value.trim() : '';
+      if (stateText) {
+        try {
+          payload.storageState = JSON.parse(stateText);
+        } catch (e) {
+          setLoginFeedback('Invalid Saved Session JSON: ' + e.message, true);
+          return;
+        }
+      }
+
+      const cookiesText = loginCookiesInput ? loginCookiesInput.value.trim() : '';
+      if (cookiesText) {
+        try {
+          payload.cookies = JSON.parse(cookiesText);
+        } catch (e) {
+          setLoginFeedback('Invalid Cookies JSON: ' + e.message, true);
+          return;
+        }
+      }
+
+      saveLoginConfigBtn.disabled = true;
+      try {
+        const res = await fetch('/api/login-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          setLoginFeedback(data.error || `Failed to save (HTTP ${res.status})`, true);
+          return;
+        }
+        currentLoginConfig = data.config;
+        updateLoginStatusBadge();
+        renderLoginConfigToModal(currentLoginConfig);
+        setLoginFeedback('Login settings saved securely.');
+        showToast('Login settings saved', 'success');
+      } catch (err) {
+        setLoginFeedback('Network error saving login settings: ' + err.message, true);
+      } finally {
+        saveLoginConfigBtn.disabled = false;
+      }
+    });
+  }
+
   // Initialize SSE event stream on page load
   initGeneratorEventStream();
   syncGeneratorStatus();
   loadAiProviders();
+  loadLoginConfig();
 
   // Initial background check for GitHub updates & periodic sync
   setTimeout(() => {

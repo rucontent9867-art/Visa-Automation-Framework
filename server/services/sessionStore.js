@@ -88,6 +88,7 @@ class SessionStore {
         this.settings = {
           excludeStoppedSessions: true,
           hideIncompleteTests: true,
+          enableScreenshotCapture: false,
         };
       }
     } else {
@@ -256,12 +257,12 @@ class SessionStore {
     return {
       sessions: this.sessions,
       executionsById: this.executionsById,
-      settings: this.settings || { excludeStoppedSessions: true, hideIncompleteTests: true },
+      settings: this.settings || { excludeStoppedSessions: true, hideIncompleteTests: true, enableScreenshotCapture: false },
     };
   }
 
   getSettings() {
-    return this.settings || { excludeStoppedSessions: true, hideIncompleteTests: true };
+    return this.settings || { excludeStoppedSessions: true, hideIncompleteTests: true, enableScreenshotCapture: false };
   }
 
   updateSettings(newSettings) {
@@ -276,7 +277,7 @@ class SessionStore {
   clear() {
     this.sessions = [];
     this.executionsById = {};
-    this.save(100);
+    this.saveSync();
   }
 }
 

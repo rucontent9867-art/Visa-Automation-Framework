@@ -118,6 +118,50 @@
                 </div>
               </label>
 
+              <div class="option-tile login-option-card">
+                <label class="checkbox-label login-toggle-row">
+                  <input type="checkbox" id="testOnLoginMode">
+                  <span class="checkmark"></span>
+                  <div class="option-info">
+                    <span class="option-title">
+                      <i class="fas fa-user-check"></i> Test on Login
+                      <span class="info-tooltip-container" tabindex="0">
+                        <i class="fas fa-info-circle tooltip-icon"></i>
+                        <span class="tooltip-popup tooltip-bottom align-left">
+                          <strong>Test on Login:</strong><br>
+                          When checked, websites with a login step sign in once and share that same logged-in browser session across Application Flow, Status Check, and Contact Us. Websites without login yet are skipped safely.
+                        </span>
+                      </span>
+                    </span>
+                    <span class="option-desc">Reuse one logged-in session across all sections</span>
+                  </div>
+                </label>
+                <div class="login-option-footer">
+                  <span class="login-status-pill not-configured" id="loginConfigStatusBadge">Not configured</span>
+                  <button type="button" class="btn btn-secondary btn-xs" id="openLoginConfigBtn">
+                    <i class="fas fa-key"></i> Login Settings
+                  </button>
+                </div>
+              </div>
+
+              <label class="checkbox-label option-tile">
+                <input type="checkbox" id="popupCheckMode">
+                <span class="checkmark"></span>
+                <div class="option-info">
+                  <span class="option-title">
+                    <i class="fas fa-shield-halved"></i> Link Credential Popup
+                    <span class="info-tooltip-container" tabindex="0">
+                      <i class="fas fa-info-circle tooltip-icon"></i>
+                      <span class="tooltip-popup tooltip-bottom align-left">
+                        <strong>Link Credential Popup (Phase 2):</strong><br>
+                        After an Application Flow passes, opens the captured Preview &amp; Document URLs in a brand-new private browser context, checks that a credential popup asks for Order ID &amp; Passport Number, submits them, and verifies the popup disappears and the full page unlocks.
+                      </span>
+                    </span>
+                  </span>
+                  <span class="option-desc">Verify preview &amp; document URLs in a fresh browser</span>
+                </div>
+              </label>
+
               <div class="input-card">
                 <div class="input-card-header">
                   <label for="batchSize"><i class="fas fa-layer-group"></i> Batch Concurrency</label>
@@ -1455,10 +1499,13 @@
             <span><strong>Verify &amp; Auto-Heal with Live Playwright Run</strong> (no attempt cap; feeds exact error &amp; DOM snapshot back to AI to heal locators until it passes)</span>
           </label>
 
-          <!-- Primary Action Button -->
-          <div style="margin-bottom: 12px;">
-            <button type="button" class="btn btn-primary" id="startGeneratorBtn" style="width: 100%; padding: 12px 18px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;">
+          <!-- Primary Action Buttons -->
+          <div style="margin-bottom: 12px; display: flex; gap: 8px; align-items: stretch;">
+            <button type="button" class="btn btn-primary" id="startGeneratorBtn" style="flex: 1; padding: 12px 18px; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;">
               <i class="fas fa-bolt"></i> Generate / Heal Script with AI
+            </button>
+            <button type="button" class="btn btn-danger" id="stopGeneratorBtn" disabled style="padding: 12px 16px; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px;" title="Stop active generation job">
+              <i class="fas fa-stop-circle"></i> Stop
             </button>
           </div>
 
@@ -1483,8 +1530,21 @@
           </div>
 
           <!-- Compact Activity Log -->
-          <div style="margin-top: 10px; background: #0f172a; border-radius: 6px; padding: 8px 12px; font-family: monospace; font-size: 11px; color: #94a3b8; max-height: 95px; overflow-y: auto;" id="genConsoleLogsContainer">
-            <div class="gen-log-entry info"><span class="log-time">[Ready]</span> Select a script to fix or create a new one, then click "Generate / Heal Script with AI".</div>
+          <div style="margin-top: 10px; background: #0f172a; border-radius: 6px; padding: 8px 12px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #1e293b;">
+              <span style="font-size: 11px; font-weight: 700; color: #cbd5e1;"><i class="fas fa-terminal"></i> Generator Activity Log</span>
+              <div style="display: flex; gap: 6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="genCopyLogsBtn" style="padding: 2px 8px; font-size: 10.5px;">
+                  <i class="fas fa-copy"></i> Copy Logs
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="genClearLogsBtn" style="padding: 2px 8px; font-size: 10.5px;">
+                  <i class="fas fa-eraser"></i> Clear
+                </button>
+              </div>
+            </div>
+            <div style="font-family: monospace; font-size: 11px; color: #94a3b8; max-height: 95px; overflow-y: auto;" id="genConsoleLogsContainer">
+              <div class="gen-log-entry info"><span class="log-time">[Ready]</span> Select a script to fix or create a new one, then click "Generate / Heal Script with AI".</div>
+            </div>
           </div>
         </div>
 
@@ -1566,7 +1626,7 @@
                 <label style="font-size: 11.5px; font-weight: 600; color: #334155; display: block; margin-bottom: 3px;">
                   Model Name / ID: <span style="color: var(--danger);">*</span>
                 </label>
-                <input type="text" id="endpointModelInput" class="form-control" placeholder="e.g. Qwen3.6-35B-A3B-NVFP4 or gemini-4-hydrogen" style="width: 100%; font-size: 12px; padding: 6px 9px;" />
+                <input type="text" id="endpointModelInput" class="form-control" placeholder="e.g. Qwen3.6-35B-A3B-NVFP4 or gemini-3.8-flash" style="width: 100%; font-size: 12px; padding: 6px 9px;" />
               </div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 8px;">
@@ -1652,6 +1712,97 @@
           <span>AI-powered script generation &amp; locator healing (no attempt cap).</span>
         </div>
         <button type="button" class="btn btn-secondary" id="generatorFooterCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ LOGIN SETTINGS MODAL ("TEST ON LOGIN") ═══════════════ -->
+  <div class="modal-backdrop hidden" id="loginConfigModal" role="dialog" aria-modal="true" aria-labelledby="loginConfigModalTitle">
+    <div class="modal-container" style="max-width: 640px; width: 100%;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="loginConfigModalTitle">
+          <i class="fas fa-user-lock" style="color: var(--accent);"></i> Login Settings (Test on Login)
+        </h3>
+        <button type="button" class="modal-close-btn" id="closeLoginConfigModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;">
+        <p style="margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+          Choose how websites with a login step sign in when <strong>Test on Login</strong> is checked. Credentials, saved sessions, and cookies stay private on this server and are never pushed to GitHub.
+        </p>
+
+        <div class="login-mode-tabs" role="tablist" aria-label="Login method">
+          <button type="button" class="login-mode-tab active" data-auth-mode="credentials" role="tab" aria-selected="true">
+            <i class="fas fa-envelope-open-text"></i> Email &amp; Password
+          </button>
+          <button type="button" class="login-mode-tab" data-auth-mode="storageState" role="tab" aria-selected="false">
+            <i class="fas fa-floppy-disk"></i> Saved Session
+          </button>
+          <button type="button" class="login-mode-tab" data-auth-mode="cookies" role="tab" aria-selected="false">
+            <i class="fas fa-cookie-bite"></i> Cookies
+          </button>
+        </div>
+
+        <!-- Mode 1: Shared Email & Password -->
+        <div class="login-mode-panel" id="loginPanelCredentials">
+          <div class="login-field-group">
+            <label for="loginSharedEmail">Shared Email (used across all websites)</label>
+            <input type="email" id="loginSharedEmail" class="login-text-input" placeholder="user@example.com" autocomplete="username">
+          </div>
+          <div class="login-field-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <label for="loginSharedPassword">Shared Password</label>
+              <span class="login-secret-hint" id="loginPasswordHint">No password saved yet</span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="password" id="loginSharedPassword" class="login-text-input" placeholder="Enter password (leave blank to keep saved)" autocomplete="current-password">
+              <button type="button" class="btn btn-secondary btn-xs hidden" id="clearLoginPasswordBtn" title="Remove saved password">Clear</button>
+            </div>
+          </div>
+          <label class="checkbox-label" style="margin-top: 4px; font-size: 12.5px;">
+            <input type="checkbox" id="loginAutoSaveState">
+            <span class="checkmark"></span>
+            <span>Auto-save a reusable login session per website after successful sign-in</span>
+          </label>
+        </div>
+
+        <!-- Mode 2: Playwright Saved Session (storageState JSON) -->
+        <div class="login-mode-panel hidden" id="loginPanelStorageState">
+          <div class="login-saved-summary" id="loginStorageStateSummary">No saved session uploaded yet.</div>
+          <div id="loginSavedPortalStatesWrap" class="login-saved-portals-wrap hidden">
+            <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Saved per-website sessions:</span>
+            <div id="loginSavedPortalStatesList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+          </div>
+          <div class="login-field-group">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <label for="loginStorageStateInput">Paste Saved Session JSON (leave blank to keep existing)</label>
+              <button type="button" class="btn btn-secondary btn-xs hidden" id="clearStorageStateBtn">Clear Saved Session</button>
+            </div>
+            <textarea id="loginStorageStateInput" class="login-json-textarea" spellcheck="false" placeholder='{"cookies": [{"name": "session_id", "value": "...", "domain": "example.com", "path": "/"}], "origins": []}'></textarea>
+          </div>
+        </div>
+
+        <!-- Mode 3: Direct Cookies JSON -->
+        <div class="login-mode-panel hidden" id="loginPanelCookies">
+          <div class="login-saved-summary" id="loginCookiesSummary">No cookies saved yet.</div>
+          <div class="login-field-group">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <label for="loginCookiesInput">Paste Cookies JSON Array (leave blank to keep existing)</label>
+              <button type="button" class="btn btn-secondary btn-xs hidden" id="clearCookiesBtn">Clear Cookies</button>
+            </div>
+            <textarea id="loginCookiesInput" class="login-json-textarea" spellcheck="false" placeholder='[{"name": "PHPSESSID", "value": "your-session-token", "path": "/"}]'></textarea>
+          </div>
+        </div>
+
+        <div id="loginConfigFeedback" class="login-feedback" role="status" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <span style="font-size: 12px; color: var(--text-muted);" id="loginReadyCountNote">Websites without login yet are safely skipped when Test on Login is checked.</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="cancelLoginConfigBtn">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" id="saveLoginConfigBtn">
+            <i class="fas fa-save"></i> Save Settings
+          </button>
+        </div>
       </div>
     </div>
   </div>

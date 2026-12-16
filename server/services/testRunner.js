@@ -95,7 +95,7 @@ function readResultJsonForExecution(testKey, device, browser, executionId) {
   }
 }
 
-async function runSingleExecution({ testFile, executionId, browser, device, retries = 0, headless = true, enableScreenshotCapture = false, contactUsEnabled = false, sessionTimestamp, timeouts, disabledSections, enabledSections }, onEvent) {
+async function runSingleExecution({ testFile, executionId, browser, device, retries = 0, headless = true, enableScreenshotCapture = false, contactUsEnabled = false, testOnLogin = false, loginAuthMode = '', popupCheckEnabled = false, sessionTimestamp, timeouts, disabledSections, enabledSections }, onEvent) {
   const testKey = path.basename(testFile).replace(/\.(spec|test)\.(ts|js)$/, '');
   const safeExecutionId = sanitizeExecutionId(executionId);
   cleanTempResultForExecution(testKey, device, browser, safeExecutionId);
@@ -200,6 +200,9 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
           NODE_ENV: 'test',
           ENABLE_SCREENSHOT_CAPTURE: enableScreenshotCapture ? 'true' : 'false',
           CONTACT_US_ENABLED: contactUsEnabled ? 'true' : 'false',
+          TEST_ON_LOGIN: testOnLogin ? 'true' : 'false',
+          ...(testOnLogin && loginAuthMode ? { PORTAL_AUTH_MODE: String(loginAuthMode) } : {}),
+          RUN_POPUP_TEST: popupCheckEnabled ? 'true' : 'false',
           SESSION_TIMESTAMP: sessionTimestamp || new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19),
           CURRENT_SPEC_KEY: testKey,
           // baseTest launches the browser itself (persistent Chromium + solver extension).
@@ -251,14 +254,21 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
       }
     });
 
-    child.on('close', (code) => {
+    let settled = false;
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
       if (child) {
         _children.delete(child);
         if (executionId) _childByExecution.delete(executionId);
       }
       cleanupConfig(configPath);
+      resolve(payload);
+    };
+
+    child.on('close', (code) => {
       const resultJson = readResultJsonForExecution(testKey, device, browser, safeExecutionId);
-      resolve({
+      finish({
         exitCode: code,
         stdout: stdoutData,
         stderr: stderrData,
@@ -267,8 +277,7 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
     });
 
     child.on('error', (err) => {
-      cleanupConfig(configPath);
-      resolve({
+      finish({
         exitCode: 1,
         stdout: stdoutData,
         stderr: stderrData + '\n' + err.message,
@@ -280,4 +289,6 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
 
 module.exports = {
   runSingleExecution,
+  killExecution,
+  killAllChildren,
 };

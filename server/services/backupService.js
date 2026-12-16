@@ -113,13 +113,19 @@ function createBackup(options = {}) {
   const copiedFiles = [];
   let backedUpScreenshotsCount = 0;
 
-  // 1. Backup data directory (store.json)
+  // 1. Backup execution data files only (never copy secret configs like github-config.json / ai-models-config.json)
   const backupDataDir = path.join(targetBackupDir, 'data');
   if (fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(backupDataDir, { recursive: true });
     try {
-      fs.cpSync(DATA_DIR, backupDataDir, { recursive: true });
-      copiedFiles.push('data/store.json');
+      const safeDataFiles = ['store.json', 'visual-baseline-updates.json'];
+      for (const safeFile of safeDataFiles) {
+        const srcFile = path.join(DATA_DIR, safeFile);
+        if (fs.existsSync(srcFile)) {
+          fs.copyFileSync(srcFile, path.join(backupDataDir, safeFile));
+          copiedFiles.push(`data/${safeFile}`);
+        }
+      }
     } catch (err) {
       console.error('[backupService] Failed to copy data directory:', err.message);
     }
@@ -283,7 +289,7 @@ function clearAllStoredData() {
     console.error('[backupService] Error clearing screenshots directory:', err.message);
   }
 
-  // 4. Delete optional analysis/dump files if present
+  // 4. Delete optional analysis/dump files and stale visual diffs / pending baseline staging
   try {
     const dumpFiles = ['final_report.json', 'analysis_dump.json'];
     for (const dumpFile of dumpFiles) {
@@ -291,6 +297,18 @@ function clearAllStoredData() {
       if (fs.existsSync(dumpPath)) {
         fs.unlinkSync(dumpPath);
       }
+    }
+    const visualDiffsDir = path.join(REPORTS_DIR, 'visual-diffs');
+    if (fs.existsSync(visualDiffsDir)) {
+      fs.rmSync(visualDiffsDir, { recursive: true, force: true });
+    }
+    const updatesFile = path.join(DATA_DIR, 'visual-baseline-updates.json');
+    if (fs.existsSync(updatesFile)) {
+      fs.rmSync(updatesFile, { force: true });
+    }
+    const stagingDir = path.join(DATA_DIR, 'visual-baseline-staging');
+    if (fs.existsSync(stagingDir)) {
+      fs.rmSync(stagingDir, { recursive: true, force: true });
     }
     result.dumpsCleaned = true;
   } catch (err) {

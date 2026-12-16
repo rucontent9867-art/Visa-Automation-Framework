@@ -172,12 +172,17 @@ app.use('/api', (req, res, next) => {
 });
 
 // Serve the dashboard and generated artifacts only after access control and headers.
-app.use(express.static(path.join(process.cwd(), 'web')));
-app.use('/reports', express.static(path.join(process.cwd(), 'reports')));
-app.use('/screenshots', express.static(path.join(process.cwd(), 'screenshots')));
+const staticNoCache = {
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+  },
+};
+app.use(express.static(path.join(process.cwd(), 'web'), staticNoCache));
+app.use('/reports', express.static(path.join(process.cwd(), 'reports'), staticNoCache));
+app.use('/screenshots', express.static(path.join(process.cwd(), 'screenshots'), staticNoCache));
 // Reviewed visual baselines are reference images, served read-only so a mismatch in the
 // report can link to the baseline it was compared against.
-app.use('/visual-baselines', express.static(path.join(process.cwd(), 'visual-baselines')));
+app.use('/visual-baselines', express.static(path.join(process.cwd(), 'visual-baselines'), staticNoCache));
 
 // Read-only allowlisted backup viewer routes (never expose backups/*/data/ configs/tokens).
 const backupService = require('./services/backupService');

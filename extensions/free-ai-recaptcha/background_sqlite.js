@@ -30,14 +30,17 @@ function hamming64(a, b) {
 self.queryPhash = async function ({ imgtype, name: label, phash }) {
   const db = await DBPromise;
 
-  
-  const big = BigInt('0x' + phash);
+  const cleanPhash = String(phash || '').replace(/^0x/i, '').trim();
+  if (!/^[0-9a-fA-F]{1,16}$/.test(cleanPhash)) {
+    return {};
+  }
+  const big = BigInt('0x' + cleanPhash);
   const b0 = Number((big >> 48n) & 0xFFFFn);
   const b1 = Number((big >> 32n) & 0xFFFFn);
   const b2 = Number((big >> 16n) & 0xFFFFn);
   const b3 = Number( big         & 0xFFFFn);
 
-      console.log(`[queryPhash] trying to find: ${phash}, ${label}, ${imgtype}`);
+      console.log(`[queryPhash] trying to find: ${cleanPhash}, ${label}, ${imgtype}`);
 
   
   if (!self._stmt33) {
@@ -58,12 +61,15 @@ self.queryPhash = async function ({ imgtype, name: label, phash }) {
   }
 
   const stmt   = imgtype === '33' ? self._stmt33 : self._stmt44;
-  const params = [label, b0,b1, b0,b2, b0,b3, b1,b2, b1,b3, b2,b3];
+  const params = [String(label || ''), b0,b1, b0,b2, b0,b3, b1,b2, b1,b3, b2,b3];
 
   const candidates = [];
   stmt.bind(params);
-  while (stmt.step()) candidates.push(stmt.getAsObject());
-  stmt.reset();
+  try {
+    while (stmt.step()) candidates.push(stmt.getAsObject());
+  } finally {
+    stmt.reset();
+  }
 
 for (const c of candidates) {
   c.hamming = hamming64(BigInt(c.phash), big);

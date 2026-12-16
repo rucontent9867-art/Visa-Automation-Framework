@@ -254,8 +254,11 @@ export async function captureScreenshot(page: Page, screenshotName: string, spec
           byName = {};
         }
       }
-      byName[cleanName] = page.url();
-      fs.writeFileSync(sidecar, JSON.stringify(byName, null, 2), 'utf8');
+      const curUrl = page.url();
+      if (typeof curUrl === 'string' && /^https?:\/\//i.test(curUrl)) {
+        byName[cleanName] = curUrl;
+        fs.writeFileSync(sidecar, JSON.stringify(byName, null, 2), 'utf8');
+      }
     } catch {
       /* a missing sidecar only costs one URL in the report */
     }

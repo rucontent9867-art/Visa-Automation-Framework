@@ -193,16 +193,35 @@ function setActiveProvider(providerId) {
   return { success: true, activeProviderId: providerId };
 }
 
+function assertSafeEndpointUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('Invalid endpoint URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Endpoint URL must start with http:// or https://');
+  }
+  return raw;
+}
+
 function saveProviders(updatedProviders, activeProviderId) {
   const config = readAiConfig();
   const merged = updatedProviders
     .filter(p => p && p.vendor !== 'builtin' && p.id !== 'builtin-sdet')
     .map(p => {
-      const existing = config.providers.find(e => e.id === p.id);
-      if (existing && p.apiKey && p.apiKey.includes('••••')) {
-        return { ...p, apiKey: existing.apiKey };
+      const sanitized = { ...p };
+      if (sanitized.url && String(sanitized.url).trim()) {
+        sanitized.url = assertSafeEndpointUrl(sanitized.url);
       }
-      return p;
+      const existing = config.providers.find(e => e.id === p.id);
+      if (existing && sanitized.apiKey && sanitized.apiKey.includes('••••')) {
+        return { ...sanitized, apiKey: existing.apiKey };
+      }
+      return sanitized;
     });
 
   config.providers = merged.length > 0 ? merged : DEFAULT_PROVIDERS;
@@ -217,7 +236,8 @@ function saveProviders(updatedProviders, activeProviderId) {
 
 function normalizeEndpointUrl(url) {
   if (!url) return '';
-  let clean = url.trim().replace(/\/+$/, '');
+  let clean = assertSafeEndpointUrl(url).replace(/\/+$/, '');
+  if (!clean) return '';
   if (!clean.endsWith('/v1') && !clean.endsWith('/api')) {
     clean += '/v1';
   }
@@ -250,7 +270,7 @@ async function testConnection(providerId) {
       } else {
         const ai = createGeminiClient(apiKey);
         try {
-          const testModel = provider.model || 'gemini-4-hydrogen';
+          const testModel = provider.model || 'gemini-3.8-flash';
           await ai.models.generateContent({
             model: testModel,
             contents: 'ping',
@@ -582,7 +602,8 @@ async function generateScript({
   failureContext = '',
   mode = 'create',
   options = {},
-  onLog = () => {}
+  onLog = () => {},
+  shouldStop = () => false,
 }) {
   const config = readAiConfig();
   const selectedId = (providerId && providerId !== 'builtin-sdet') ? providerId : config.activeProviderId;
@@ -608,13 +629,19 @@ async function generateScript({
   let currentPrompt = basePrompt;
   let lastError = null;
 
-  // No attempt cap: keep creating/fixing until the script passes validation or a
-  // non-retryable error occurs. The job can be stopped via stopJob().
+  // No attempt cap: keep creating/fixing until the script passes validation, a
+  // non-retryable error occurs, or shouldStop() returns true via stopJob().
   while (true) {
+    if (shouldStop()) {
+      throw new Error('Generation job stopped by user.');
+    }
     attempt++;
     try {
       onLog(`🤖 AI Generation Attempt ${attempt} using ${provider.name} (${provider.model || provider.vendor})...`, 'info');
       const rawText = await invokeAiProvider(provider, currentPrompt);
+      if (shouldStop()) {
+        throw new Error('Generation job stopped by user.');
+      }
       const cleanedCode = cleanAiCode(rawText);
 
       const preflightError = validateGeneratedScript(cleanedCode);
@@ -625,18 +652,25 @@ async function generateScript({
       onLog(`✨ ${provider.name} synthesized and validated script on attempt ${attempt}.`, 'success');
       return cleanedCode;
     } catch (err) {
+      if (shouldStop()) {
+        throw new Error('Generation job stopped by user.');
+      }
       lastError = err;
       onLog(`⚠️ Attempt ${attempt} failed: ${err.message}`, 'warning');
 
       // Do not retry missing API key / configuration errors.
-      if (/Missing GEMINI_API_KEY|not configured/i.test(err.message)) {
+      if (/Missing GEMINI_API_KEY|not configured|stopped by user/i.test(err.message)) {
         throw err;
       }
 
       if (/503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|timeout|fetch failed/i.test(err.message)) {
-        const delayMs = 1500 * attempt;
+        const delayMs = Math.min(1500 * attempt, 15000);
         onLog(`⏳ Transient AI service response; retrying in ${delayMs}ms (attempt ${attempt + 1})...`, 'info');
-        await new Promise(r => setTimeout(r, delayMs));
+        const stepMs = 200;
+        for (let waited = 0; waited < delayMs; waited += stepMs) {
+          if (shouldStop()) throw new Error('Generation job stopped by user.');
+          await new Promise(r => setTimeout(r, Math.min(stepMs, delayMs - waited)));
+        }
       } else {
         onLog(`🔄 Triggering AI Self-Healing retry (attempt ${attempt + 1}) with error feedback...`, 'info');
         currentPrompt = `Previous Playwright script generation failed validation with error: "${err.message}".\nFix the TypeScript code so it compiles cleanly, uses valid imports from '../../utils/baseTest' and '../../utils/date', uses 'dm443790@gmail.com', and calls verifyDirectUrls.\n\nOriginal Request:\n${basePrompt}`;

@@ -138,16 +138,34 @@ function formatDateKey(value) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+function safeCellText(value) {
+  if (value == null || typeof value === 'number' || typeof value === 'boolean') return value;
+  const str = String(value);
+  if (!str || str === '—') return str;
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function isSafeHttpUrl(url) {
+  return /^https?:\/\//i.test(String(url || '').trim());
+}
+
 function relShot(shotPath) {
   if (!shotPath) return '';
-  if (shotPath.startsWith('/screenshots/')) return '.' + shotPath;
-  if (shotPath.startsWith('screenshots/')) return './' + shotPath;
-  return shotPath;
+  const clean = String(shotPath).trim();
+  if (/[\0\r\n]/.test(clean) || /\.\./.test(clean)) return '';
+  if (clean.startsWith('/screenshots/')) return '.' + clean;
+  if (clean.startsWith('screenshots/')) return './' + clean;
+  if (clean.startsWith('/reports/')) return '.' + clean.slice('/reports'.length);
+  if (clean.startsWith('reports/')) return './' + clean.slice('reports/'.length);
+  return '';
 }
 
 function shotCell(shotPath) {
   const rel = relShot(shotPath);
-  return rel ? { text: 'View', hyperlink: rel, tooltip: shotPath } : '—';
+  return rel ? { text: 'View', hyperlink: rel, tooltip: String(shotPath) } : '—';
 }
 
 function normalizeUrl(url) {
@@ -156,12 +174,18 @@ function normalizeUrl(url) {
 
 function urlCell(url) {
   const clean = normalizeUrl(url);
-  return clean ? { text: clean, hyperlink: clean, tooltip: clean } : '—';
+  if (!clean || /^about:blank$/i.test(clean)) return '—';
+  const safeText = safeCellText(clean);
+  return isSafeHttpUrl(clean) ? { text: safeText, hyperlink: clean, tooltip: safeText } : safeText;
 }
 
 function idCell(id, url) {
   if (!id) return '—';
-  return url ? { text: id, hyperlink: url, tooltip: url } : id;
+  const safeId = safeCellText(id);
+  const cleanUrl = normalizeUrl(url);
+  return cleanUrl && isSafeHttpUrl(cleanUrl)
+    ? { text: safeId, hyperlink: cleanUrl, tooltip: cleanUrl }
+    : safeId;
 }
 
 function normalizeSection(name) {
@@ -286,10 +310,11 @@ function lookupShots(shots) {
   };
 }
 
-function executionEvidence(exec) {
-  const shots = (Array.isArray(exec.screenshots) ? exec.screenshots : [])
+function executionEvidence(exec, screenshotsEnabled = true) {
+  const rawShots = (Array.isArray(exec.screenshots) ? exec.screenshots : [])
     .filter((s) => typeof s === 'string' && s && s !== 'N/A');
-  if (exec.screenshotPath && exec.screenshotPath !== 'N/A') shots.push(exec.screenshotPath);
+  if (exec.screenshotPath && exec.screenshotPath !== 'N/A') rawShots.push(exec.screenshotPath);
+  const shots = screenshotsEnabled ? rawShots : [];
 
   // A payment-stage direct-URL verification usually points at the lookup page, so URLs are
   // ranked by how specific their payment route is and lookup routes are skipped.
@@ -300,10 +325,12 @@ function executionEvidence(exec) {
   const paymentShot = shots.find((p) => /payment-page\.png$/i.test(p))
     || shots.find((p) => /payment/i.test(p) && !/status|assertion|partial/i.test(p))
     || '';
-  const contactShot = (exec.contactUsScreenshot && exec.contactUsScreenshot !== 'N/A' ? exec.contactUsScreenshot : '')
-    || shots.find((p) => /contact-us.*success/i.test(p))
-    || shots.find((p) => /contact-us/i.test(p))
-    || '';
+  const contactShot = screenshotsEnabled
+    ? ((exec.contactUsScreenshot && exec.contactUsScreenshot !== 'N/A' ? exec.contactUsScreenshot : '')
+      || shots.find((p) => /contact-us.*success/i.test(p))
+      || shots.find((p) => /contact-us/i.test(p))
+      || '')
+    : '';
   const watchShot = shots.find((p) => /watch/i.test(p)) || '';
 
   const previewUrl = stageUrls(exec, 'preview')[0]
@@ -359,7 +386,8 @@ function sectionStatus(section, executedBlocks, plannedBlocks, exec, sessionOpti
   return 'N/A — not in spec';
 }
 
-function visualCells(exec) {
+function visualCells(exec, screenshotsEnabled = true) {
+  if (!screenshotsEnabled) return { text: '', url: '' };
   const blocks = Array.isArray(exec.testBlocks) ? exec.testBlocks : [];
   let mismatches = 0;
   let errors = 0;
@@ -386,10 +414,11 @@ function visualCells(exec) {
   }
   const pct = total ? ((changed / total) * 100).toFixed(2) : '0.00';
   const regionsSuffix = totalRegions > 0 ? `, ${totalRegions} error section${totalRegions === 1 ? '' : 's'}` : '';
+  const diffRel = firstDiff ? firstDiff.replace(/^\/reports\//, './') : '';
   return {
     text: `MISMATCH — ${mismatches} capture${mismatches === 1 ? '' : 's'}, ${pct}% px${regionsSuffix}`,
     // Diff images live under reports/visual-diffs, next to this workbook.
-    url: firstDiff ? firstDiff.replace(/^\/reports\//, './') : '',
+    url: /^\.\/[A-Za-z0-9._/-]+$/.test(diffRel) && !diffRel.includes('..') ? diffRel : '',
   };
 }
 
@@ -433,8 +462,9 @@ function buildRows() {
         sectionStatuses[section] = sectionStatus(section, executedBlocks, plannedBlocks, exec, session.options || {});
       }
 
-      const evidence = executionEvidence(exec);
-      const visual = visualCells(exec);
+      const screenshotsEnabled = !(session.options && session.options.enableScreenshotCapture === false);
+      const evidence = executionEvidence(exec, screenshotsEnabled);
+      const visual = visualCells(exec, screenshotsEnabled);
       const attempts = exec.retries != null ? exec.retries + 1 : 1;
       // Compact intent summary: user-selected sections intersected with what this spec declares.
       const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
@@ -447,7 +477,11 @@ function buildRows() {
         .filter((name) => enabledLower.has(norm(name)) && specSections.has(name))
         .join(', ') || '—';
       const dateStr = formatDateTime(exec.startTime || session.createdAt);
-      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}`;
+      const isLoggedIn = typeof exec.testOnLogin === 'boolean' ? exec.testOnLogin : !!(session.options && session.options.testOnLogin);
+      const authModeLabel = exec.loginAuthMode || (session.options && session.options.loginAuthMode) || 'credentials';
+      const isPopupCheck = typeof exec.popupCheckEnabled === 'boolean' ? exec.popupCheckEnabled : !!(session.options && session.options.popupCheckEnabled);
+      const popupStatusLabel = exec.popupCheckStatus || 'SKIPPED';
+      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}${isLoggedIn ? ` [Logged In: ${authModeLabel}]` : ''}${isPopupCheck ? ` [Link Popup: ${popupStatusLabel}]` : ''}`;
       const isFailure = /^FAIL/i.test(String(exec.status || ''));
       const rawError = isFailure ? stripAnsi(exec.error || exec.failedStep || '') : '';
       const failedShot = isFailure
@@ -459,12 +493,12 @@ function buildRows() {
         run: session.runNumber != null ? session.runNumber : '—',
         date: dateStr,
         dateKey: formatDateKey(session.createdAt || exec.startTime),
-        script: script || '—',
-        env: envStr,
-        sectionsRun,
+        script: safeCellText(script || '—'),
+        env: safeCellText(envStr),
+        sectionsRun: safeCellText(sectionsRun),
         duration: exec.duration != null ? exec.duration : '—',
         attempts,
-        error: isFailure ? (condenseError(rawError) || '—') : '—',
+        error: isFailure ? (safeCellText(condenseError(rawError)) || '—') : '—',
         errorFull: rawError.replace(/\s+/g, ' ').trim(),
         appStatus: sectionStatuses[APP],
         statusCheckStatus: sectionStatuses[STATUS_CHECK],
@@ -482,7 +516,7 @@ function buildRows() {
         docCompleteShot: shotCell(evidence.docCompleteShot),
         paymentStatusShot: shotCell(evidence.paymentStatusShot),
         paymentCompleteShot: shotCell(evidence.paymentCompleteShot),
-        visualDiff: visual.text,
+        visualDiff: safeCellText(visual.text),
         visualDiffShot: visual.url ? { text: 'View diff', hyperlink: visual.url, tooltip: visual.url } : '',
         failureShot: shotCell(failedShot || ''),
         failureUrl: urlCell(exec.failureUrl && exec.failureUrl !== 'N/A' ? exec.failureUrl : ''),
@@ -667,7 +701,10 @@ function styleFooter(worksheet, text) {
   row.height = 24;
 }
 
-async function updateExcelReportDisk() {
+let activeExcelPromise = null;
+let rerunExcelRequested = false;
+
+async function writeExcelReportOnce() {
   try {
     const dir = path.dirname(EXCEL_PATH);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -694,7 +731,7 @@ async function updateExcelReportDisk() {
       const sheetName = dateKey.split('-').reverse().join('-'); // YYYY-MM-DD -> DD-MM-YYYY
 
       const worksheet = workbook.addWorksheet(sheetName, {
-            views: [{ state: 'frozen', xSplit: 0, ySplit: 5, zoomScale: 90 }],
+        views: [{ state: 'frozen', xSplit: 0, ySplit: 5, zoomScale: 90 }],
       });
       worksheet.columns = COLUMNS.map((c) => ({ key: c.key, width: c.width }));
       worksheet.properties.tabColor = { argb: dateIndex === 0 ? 'FF4F46E5' : 'FF94A3B8' };
@@ -753,16 +790,40 @@ async function updateExcelReportDisk() {
       };
     });
 
+    const tmpPath = `${EXCEL_PATH}.tmp`;
     try {
-      await workbook.xlsx.writeFile(EXCEL_PATH);
+      await workbook.xlsx.writeFile(tmpPath);
+      fs.renameSync(tmpPath, EXCEL_PATH);
     } catch (writeErr) {
       console.warn('[excelReportGenerator] Unable to write reports/test-reports.xlsx (file may be open or locked):', writeErr.message);
+    } finally {
+      try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
     }
     return EXCEL_PATH;
   } catch (err) {
     console.error('[excelReportGenerator] Unexpected error generating Excel report:', err.message);
     throw err;
   }
+}
+
+async function updateExcelReportDisk() {
+  if (activeExcelPromise) {
+    rerunExcelRequested = true;
+    return activeExcelPromise;
+  }
+  activeExcelPromise = (async () => {
+    try {
+      let result;
+      do {
+        rerunExcelRequested = false;
+        result = await writeExcelReportOnce();
+      } while (rerunExcelRequested);
+      return result;
+    } finally {
+      activeExcelPromise = null;
+    }
+  })();
+  return activeExcelPromise;
 }
 
 module.exports = {

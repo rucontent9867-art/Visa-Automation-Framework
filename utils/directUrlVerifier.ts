@@ -20,6 +20,7 @@ import { Page, Locator } from '@playwright/test';
 import { captureScreenshot } from './screenshot';
 import { waitForCaptcha as defaultWaitForCaptcha } from './captcha/captchaHelper';
 import { recordCustomUrl } from './urlTracker';
+import { recordPopupCredentials, recordPopupTarget } from './popupCredentialVerifier';
 
 export interface DirectUrlTarget {
   slug: string;
@@ -137,6 +138,7 @@ export async function extractOrderId(page: Page, customSelector?: string): Promi
           const tokens = cleaned.match(/[A-Z0-9_-]{3,32}/gi) || [];
           const validId = tokens.find(t => /\d/.test(t));
           if (validId) {
+            recordPopupCredentials({ orderId: validId });
             return validId;
           }
         }
@@ -151,7 +153,9 @@ export async function extractOrderId(page: Page, customSelector?: string): Promi
     const pageText = await page.evaluate(() => document.body?.innerText || '');
     const match = pageText.match(/(?:Order\s*(?:ID|Number|No|#)|Application\s*(?:ID|No|#))\s*[:#-]?\s*([A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)/i);
     if (match && match[1] && match[1].trim().length >= 3) {
-      return match[1].trim();
+      const found = match[1].trim();
+      recordPopupCredentials({ orderId: found });
+      return found;
     }
   } catch {
     // Ignore regex fallback error
@@ -371,13 +375,38 @@ export async function verifyDirectUrls(
 
   // 2. Resolve Target URLs from the current page origin (no hardcoded portal fallback)
   let origin = '';
+  let currentStageUrl = '';
   try {
     const currentUrl = page.url();
     if (currentUrl && /^https?:\/\//i.test(currentUrl)) {
+      currentStageUrl = currentUrl;
       origin = new URL(currentUrl).origin;
     }
   } catch {
     origin = '';
+  }
+
+  // Feed Phase 2 (Private Link Credential Popup Check) automatically from existing checkpoints
+  recordPopupCredentials({
+    orderId: orderId !== 'ORDER-PENDING' ? orderId : undefined,
+    passportNumber: options.passportNumber,
+  });
+  if (currentStageUrl) {
+    if (/^preview$/i.test(stageName)) {
+      recordPopupTarget({
+        kind: 'preview',
+        url: currentStageUrl,
+        orderId: orderId !== 'ORDER-PENDING' ? orderId : undefined,
+        passportNumber: options.passportNumber,
+      });
+    } else if (/^document/i.test(stageName)) {
+      recordPopupTarget({
+        kind: 'document',
+        url: currentStageUrl,
+        orderId: orderId !== 'ORDER-PENDING' ? orderId : undefined,
+        passportNumber: options.passportNumber,
+      });
+    }
   }
 
   const rawTargets = (options.urls && options.urls.length > 0)

@@ -30,17 +30,6 @@ function getConfig() {
   };
 }
 
-function saveConfig(newConfig) {
-  const current = getConfig();
-  const updated = { ...current, ...newConfig };
-  const dir = path.dirname(CONFIG_FILE);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  fs.writeFileSync(CONFIG_FILE, JSON.stringify(updated, null, 2), 'utf8');
-  return updated;
-}
-
 // Git refs are passed straight to the git binary, so they must not be able to turn into
 // an option (`-f`) or a path traversal (`../`).
 const SAFE_GIT_REF = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
@@ -51,6 +40,68 @@ function assertSafeRef(value, label = 'ref') {
     throw new Error(`Invalid git ${label}: ${JSON.stringify(String(value))}`);
   }
   return ref;
+}
+
+function sanitizeRemoteUrl(rawUrl) {
+  let clean = String(rawUrl == null ? '' : rawUrl).trim();
+  if (!clean) return '';
+  if (clean.startsWith('-')) {
+    throw new Error('Invalid repository URL: cannot begin with a hyphen.');
+  }
+  if (/[\s\0\r\n]/.test(clean) || /^ext::/i.test(clean)) {
+    throw new Error('Invalid repository URL: unsupported scheme or control characters.');
+  }
+  if (/^https:\/\//i.test(clean)) {
+    let parsed;
+    try {
+      parsed = new URL(clean);
+    } catch {
+      throw new Error('Invalid repository URL.');
+    }
+    if (parsed.protocol !== 'https:' || !parsed.hostname) {
+      throw new Error('Invalid repository URL.');
+    }
+    // Strip embedded credentials so tokens never touch git config.
+    parsed.username = '';
+    parsed.password = '';
+    clean = parsed.toString();
+  } else if (!/^git@github\.com:[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(\.git)?$/.test(clean)) {
+    throw new Error('Invalid repository URL: only https:// or git@github.com: remotes are supported.');
+  }
+  return clean;
+}
+
+function assertSafeGitConfigValue(value, label = 'config value') {
+  const str = String(value == null ? '' : value).trim();
+  if (!str) return '';
+  if (str.startsWith('-') || /[\0\r\n]/.test(str)) {
+    throw new Error(`Invalid git ${label}.`);
+  }
+  return str;
+}
+
+function saveConfig(newConfig) {
+  const current = getConfig();
+  const next = newConfig && typeof newConfig === 'object' ? { ...newConfig } : {};
+  if (next.repoUrl !== undefined) {
+    next.repoUrl = next.repoUrl ? sanitizeRemoteUrl(next.repoUrl) : '';
+  }
+  if (next.branch !== undefined && next.branch !== '') {
+    next.branch = assertSafeRef(next.branch, 'branch');
+  }
+  if (next.authorName !== undefined) {
+    next.authorName = assertSafeGitConfigValue(next.authorName, 'authorName');
+  }
+  if (next.authorEmail !== undefined) {
+    next.authorEmail = assertSafeGitConfigValue(next.authorEmail, 'authorEmail');
+  }
+  const updated = { ...current, ...next };
+  const dir = path.dirname(CONFIG_FILE);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(updated, null, 2), 'utf8');
+  return updated;
 }
 
 /**
@@ -157,8 +208,12 @@ async function ensureGitRepo() {
   const config = getConfig();
   if (config.authorName && config.authorEmail) {
     try {
-      await runGitArgs(['config', 'user.name', String(config.authorName)]);
-      await runGitArgs(['config', 'user.email', String(config.authorEmail)]);
+      const safeName = assertSafeGitConfigValue(config.authorName, 'authorName');
+      const safeEmail = assertSafeGitConfigValue(config.authorEmail, 'authorEmail');
+      if (safeName && safeEmail) {
+        await runGitArgs(['config', 'user.name', safeName]);
+        await runGitArgs(['config', 'user.email', safeEmail]);
+      }
     } catch (e) {
       // ignore
     }
@@ -232,14 +287,11 @@ async function configureRemote() {
     throw new Error('Repository URL not configured.');
   }
 
-  let remoteUrl = String(config.repoUrl).trim();
+  let remoteUrl = sanitizeRemoteUrl(config.repoUrl);
   if (!remoteUrl.endsWith('.git')) {
     remoteUrl += '.git';
   }
-  // Never store credentials in .git/config; strip any embedded user/token if present.
-  if (remoteUrl.startsWith('https://')) {
-    remoteUrl = remoteUrl.replace(/^https:\/\/[^@]+@/, 'https://');
-  }
+  remoteUrl = sanitizeRemoteUrl(remoteUrl);
 
   try {
     await runGit('git remote remove origin');
@@ -249,8 +301,12 @@ async function configureRemote() {
 
   await runGitArgs(['remote', 'add', 'origin', remoteUrl]);
   if (config.authorName && config.authorEmail) {
-    await runGitArgs(['config', 'user.name', String(config.authorName)]);
-    await runGitArgs(['config', 'user.email', String(config.authorEmail)]);
+    const safeName = assertSafeGitConfigValue(config.authorName, 'authorName');
+    const safeEmail = assertSafeGitConfigValue(config.authorEmail, 'authorEmail');
+    if (safeName && safeEmail) {
+      await runGitArgs(['config', 'user.name', safeName]);
+      await runGitArgs(['config', 'user.email', safeEmail]);
+    }
   }
 }
 
@@ -333,7 +389,7 @@ function buildAccessRequestUrl(owner, repo, username) {
   const body = encodeURIComponent(
     `Hi, I need write access to contribute to this repository. Please add me as a collaborator. My GitHub username is ${user}.`
   );
-  return `https://github.com/${owner}/${repo}/issues/new?title=${title}&body=${body}&labels=access-request`;
+  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/new?title=${title}&body=${body}&labels=access-request`;
 }
 
 async function checkUserPermission() {
@@ -386,7 +442,7 @@ async function checkUserPermission() {
   // 2. Fetch repo details to check permissions
   let repoRes;
   try {
-    repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers });
+    repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { headers });
   } catch (e) {
     const netErr = new Error('network');
     netErr.code = 'network';
@@ -444,8 +500,11 @@ async function getRemoteVersions() {
     headers['Authorization'] = `token ${config.token}`;
   }
 
+  const ownerSeg = encodeURIComponent(owner);
+  const repoSeg = encodeURIComponent(repo);
+
   // Fetch branches
-  const branchesRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/branches`, { headers });
+  const branchesRes = await fetch(`https://api.github.com/repos/${ownerSeg}/${repoSeg}/branches`, { headers });
   if (!branchesRes.ok) {
     const errText = await branchesRes.text();
     throw new Error(`Failed to fetch branches from GitHub API: ${errText}`);
@@ -454,7 +513,7 @@ async function getRemoteVersions() {
   const branches = branchesData.map(b => ({ name: b.name, type: 'branch' }));
 
   // Fetch tags
-  const tagsRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/tags`, { headers });
+  const tagsRes = await fetch(`https://api.github.com/repos/${ownerSeg}/${repoSeg}/tags`, { headers });
   let tags = [];
   if (tagsRes.ok) {
     const tagsData = await tagsRes.json();
@@ -519,7 +578,7 @@ async function getCommitDiff(sha) {
     headers['Authorization'] = `token ${config.token}`;
   }
 
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/${sha}`, { headers });
+  const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(sha)}`, { headers });
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`GitHub API commit query failed: ${errText}`);
@@ -563,7 +622,7 @@ async function rollbackToTag(tag) {
   }
 
   // Validate tag exists via GitHub API
-  const tagsRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/tags`, { headers });
+  const tagsRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tags`, { headers });
   if (!tagsRes.ok) {
     throw new Error('Failed to verify tags with remote repository.');
   }
@@ -602,7 +661,7 @@ async function checkForUpdates() {
       headers['Authorization'] = `token ${config.token}`;
     }
 
-    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/commits/${branch}`, { headers });
+    const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(branch)}`, { headers });
     if (!res.ok) {
       return { hasUpdate: false, error: `GitHub API status ${res.status}` };
     }

@@ -611,6 +611,7 @@ function promote(exec, request) {
       item.changedPixels = 0;
       item.diffUrl = '';
       item.reason = '';
+      item.regions = [];
       if (matchedEntry) {
         item.baselineRel = matchedEntry.rel;
         item.baselineUrl = `/visual-baselines/${matchedEntry.rel}`;

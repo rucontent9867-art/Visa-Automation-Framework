@@ -367,3 +367,16 @@ Use this before every code review or generator update:
 4. **Timeout** — only 300 s+ budgets, never a 60 s default.
 5. **No selector guessing** — no new page-wide `button:has-text("Status")`, no `#order_id`-only assumptions outside `customSelectors`.
 6. **Typecheck** — `./node_modules/.bin/tsc.exe --noEmit` must exit 0; `node -c` every edited server file.
+
+---
+
+## 11. Opt-In Logged-In Mode (`Test on Login`)
+
+Not every portal supports user accounts yet. Specs opt in individually by calling `registerPortalLogin({ loginUrl, verifyUrl, ... })` from `../../utils/baseTest`:
+
+- **Dashboard detection**: `server/services/sectionDetector.js` scans specs for active (uncommented) `registerPortalLogin(` calls and marks those websites as **`Login Ready`** in the UI.
+- **Safe skip**: When **Test on Login** is enabled, specs without `registerPortalLogin(...)` are skipped cleanly (`Login is not set up for this website yet.`).
+- **Shared worker session**: For opt-in specs, `utils/baseTest.ts` authenticates **once per worker** (using the active mode from **Login Settings**: Email & Password, Saved Session `storageState`, or Cookies) and shares the same `BrowserContext` across Application Flow, Status Check, and Contact Us.
+- **Baseline isolation**: Logged-in runs store visual baselines under `<specKey>--logged-in` so they never collide with guest baselines.
+- **Starter template**: Copy from [`tests/PORTAL_LOGIN_TEMPLATE.md`](./tests/PORTAL_LOGIN_TEMPLATE.md). Never hardcode credentials, cookies, or storageState JSON in `.spec.ts` files.
+

@@ -153,7 +153,7 @@ function getFormattedTimestamp() {
   return `${yyyy}-${mm}-${dd}_${hh}-${min}-${ss}`;
 }
 
-function enqueueSession({ testFiles, browsers, devices, retries, headless, batchSize = 5, targets, skippedTargets, timeouts, disabledSections, enabledSections, contactUsEnabled = false }) {
+function enqueueSession({ testFiles, browsers, devices, retries, headless, batchSize = 5, targets, skippedTargets, timeouts, disabledSections, enabledSections, contactUsEnabled = false, testOnLogin = false, loginAuthMode = '', popupCheckEnabled = false }) {
   const sessionId = uuidv4();
   const runNumber = store.nextRunNumber();
   const sessionTimestamp = getFormattedTimestamp();
@@ -209,6 +209,14 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
         failedStep: '',
         startTime: null,
         endTime: null,
+        testOnLogin: !!testOnLogin,
+        loginAuthMode: testOnLogin ? String(loginAuthMode || 'credentials') : '',
+        loginStatus: testOnLogin ? 'PENDING' : 'SKIPPED',
+        loginError: '',
+        popupCheckEnabled: !!popupCheckEnabled,
+        popupCheckStatus: popupCheckEnabled ? 'PENDING' : 'SKIPPED',
+        popupCheckReason: '',
+        popupCheckResults: [],
       });
     }
   } else if (Array.isArray(testFiles) && Array.isArray(devices) && Array.isArray(browsers)) {
@@ -240,6 +248,14 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
             failedStep: '',
             startTime: null,
             endTime: null,
+            testOnLogin: !!testOnLogin,
+            loginAuthMode: testOnLogin ? String(loginAuthMode || 'credentials') : '',
+            loginStatus: testOnLogin ? 'PENDING' : 'SKIPPED',
+            loginError: '',
+            popupCheckEnabled: !!popupCheckEnabled,
+            popupCheckStatus: popupCheckEnabled ? 'PENDING' : 'SKIPPED',
+            popupCheckReason: '',
+            popupCheckResults: [],
           });
         }
       }
@@ -281,6 +297,14 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
         failedStep: '',
         startTime: skippedAt,
         endTime: skippedAt,
+        testOnLogin: !!testOnLogin,
+        loginAuthMode: testOnLogin ? String(loginAuthMode || 'credentials') : '',
+        loginStatus: 'SKIPPED',
+        loginError: '',
+        popupCheckEnabled: !!popupCheckEnabled,
+        popupCheckStatus: 'SKIPPED',
+        popupCheckReason: '',
+        popupCheckResults: [],
       });
     }
   }
@@ -303,6 +327,9 @@ function enqueueSession({ testFiles, browsers, devices, retries, headless, batch
       sessionTimestamp,
       enableScreenshotCapture,
       contactUsEnabled: !!contactUsEnabled,
+      testOnLogin: !!testOnLogin,
+      loginAuthMode: testOnLogin ? String(loginAuthMode || 'credentials') : '',
+      popupCheckEnabled: !!popupCheckEnabled,
       isRerun: Array.isArray(targets) && targets.length > 0,
       disabledSections: disabledSections || [],
       enabledSections: enabledSections || [],
@@ -407,6 +434,23 @@ function processQueue() {
 }
 
 async function runSingleTestTask(exec, session) {
+  if (session.stopRequested || exec.status === 'STOPPED') {
+    exec.status = 'STOPPED';
+    exec.error = 'Stopped by user';
+    exec.endTime = exec.endTime || new Date().toISOString();
+    store.upsertExecution(exec);
+    broadcast(session.id, { type: 'executionUpdate', execution: exec });
+    const activeSet = activeExecutions.get(session.id);
+    globalActiveExecutions.delete(exec.id);
+    if (activeSet) {
+      activeSet.delete(exec.id);
+      if (activeSet.size === 0) activeExecutions.delete(session.id);
+    }
+    checkSessionCompletion(session.id);
+    setImmediate(processQueue);
+    return;
+  }
+
   exec.status = 'RUNNING';
   const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
   const sessionEnabledSections = session.options && session.options.enabledSections;
@@ -444,6 +488,9 @@ async function runSingleTestTask(exec, session) {
         headless: session.options?.headless,
         enableScreenshotCapture: session.options?.enableScreenshotCapture,
         contactUsEnabled: !!session.options?.contactUsEnabled,
+        testOnLogin: !!session.options?.testOnLogin,
+        loginAuthMode: session.options?.loginAuthMode || '',
+        popupCheckEnabled: !!session.options?.popupCheckEnabled,
         sessionTimestamp: session.options?.sessionTimestamp,
         timeouts: session.options?.timeouts,
         // Prefer the effective sections resolved for this execution's device; fall back to the
@@ -481,6 +528,14 @@ async function runSingleTestTask(exec, session) {
       exec.completePartiallyScreenshot = rj.completePartiallyScreenshot || 'N/A';
       // Per-URL verdicts for /visa-status/ and /complete-partially/ (404 / skipped lookup included)
       exec.directUrlVerifications = Array.isArray(rj.directUrlVerifications) ? rj.directUrlVerifications : [];
+      exec.testOnLogin = typeof rj.testOnLogin === 'boolean' ? rj.testOnLogin : !!session.options?.testOnLogin;
+      exec.loginAuthMode = rj.loginAuthMode || (exec.testOnLogin ? (session.options?.loginAuthMode || 'credentials') : '');
+      exec.loginStatus = rj.loginStatus || (exec.testOnLogin ? 'SKIPPED' : 'SKIPPED');
+      exec.loginError = rj.loginError || '';
+      exec.popupCheckEnabled = typeof rj.popupCheckEnabled === 'boolean' ? rj.popupCheckEnabled : !!session.options?.popupCheckEnabled;
+      exec.popupCheckStatus = rj.popupCheckStatus || 'SKIPPED';
+      exec.popupCheckReason = rj.popupCheckReason || '';
+      exec.popupCheckResults = Array.isArray(rj.popupCheckResults) ? rj.popupCheckResults : [];
       exec.failedStep = rj.failedStep || '';
       if (rj.testName) exec.testName = rj.testName;
       if (rj.retries !== undefined) exec.retries = rj.retries;
@@ -494,16 +549,29 @@ async function runSingleTestTask(exec, session) {
       }
       // Visual comparison happens here, after the test has finished: a missing library, a bad
       // PNG or a dimension mismatch can never touch the Playwright status, the block status or
-      // failCount. It only attaches evidence.
-      try {
-        visualBaselines.evaluateExecution(exec, {
-          sessionTimestamp: session.options && session.options.sessionTimestamp,
-        });
-        // A queued update is applied only here, after this run finished and passed: the
-        // request was placed by a human click on a mismatched block and never starts a run itself.
-        visualBaselineUpdates.applyForExecution(exec);
-      } catch (visualError) {
-        console.warn('[executionQueue] Visual comparison skipped:', visualError.message);
+      // failCount. It only attaches evidence. Only run when screenshots are explicitly enabled
+      // and the execution wasn't stopped or skipped.
+      const screenshotsEnabled = session.options?.enableScreenshotCapture === true;
+      if (screenshotsEnabled && !isStopped && exec.status !== 'SKIPPED') {
+        try {
+          visualBaselines.evaluateExecution(exec, {
+            sessionTimestamp: session.options && session.options.sessionTimestamp,
+            enableScreenshotCapture: true,
+            testOnLogin: !!session.options?.testOnLogin,
+          });
+          // A queued update is applied only here, after this run finished and passed: the
+          // request was placed by a human click on a mismatched block and never starts a run itself.
+          visualBaselineUpdates.applyForExecution(exec);
+        } catch (visualError) {
+          console.warn('[executionQueue] Visual comparison skipped:', visualError.message);
+        }
+      } else {
+        exec.visualSummary = null;
+        if (Array.isArray(exec.testBlocks)) {
+          for (const block of exec.testBlocks) {
+            if (block && typeof block === 'object') block.visual = null;
+          }
+        }
       }
       if (rj.passCount !== undefined) exec.passCount = rj.passCount;
       if (rj.failCount !== undefined) exec.failCount = rj.failCount;

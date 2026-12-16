@@ -21,10 +21,15 @@ const { REPORT_PATH } = require('../services/htmlReportGenerator');
 const sectionDetector = require('../services/sectionDetector');
 const sectionPolicy = require('../services/sectionPolicy');
 const reportViewer = require('../services/reportViewerService');
+const loginConfigService = require('../services/loginConfigService');
 const STATUS_VERIFICATIONS_PATH = path.resolve(process.cwd(), 'tests', 'status-verifications.json');
 const {
   getScriptStatuses,
 } = require('../services/scriptStatusService');
+
+function bodyObject(req) {
+  return req && req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+}
 
 /**
  * Why a specific (spec × browser × device) target has nothing runnable.
@@ -230,6 +235,8 @@ router.get('/tests', (req, res) => {
       tests: files,
       sections: sectionData.sections,
       specMap: sectionData.specMap,
+      loginSupported: sectionData.loginSupported || {},
+      loginConfig: loginConfigService.getPublicConfig(),
       totalTests: sectionData.totalTests,
       // Per-section traffic-light status: pass | stale | fail | not-run
       statuses: getScriptStatuses(sectionData.specMap),
@@ -280,7 +287,7 @@ router.get('/sessions/:id', (req, res) => {
 // ── POST /api/run ── start a new execution session
 router.post('/run', (req, res) => {
   try {
-    const { testFiles, browsers, devices, retries = 0, headless = true, batchSize = 5, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false } = req.body || {};
+    const { testFiles, browsers, devices, retries = 0, headless = true, batchSize = 5, targets, timeouts, disabledSections, enabledSections, contactUsEnabled = false, testOnLogin = false, popupCheckEnabled = false } = bodyObject(req);
     // Basic input validation
     if (testFiles !== undefined && (!Array.isArray(testFiles) || !testFiles.every((f) => typeof f === 'string'))) {
       return res.status(400).json({ error: 'testFiles must be an array of strings' });
@@ -294,10 +301,10 @@ router.post('/run', (req, res) => {
     if (targets !== undefined && !Array.isArray(targets)) {
       return res.status(400).json({ error: 'targets must be an array' });
     }
-    if (typeof retries !== 'number' || retries < 0 || retries > 10) {
+    if (typeof retries !== 'number' || !Number.isFinite(retries) || retries < 0 || retries > 10) {
       return res.status(400).json({ error: 'retries must be a number between 0 and 10' });
     }
-    if (typeof batchSize !== 'number' || batchSize < 1 || batchSize > 50) {
+    if (typeof batchSize !== 'number' || !Number.isFinite(batchSize) || batchSize < 1 || batchSize > 50) {
       return res.status(400).json({ error: 'batchSize must be a number between 1 and 50' });
     }
     const skipped = [];
@@ -329,7 +336,19 @@ router.post('/run', (req, res) => {
           )
         );
 
-    const knownSpecs = new Set(Object.keys(sectionDetector.scanAllSections().specMap || {}));
+    const scanAll = sectionDetector.scanAllSections();
+    const knownSpecs = new Set(Object.keys(scanAll.specMap || {}));
+    const loginSupportedMap = scanAll.loginSupported || {};
+    const useLoginMode = !!testOnLogin;
+    const loginPublicCfg = useLoginMode ? loginConfigService.getPublicConfig() : null;
+    if (useLoginMode && !loginPublicCfg.configured) {
+      return res.status(400).json({
+        success: false,
+        code: 'LOGIN_NOT_CONFIGURED',
+        error: 'Login settings are not configured yet. Open Login Settings to enter your shared email and password, saved session, or cookies.',
+      });
+    }
+
     const invalidTarget = requestedTargets.some((target) =>
       !target
       || typeof target.testScript !== 'string'
@@ -415,6 +434,20 @@ router.post('/run', (req, res) => {
         continue;
       }
 
+      if (useLoginMode && !loginSupportedMap[target.testScript]) {
+        const skip = {
+          testScript: target.testScript,
+          browser: target.browser,
+          device: target.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
+          reason: 'Login is not set up for this website yet.',
+        };
+        skipped.push(skip);
+        skippedTargets.push(skip);
+        continue;
+      }
+
       allowedTargets.push({
         ...target,
         enabledSections: resolved.effectiveEnabled,
@@ -423,9 +456,14 @@ router.post('/run', (req, res) => {
     }
 
     if (allowedTargets.length === 0) {
+      const allLoginSkipped = useLoginMode
+        && skippedTargets.length > 0
+        && skippedTargets.every((s) => /login is not set up/i.test(String(s.reason || '')));
       return res.status(409).json({
         success: false,
-        error: 'No compatible tests available for the selected browser and platform configuration.',
+        error: allLoginSkipped
+          ? 'None of the selected websites have a login step set up yet.'
+          : 'No compatible tests available for the selected browser and platform configuration.',
         skipped,
         skippedTargets,
         sectionSkips,
@@ -445,6 +483,9 @@ router.post('/run', (req, res) => {
       disabledSections,
       enabledSections,
       contactUsEnabled: !!contactUsEnabled,
+      testOnLogin: useLoginMode,
+      loginAuthMode: useLoginMode ? loginPublicCfg.authMode : '',
+      popupCheckEnabled: !!popupCheckEnabled,
     });
 
     res.json({
@@ -452,6 +493,9 @@ router.post('/run', (req, res) => {
       sessionId: session.id,
       runNumber: session.runNumber,
       totalExecutions: session.executionIds.length,
+      testOnLogin: useLoginMode,
+      loginAuthMode: useLoginMode ? loginPublicCfg.authMode : '',
+      popupCheckEnabled: !!popupCheckEnabled,
       skipped,
       skippedTargets,
       sectionSkips,
@@ -464,7 +508,7 @@ router.post('/run', (req, res) => {
 // ── POST /api/compatibility ── which sections can run on the selected browsers/devices
 router.post('/compatibility', (req, res) => {
   try {
-    const { browsers, devices, sections } = req.body || {};
+    const { browsers, devices, sections } = bodyObject(req);
     const names = sectionPolicy.normalizeList(sections);
     if (names.length === 0) {
       return res.json({ success: true, sections: [], sectionSkips: [] });
@@ -490,7 +534,7 @@ router.post('/compatibility', (req, res) => {
 // ── POST /api/run-failed ── rerun all failed test cases from a session or latest failed session
 router.post('/run-failed', (req, res) => {
   try {
-    const body = req.body || {};
+    const body = bodyObject(req);
     const { sessionId, retries, headless, batchSize, timeouts } = body;
     let targetSessionId = sessionId;
 
@@ -535,7 +579,9 @@ router.post('/run-failed', (req, res) => {
     if (body.targets !== undefined && !Array.isArray(body.targets)) {
       return res.status(400).json({ error: 'targets must be an array' });
     }
-    const knownSpecs = new Set(Object.keys(sectionDetector.scanAllSections().specMap || {}));
+    const rerunScan = sectionDetector.scanAllSections();
+    const knownSpecs = new Set(Object.keys(rerunScan.specMap || {}));
+    const rerunLoginSupported = rerunScan.loginSupported || {};
     const invalidTarget = targets.some((target) =>
       !target
       || typeof target.testScript !== 'string'
@@ -550,15 +596,33 @@ router.post('/run-failed', (req, res) => {
 
     const sessionOptions = sourceSession.options || {};
     // 0 by default: a rerun of a live application flow is never replayed unless asked for.
-    const finalRetries = retries !== undefined ? retries : (sessionOptions.retries ?? 0);
+    const rawRetries = retries !== undefined ? Number(retries) : Number(sessionOptions.retries ?? 0);
+    if (retries !== undefined && (!Number.isFinite(rawRetries) || rawRetries < 0 || rawRetries > 10)) {
+      return res.status(400).json({ error: 'retries must be a number between 0 and 10' });
+    }
+    const finalRetries = Number.isFinite(rawRetries) ? Math.min(10, Math.max(0, Math.round(rawRetries))) : 0;
     const finalHeadless = headless !== undefined ? headless : (sessionOptions.headless ?? true);
-    const finalBatchSize = batchSize !== undefined ? batchSize : (sessionOptions.batchSize ?? 5);
+    const rawBatchSize = batchSize !== undefined ? Number(batchSize) : Number(sessionOptions.batchSize ?? 5);
+    if (batchSize !== undefined && (!Number.isFinite(rawBatchSize) || rawBatchSize < 1 || rawBatchSize > 50)) {
+      return res.status(400).json({ error: 'batchSize must be a number between 1 and 50' });
+    }
+    const finalBatchSize = Number.isFinite(rawBatchSize) ? Math.min(50, Math.max(1, Math.round(rawBatchSize))) : 5;
     const finalTimeouts = timeouts !== undefined ? timeouts : (sessionOptions.timeouts || undefined);
     const finalDisabledSections = body.disabledSections !== undefined ? body.disabledSections : (sessionOptions.disabledSections || []);
     // Keep undefined for sessions recorded before section selection existed, so the shared
     // policy falls back to "all allowed sections" instead of treating it as an empty selection.
     const finalEnabledSections = body.enabledSections !== undefined ? body.enabledSections : sessionOptions.enabledSections;
     const finalContactUsEnabled = body.contactUsEnabled !== undefined ? !!body.contactUsEnabled : !!sessionOptions.contactUsEnabled;
+    const finalTestOnLogin = body.testOnLogin !== undefined ? !!body.testOnLogin : !!sessionOptions.testOnLogin;
+    const finalPopupCheckEnabled = body.popupCheckEnabled !== undefined ? !!body.popupCheckEnabled : !!sessionOptions.popupCheckEnabled;
+    const rerunLoginCfg = finalTestOnLogin ? loginConfigService.getPublicConfig() : null;
+    if (finalTestOnLogin && !rerunLoginCfg.configured) {
+      return res.status(400).json({
+        success: false,
+        code: 'LOGIN_NOT_CONFIGURED',
+        error: 'Login settings are not configured yet. Open Login Settings before rerunning in Logged-In mode.',
+      });
+    }
 
     // Resolve each target against its own browser+device's allowed sections (same policy as /api/run).
     const requestedRerunSections = sectionPolicy.normalizeList(finalEnabledSections);
@@ -599,6 +663,18 @@ router.post('/run-failed', (req, res) => {
         continue;
       }
 
+      if (finalTestOnLogin && !rerunLoginSupported[t.testScript]) {
+        skippedTargets.push({
+          testScript: t.testScript,
+          browser: t.browser,
+          device: t.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
+          reason: 'Login is not set up for this website yet.',
+        });
+        continue;
+      }
+
       runnableTargets.push({
         ...t,
         enabledSections: resolved.effectiveEnabled,
@@ -609,7 +685,9 @@ router.post('/run-failed', (req, res) => {
     if (runnableTargets.length === 0) {
       return res.status(409).json({
         success: false,
-        error: 'No compatible tests available for the selected browser and platform configuration.',
+        error: finalTestOnLogin
+          ? 'None of the selected websites have a login step set up yet.'
+          : 'No compatible tests available for the selected browser and platform configuration.',
         skipped: skippedTargets,
         skippedTargets,
       });
@@ -628,6 +706,9 @@ router.post('/run-failed', (req, res) => {
       disabledSections: finalDisabledSections,
       enabledSections: finalEnabledSections,
       contactUsEnabled: finalContactUsEnabled,
+      testOnLogin: finalTestOnLogin,
+      loginAuthMode: finalTestOnLogin ? (rerunLoginCfg.authMode || sessionOptions.loginAuthMode || 'credentials') : '',
+      popupCheckEnabled: finalPopupCheckEnabled,
     });
 
     res.json({
@@ -682,6 +763,24 @@ router.post('/executions/:id/retry', (req, res) => {
       });
     }
 
+    const retryTestOnLogin = !!sessionOptions.testOnLogin;
+    if (retryTestOnLogin) {
+      const retryLoginCfg = loginConfigService.getPublicConfig();
+      if (!retryLoginCfg.configured) {
+        return res.status(400).json({
+          success: false,
+          code: 'LOGIN_NOT_CONFIGURED',
+          error: 'Login settings are not configured yet. Open Login Settings before retrying in Logged-In mode.',
+        });
+      }
+      if (!sectionDetector.hasPortalLogin(exec.testScript)) {
+        return res.status(409).json({
+          success: false,
+          error: `${exec.testScript}: Login is not set up for this website yet.`,
+        });
+      }
+    }
+
     const session = enqueueSession({
       targets: [{
         testScript: exec.testScript,
@@ -699,6 +798,10 @@ router.post('/executions/:id/retry', (req, res) => {
       timeouts: sessionOptions.timeouts,
       disabledSections,
       enabledSections,
+      contactUsEnabled: !!sessionOptions.contactUsEnabled,
+      testOnLogin: retryTestOnLogin,
+      loginAuthMode: retryTestOnLogin ? (sessionOptions.loginAuthMode || loginConfigService.getPublicConfig().authMode || 'credentials') : '',
+      popupCheckEnabled: !!sessionOptions.popupCheckEnabled,
     });
 
     res.json({
@@ -825,7 +928,7 @@ router.get('/settings', (req, res) => {
 // ── POST /api/settings ── update report & runner settings
 router.post('/settings', (req, res) => {
   try {
-    const { excludeStoppedSessions, hideIncompleteTests, enableScreenshotCapture } = req.body;
+    const { excludeStoppedSessions, hideIncompleteTests, enableScreenshotCapture } = bodyObject(req);
     const updated = store.updateSettings({
       ...(typeof excludeStoppedSessions === 'boolean' ? { excludeStoppedSessions } : {}),
       ...(typeof hideIncompleteTests === 'boolean' ? { hideIncompleteTests } : {}),
@@ -844,10 +947,13 @@ router.post('/settings', (req, res) => {
 // user starts themselves, and only if that block passes with its capture set complete.
 router.post('/visual-baselines/queue', (req, res) => {
   try {
-    const { executionId, blockTitle } = req.body || {};
-    const exec = store.getExecution(executionId);
+    const { executionId, blockTitle } = bodyObject(req);
+    if (typeof executionId !== 'string' || !executionId.trim() || typeof blockTitle !== 'string' || !blockTitle.trim()) {
+      return res.status(400).json({ error: 'executionId and blockTitle must be non-empty strings' });
+    }
+    const exec = store.getExecution(executionId.trim());
     if (!exec) return res.status(404).json({ error: 'Execution not found' });
-    const request = require('../services/visualBaselineUpdates').queueRequest(exec, { blockTitle });
+    const request = require('../services/visualBaselineUpdates').queueRequest(exec, { blockTitle: blockTitle.trim() });
     res.json({ success: true, request });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -944,7 +1050,7 @@ router.get('/status-verifications', (req, res) => {
 
 // ── PUT /api/status-verifications ── validate and save the status verification data
 router.put('/status-verifications', (req, res) => {
-  const { content } = req.body || {};
+  const { content } = bodyObject(req);
   if (typeof content !== 'string') {
     return res.status(400).json({ error: 'JSON content must be provided as text.' });
   }
@@ -973,7 +1079,7 @@ router.put('/status-verifications', (req, res) => {
 // ── POST /api/reset ── clear all session history, reports, excel files, and screenshots with optional backup
 router.post('/reset', (req, res) => {
   try {
-    const { backup = false, backupName = '' } = req.body || {};
+    const { backup = false, backupName = '' } = bodyObject(req);
     const backupService = require('../services/backupService');
 
     let backupResult = null;
@@ -1065,8 +1171,7 @@ router.get('/github/config', (req, res) => {
 
 router.post('/github/config', (req, res) => {
   try {
-    const { repoUrl, branch, token, authorName, authorEmail } = req.body;
-    const current = githubService.getConfig();
+    const { repoUrl, branch, token, authorName, authorEmail } = bodyObject(req);
     const updateData = {
       ...(repoUrl !== undefined ? { repoUrl } : {}),
       ...(branch !== undefined ? { branch } : {}),
@@ -1078,7 +1183,8 @@ router.post('/github/config', (req, res) => {
     const updated = githubService.saveConfig(updateData);
     res.json({ success: true, config: { ...updated, token: updated.token ? '••••••••••••••••' : '' } });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = /Invalid/i.test(err.message) ? 400 : 500;
+    res.status(status).json({ error: err.message });
   }
 });
 
@@ -1149,9 +1255,12 @@ router.get('/github/permission', async (req, res) => {
 
 router.post('/github/push', async (req, res) => {
   try {
-    const { commitMessage, targetBranch } = req.body;
+    const { commitMessage, targetBranch } = bodyObject(req);
+    if (typeof commitMessage !== 'string' || !commitMessage.trim()) {
+      return res.status(400).json({ ok: false, error: 'commitMessage is required.' });
+    }
     const config = githubService.getConfig();
-    const branchToPush = (targetBranch && targetBranch.trim()) ? targetBranch.trim() : (config.branch || 'main');
+    const branchToPush = (typeof targetBranch === 'string' && targetBranch.trim()) ? targetBranch.trim() : (config.branch || 'main');
 
     // If pushing to main or master, check write permissions
     if (branchToPush === 'main' || branchToPush === 'master') {
@@ -1198,8 +1307,13 @@ router.get('/github/versions', async (req, res) => {
 
 router.post('/github/pull', async (req, res) => {
   try {
-    const { versionName, ref } = req.body;
-    const target = ref || versionName;
+    const { versionName, ref } = bodyObject(req);
+    const target = typeof ref === 'string' && ref.trim()
+      ? ref.trim()
+      : (typeof versionName === 'string' && versionName.trim() ? versionName.trim() : '');
+    if (!target) {
+      return res.status(400).json({ ok: false, error: 'versionName or ref is required.' });
+    }
     const result = await githubService.pullVersion(target);
     reportViewer.invalidateScanCache();
     res.json({ ok: true, ...result });
@@ -1223,8 +1337,8 @@ router.get('/github/commit/:sha', async (req, res) => {
 
 router.post('/github/rollback', async (req, res) => {
   try {
-    const { tag } = req.body;
-    if (!tag) {
+    const { tag } = bodyObject(req);
+    if (!tag || typeof tag !== 'string' || !tag.trim()) {
       return res.status(400).json({ ok: false, error: 'Tag parameter is required for rollback.' });
     }
     const result = await githubService.rollbackToTag(tag);
@@ -1256,21 +1370,22 @@ router.get('/generator/ai-providers', (req, res) => {
 
 router.post('/generator/ai-providers', (req, res) => {
   try {
-    const { providers, activeProviderId } = req.body;
+    const { providers, activeProviderId } = bodyObject(req);
     if (!Array.isArray(providers)) {
       return res.status(400).json({ success: false, error: 'providers must be an array' });
     }
     const updated = aiProviderService.saveProviders(providers, activeProviderId);
     res.json({ success: true, ...updated });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    const status = /Invalid/i.test(err.message) ? 400 : 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 });
 
 router.post('/generator/ai-providers/test', async (req, res) => {
   try {
-    const { providerId } = req.body;
-    if (!providerId) {
+    const { providerId } = bodyObject(req);
+    if (!providerId || typeof providerId !== 'string') {
       return res.status(400).json({ success: false, error: 'providerId is required' });
     }
     const result = await aiProviderService.testConnection(providerId);
@@ -1291,8 +1406,8 @@ router.post('/generator/ai-providers/test-all', async (req, res) => {
 
 router.post('/generator/ai-providers/active', (req, res) => {
   try {
-    const { providerId } = req.body;
-    if (!providerId) {
+    const { providerId } = bodyObject(req);
+    if (!providerId || typeof providerId !== 'string') {
       return res.status(400).json({ success: false, error: 'providerId is required' });
     }
     const result = aiProviderService.setActiveProvider(providerId);
@@ -1304,7 +1419,7 @@ router.post('/generator/ai-providers/active', (req, res) => {
 
 router.post('/generator/start', async (req, res) => {
   try {
-    const { mode, scriptName, targetUrl, scenario, options, providerId, wait } = req.body;
+    const { mode, scriptName, targetUrl, scenario, options, providerId, wait } = bodyObject(req);
     const result = await scriptGeneratorService.startJob({ mode, scriptName, targetUrl, scenario, options, providerId, wait });
     res.json(result);
   } catch (err) {
@@ -1333,11 +1448,15 @@ router.get('/generator/guide', (req, res) => {
 
 router.post('/generator/guide', (req, res) => {
   try {
-    const { content, file } = req.body;
+    const { content, file } = bodyObject(req);
+    if (typeof content !== 'string') {
+      return res.status(400).json({ success: false, error: 'content must be a string' });
+    }
     const result = scriptGeneratorService.updateGuide(content, file || 'SCRIPT_GENERATOR_GUIDE.md');
     res.json(result);
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    const status = /Invalid/i.test(err.message) ? 400 : 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 });
 
@@ -1371,7 +1490,7 @@ router.get('/generator/spec-content', (req, res) => {
 
 router.post('/generator/save-script', (req, res) => {
   try {
-    const { scriptName, code } = req.body;
+    const { scriptName, code } = bodyObject(req);
     const result = scriptGeneratorService.saveScript(scriptName, code);
     reportViewer.invalidateScanCache();
     res.json(result);
@@ -1395,6 +1514,33 @@ router.get('/generator/events', (req, res) => {
   req.on('close', () => {
     scriptGeneratorService.sseClients.delete(res);
   });
+});
+
+// ── Logged-In Mode ("Test on Login") Settings API ──
+router.get('/login-config', (req, res) => {
+  try {
+    res.json({ success: true, config: loginConfigService.getPublicConfig() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/login-config', (req, res) => {
+  try {
+    const config = loginConfigService.saveConfig(bodyObject(req));
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/login-config/storage-state/:specKey', (req, res) => {
+  try {
+    const config = loginConfigService.deleteSavedPortalStorageState(req.params.specKey);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
 });
 
 module.exports = router;

@@ -27,7 +27,7 @@ import { waitForCaptcha } from './captcha/captchaHelper';
 import { waitForPageLoad, WaitForPageLoadOptions } from './pageLoad';
 import { submitContactUsForm } from './contactUs';
 import {
-  captureScreenshot,
+  captureScreenshot as rawCaptureScreenshot,
   setSpecKey,
   captureDom,
   getCapturedScreenshots,
@@ -51,11 +51,47 @@ import {
   DirectUrlVerificationOptions,
   DirectUrlVerificationResult,
 } from './directUrlVerifier';
+import {
+  registerPortalLogin,
+  getRegisteredPortalLogin,
+  performPortalLogin,
+  PortalLoginConfig,
+  PortalAuthMode,
+  PortalLoginExecutionResult,
+} from './portalLogin';
+import {
+  registerPopupCheck,
+  recordPopupTarget,
+  recordPopupCredentials,
+  recordStageUrlFromCapture,
+  clearCapturedPopupContext,
+  runPopupCredentialVerification,
+  verifySinglePopupTarget,
+  PopupCheckConfig,
+  PopupCheckSummary,
+  PopupTargetResult,
+  PopupTargetKind,
+} from './popupCredentialVerifier';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
+
+export async function captureScreenshot(
+  page: Page,
+  screenshotName: string,
+  specKeyOverride?: string
+): Promise<string | null> {
+  try {
+    if (page && !page.isClosed()) {
+      recordStageUrlFromCapture(screenshotName, page.url());
+    }
+  } catch {
+    /* best-effort stage URL tracking */
+  }
+  return rawCaptureScreenshot(page, screenshotName, specKeyOverride);
+}
 
 export {
-  captureScreenshot,
   captureScreenshot as capturescreenshot,
   setSpecKey,
   setSpecKey as setSpecKeyFn,
@@ -68,8 +104,24 @@ export {
   getCapturedUrls,
   clearTrackedUrls,
   setupUrlTracker,
+  registerPortalLogin,
+  registerPopupCheck,
+  recordPopupTarget,
+  recordPopupCredentials,
+  verifySinglePopupTarget,
+  runPopupCredentialVerification,
 };
-export type { TrackedUrlRecord, DirectUrlVerificationOptions, DirectUrlVerificationResult };
+export type {
+  TrackedUrlRecord,
+  DirectUrlVerificationOptions,
+  DirectUrlVerificationResult,
+  PortalLoginConfig,
+  PortalAuthMode,
+  PopupCheckConfig,
+  PopupCheckSummary,
+  PopupTargetResult,
+  PopupTargetKind,
+};
 
 // ─── Result data structure ───
 
@@ -99,6 +151,14 @@ export interface TestResultData {
   completePartiallyUrl: string;
   completePartiallyScreenshot: string;
   directUrlVerifications: VerificationRecord[];
+  testOnLogin?: boolean;
+  loginAuthMode?: string;
+  loginStatus?: 'PASS' | 'FAIL' | 'SKIPPED';
+  loginError?: string;
+  popupCheckEnabled?: boolean;
+  popupCheckStatus?: 'PASS' | 'FAIL' | 'SKIPPED';
+  popupCheckReason?: string;
+  popupCheckResults?: PopupTargetResult[];
   error: string;
   failedStep: string;
   startTime: string;
@@ -126,6 +186,16 @@ export function getUploadFile(): string {
   ];
   return uploadCandidates.find(c => fs.existsSync(c)) || uploadCandidates[0];
 }
+
+type SharedLoggedInSession = {
+  context: BrowserContext;
+  loginAttempted: boolean;
+  loginResult: PortalLoginExecutionResult | null;
+};
+
+type MyWorkerFixtures = {
+  _sharedLoggedInSession: SharedLoggedInSession | null;
+};
 
 type MyFixtures = {
   page: Page;
@@ -181,115 +251,165 @@ function findHeadlessShellExecutable(): string | null {
   return null;
 }
 
-export const test = base.extend<MyFixtures>({
-  context: async ({}, use, workerInfo) => {
-    const projectUse = (workerInfo.project?.use || {}) as Record<string, any>;
-    const projectName = workerInfo.project?.name || '';
-    const targetBrowserName = (projectUse.browserName || 'chromium') as 'chromium' | 'firefox' | 'webkit';
-    const isMobileDevice = Boolean(projectUse.isMobile) || /iphone|ipad|android|ios|pixel|mobile/i.test(projectName);
-    const isDesktopChromium = targetBrowserName === 'chromium' && !isMobileDevice;
+async function launchExecutionContext(workerInfo: any): Promise<{
+  context: BrowserContext;
+  cleanup: () => Promise<void>;
+}> {
+  const projectUse = (workerInfo.project?.use || {}) as Record<string, any>;
+  const projectName = workerInfo.project?.name || '';
+  const targetBrowserName = (projectUse.browserName || 'chromium') as 'chromium' | 'firefox' | 'webkit';
+  const isMobileDevice = Boolean(projectUse.isMobile) || /iphone|ipad|android|ios|pixel|mobile/i.test(projectName);
+  const isDesktopChromium = targetBrowserName === 'chromium' && !isMobileDevice;
 
-    const linuxSandboxArgs = process.platform === 'linux'
-      ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
-      : [];
+  const linuxSandboxArgs = process.platform === 'linux'
+    ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+    : [];
 
-    let hasFullChromium = false;
-    try {
-      const defaultBin = chromium.executablePath();
-      hasFullChromium = Boolean(defaultBin && fs.existsSync(defaultBin));
-    } catch {
-      hasFullChromium = false;
-    }
-    const headlessShell = hasFullChromium ? null : findHeadlessShellExecutable();
+  let hasFullChromium = false;
+  try {
+    const defaultBin = chromium.executablePath();
+    hasFullChromium = Boolean(defaultBin && fs.existsSync(defaultBin));
+  } catch {
+    hasFullChromium = false;
+  }
+  const headlessShell = hasFullChromium ? null : findHeadlessShellExecutable();
 
-    if (isDesktopChromium) {
-      // One profile per execution (the dashboard passes the spec key); worker index alone is
-      // not enough because every dashboard execution runs in its own process.
-      const hasExplicitProfileId = Boolean(process.env.PLAYWRIGHT_PROFILE_ID);
-      const profileId = process.env.PLAYWRIGHT_PROFILE_ID || `w${workerInfo.workerIndex}`;
-      const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
-      fs.mkdirSync(userDataDir, { recursive: true });
+  if (isDesktopChromium) {
+    // One profile per execution (the dashboard passes the spec key); worker index alone is
+    // not enough because every dashboard execution runs in its own process.
+    const hasExplicitProfileId = Boolean(process.env.PLAYWRIGHT_PROFILE_ID);
+    const profileId = process.env.PLAYWRIGHT_PROFILE_ID || `w${workerInfo.workerIndex}`;
+    const userDataDir = path.resolve(process.cwd(), '.auth', `chrome-profile-${profileId}`);
+    fs.mkdirSync(userDataDir, { recursive: true });
 
-      const hasExtensionDir = fs.existsSync(path.join(CAPTCHA_EXTENSION_DIR, 'manifest.json'));
-      const useExtension = hasFullChromium && hasExtensionDir;
+    const hasExtensionDir = fs.existsSync(path.join(CAPTCHA_EXTENSION_DIR, 'manifest.json'));
+    const useExtension = hasFullChromium && hasExtensionDir;
 
-      const launchArgs = [
-        ...linuxSandboxArgs,
-        ...(useExtension
-          ? [
-              `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
-              `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
-            ]
-          : []),
-        // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
-        '--disable-blink-features=AutomationControlled',
-      ];
+    const launchArgs = [
+      ...linuxSandboxArgs,
+      ...(useExtension
+        ? [
+            `--disable-extensions-except=${CAPTCHA_EXTENSION_DIR}`,
+            `--load-extension=${CAPTCHA_EXTENSION_DIR}`,
+          ]
+        : []),
+      // navigator.webdriver === true is reCAPTCHA's strongest bot signal.
+      '--disable-blink-features=AutomationControlled',
+    ];
 
-      const context = await chromium.launchPersistentContext(userDataDir, {
-        ...(headlessShell
-          ? { executablePath: headlessShell, headless: true }
-          : { channel: 'chromium', headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
-        viewport: projectUse.viewport || { width: 1920, height: 1080 },
-        locale: projectUse.locale || 'en-US',
-        // Deterministic rendering for visual comparison: no reduced-motion animations and a
-        // fixed light colour scheme, so captures do not depend on OS preferences.
-        reducedMotion: 'reduce',
-        colorScheme: 'light',
-        ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
-        userAgent: projectUse.userAgent || process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
-        args: launchArgs,
-      });
+    const context = await chromium.launchPersistentContext(userDataDir, {
+      ...(headlessShell
+        ? { executablePath: headlessShell, headless: true }
+        : { channel: 'chromium', headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
+      viewport: projectUse.viewport || { width: 1920, height: 1080 },
+      locale: projectUse.locale || 'en-US',
+      // Deterministic rendering for visual comparison: no reduced-motion animations and a
+      // fixed light colour scheme, so captures do not depend on OS preferences.
+      reducedMotion: 'reduce',
+      colorScheme: 'light',
+      ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
+      userAgent: projectUse.userAgent || process.env.PLAYWRIGHT_USER_AGENT || REAL_CHROME_UA,
+      args: launchArgs,
+    });
 
-      try {
-        await use(context);
-      } finally {
+    return {
+      context,
+      cleanup: async () => {
         await context.close().catch(() => {});
         if (hasExplicitProfileId) {
           fs.rmSync(userDataDir, { recursive: true, force: true });
         }
+      },
+    };
+  }
+
+  // Non-Desktop-Chromium projects (Firefox, WebKit, Android, iOS):
+  // Launch the requested browser engine with genuine device emulation options.
+  const browserType = targetBrowserName === 'firefox' ? firefox : targetBrowserName === 'webkit' ? webkit : chromium;
+  let launchedBrowser: Browser;
+
+  if (targetBrowserName === 'chromium') {
+    launchedBrowser = await browserType.launch({
+      ...(headlessShell
+        ? { executablePath: headlessShell, headless: true }
+        : { headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
+      args: [...linuxSandboxArgs, '--disable-blink-features=AutomationControlled'],
+    });
+  } else {
+    launchedBrowser = await browserType.launch({
+      headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
+    });
+  }
+
+  const contextOptions: Parameters<Browser['newContext']>[0] = {
+    viewport: projectUse.viewport || { width: 1920, height: 1080 },
+    locale: projectUse.locale || 'en-US',
+    reducedMotion: 'reduce',
+    colorScheme: 'light',
+    ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
+  };
+  if (projectUse.userAgent) contextOptions.userAgent = projectUse.userAgent;
+  if (typeof projectUse.deviceScaleFactor === 'number') contextOptions.deviceScaleFactor = projectUse.deviceScaleFactor;
+  if (typeof projectUse.hasTouch === 'boolean') contextOptions.hasTouch = projectUse.hasTouch;
+  // Playwright's Firefox engine does not support the `isMobile` context option.
+  if (typeof projectUse.isMobile === 'boolean' && targetBrowserName !== 'firefox') {
+    contextOptions.isMobile = projectUse.isMobile;
+  }
+
+  const context: BrowserContext = await launchedBrowser.newContext(contextOptions);
+  return {
+    context,
+    cleanup: async () => {
+      await context.close().catch(() => {});
+      await launchedBrowser.close().catch(() => {});
+    },
+  };
+}
+
+export const test = base.extend<MyFixtures, MyWorkerFixtures>({
+  _sharedLoggedInSession: [
+    async ({}, use, workerInfo) => {
+      if (process.env.TEST_ON_LOGIN !== 'true') {
+        await use(null);
+        return;
       }
+
+      const { context, cleanup } = await launchExecutionContext(workerInfo);
+      // Keep at least one blank keeper page open in persistent Chromium so closing
+      // an individual test's tab never terminates the shared browser context.
+      let keeperPage: Page | null = null;
+      if (context.pages().length === 0) {
+        keeperPage = await context.newPage().catch(() => null);
+      }
+
+      const session: SharedLoggedInSession = {
+        context,
+        loginAttempted: false,
+        loginResult: null,
+      };
+
+      try {
+        await use(session);
+      } finally {
+        if (keeperPage && !keeperPage.isClosed()) {
+          await keeperPage.close().catch(() => {});
+        }
+        await cleanup();
+      }
+    },
+    { scope: 'worker' },
+  ],
+  context: async ({ _sharedLoggedInSession }, use, workerInfo) => {
+    if (_sharedLoggedInSession) {
+      await use(_sharedLoggedInSession.context);
       return;
     }
 
-    // Non-Desktop-Chromium projects (Firefox, WebKit, Android, iOS):
-    // Launch the requested browser engine with genuine device emulation options.
-    const browserType = targetBrowserName === 'firefox' ? firefox : targetBrowserName === 'webkit' ? webkit : chromium;
-    let launchedBrowser: Browser;
-
-    if (targetBrowserName === 'chromium') {
-      launchedBrowser = await browserType.launch({
-        ...(headlessShell
-          ? { executablePath: headlessShell, headless: true }
-          : { headless: process.env.PLAYWRIGHT_HEADLESS === 'true' }),
-        args: [...linuxSandboxArgs, '--disable-blink-features=AutomationControlled'],
-      });
-    } else {
-      launchedBrowser = await browserType.launch({
-        headless: process.env.PLAYWRIGHT_HEADLESS === 'true',
-      });
-    }
-
-    const contextOptions: Parameters<Browser['newContext']>[0] = {
-      viewport: projectUse.viewport || { width: 1920, height: 1080 },
-      locale: projectUse.locale || 'en-US',
-      reducedMotion: 'reduce',
-      colorScheme: 'light',
-      ignoreHTTPSErrors: projectUse.ignoreHTTPSErrors ?? true,
-    };
-    if (projectUse.userAgent) contextOptions.userAgent = projectUse.userAgent;
-    if (typeof projectUse.deviceScaleFactor === 'number') contextOptions.deviceScaleFactor = projectUse.deviceScaleFactor;
-    if (typeof projectUse.hasTouch === 'boolean') contextOptions.hasTouch = projectUse.hasTouch;
-    // Playwright's Firefox engine does not support the `isMobile` context option.
-    if (typeof projectUse.isMobile === 'boolean' && targetBrowserName !== 'firefox') {
-      contextOptions.isMobile = projectUse.isMobile;
-    }
-
-    const context: BrowserContext = await launchedBrowser.newContext(contextOptions);
+    const { context, cleanup } = await launchExecutionContext(workerInfo);
     try {
       await use(context);
     } finally {
-      await context.close().catch(() => {});
-      await launchedBrowser.close().catch(() => {});
+      await cleanup();
     }
   },
   page: async ({ page }, use) => {
@@ -330,16 +450,17 @@ export const test = base.extend<MyFixtures>({
 // Re-export expect for convenience
 export { expect };
 
-// ─── BeforeEach: Auto-skip test blocks belonging to disabled sections ───
-test.beforeEach(async ({ page }, testInfo: TestInfo) => {
+// ─── BeforeEach: Auto-skip disabled sections + run one-time portal login when Test on Login is enabled ───
+test.beforeEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => {
   // Direct CLI runs do not get CURRENT_SPEC_KEY from the dashboard runner, which used to
   // file verifier screenshots under screenshots/<timestamp>/general/. Derive it here so
   // evidence always lands under the spec's own folder. Store on the Page via a WeakMap so
   // concurrent tests in the same worker never overwrite each other's spec key.
+  let specKey = process.env.CURRENT_SPEC_KEY || '';
   if (testInfo.file) {
-    const specKey = path
+    specKey = path
       .basename(testInfo.file)
-      .replace(/.(spec|test).(ts|js)$/i, '');
+      .replace(/\.(spec|test)\.(ts|js)$/i, '');
     process.env.CURRENT_SPEC_KEY = specKey;
     try {
       setSpecKey(page, specKey);
@@ -348,41 +469,117 @@ test.beforeEach(async ({ page }, testInfo: TestInfo) => {
     }
   }
 
+  clearCapturedScreenshots();
+  drainVerificationResults();
+  clearTrackedUrls(page);
+  clearCapturedPopupContext();
+  delete process.env.PAYMENT_PAGE_URL;
+  delete process.env.VISA_STATUS_PAGE_URL;
+  delete process.env.VISA_STATUS_SCREENSHOT;
+  delete process.env.COMPLETE_PARTIALLY_URL;
+  delete process.env.COMPLETE_PARTIALLY_SCREENSHOT;
+
   const disabledSectionsEnv = process.env.DISABLED_SECTIONS;
-  if (!disabledSectionsEnv) return;
+  if (disabledSectionsEnv) {
+    const disabledList = disabledSectionsEnv
+      .split('|||')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (disabledList.length > 0) {
+      const fullTitle = (Array.isArray(testInfo.titlePath) && testInfo.titlePath.length > 0
+        ? testInfo.titlePath.join(' ')
+        : (testInfo.title || '')
+      ).toLowerCase();
 
-  const disabledList = disabledSectionsEnv
-    .split('|||')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  if (disabledList.length === 0) return;
+      const matchesDisabledSection = (titleText: string, disabled: string): boolean => {
+        if (!disabled) return false;
+        if (titleText.includes(disabled)) return true;
+        if (/contact/.test(disabled)) return /\b(contact\s*(us|form)|inquiry|enquiry)\b/i.test(titleText);
+        if (/status/.test(disabled)) return /\b(status\s*(check|verification)|visa\s*status|complete\s*partially|track\s*application)\b/i.test(titleText);
+        if (/watch/.test(disabled)) return /\b(watch\s*page|comment\s*on\s*(the\s*)?video|submitwatchpagecomment)\b/i.test(titleText);
+        if (/application/.test(disabled)) return /\b(application|apply|submission|registration|general\s*details|document\s*upload)\b/i.test(titleText);
+        return false;
+      };
 
-  const fullTitle = (Array.isArray(testInfo.titlePath) && testInfo.titlePath.length > 0
-    ? testInfo.titlePath.join(' ')
-    : (testInfo.title || '')
-  ).toLowerCase();
+      for (const disabled of disabledList) {
+        if (matchesDisabledSection(fullTitle, disabled)) {
+          test.skip(true, `Test block skipped because section "${disabled}" is disabled`);
+          return;
+        }
+      }
+    }
+  }
 
-  const matchesDisabledSection = (titleText: string, disabled: string): boolean => {
-    if (!disabled) return false;
-    if (titleText.includes(disabled)) return true;
-    if (/contact/.test(disabled)) return /\b(contact\s*(us|form)|inquiry|enquiry)\b/i.test(titleText);
-    if (/status/.test(disabled)) return /\b(status\s*(check|verification)|visa\s*status|complete\s*partially|track\s*application)\b/i.test(titleText);
-    if (/watch/.test(disabled)) return /\b(watch\s*page|comment\s*on\s*(the\s*)?video|submitwatchpagecomment)\b/i.test(titleText);
-    if (/application/.test(disabled)) return /\b(application|apply|submission|registration|general\s*details|document\s*upload)\b/i.test(titleText);
-    return false;
-  };
-
-  for (const disabled of disabledList) {
-    if (matchesDisabledSection(fullTitle, disabled)) {
-      test.skip(true, `Test block skipped because section "${disabled}" is disabled`);
+  // Logged-In Mode ("Test on Login"): authenticate ONCE per worker and share that context
+  // across Application Flow, Status Check, and Contact Us.
+  if (process.env.TEST_ON_LOGIN === 'true' && _sharedLoggedInSession) {
+    const registration = getRegisteredPortalLogin(specKey);
+    if (!registration) {
+      _sharedLoggedInSession.loginAttempted = true;
+      _sharedLoggedInSession.loginResult = {
+        status: 'SKIPPED',
+        authMode: (process.env.PORTAL_AUTH_MODE as PortalAuthMode) || 'credentials',
+        error: 'Login is not set up for this website yet',
+        failureScreenshotPath: 'N/A',
+        failureDomPath: 'N/A',
+        failureUrl: 'N/A',
+        sessionStorageOrigins: {},
+      };
+      test.skip(true, 'Login is not set up for this website yet');
       return;
+    }
+
+    const runScopeId = (process.env.PLAYWRIGHT_EXECUTION_ID || `ppid-${process.ppid}`).replace(/[^A-Za-z0-9_-]/g, '-');
+    const safeKeyForMarker = (specKey || 'portal').replace(/[^A-Za-z0-9._-]/g, '-');
+    const loginFailMarkerPath = path.join(os.tmpdir(), `pw-login-fail-${runScopeId}-${safeKeyForMarker}.json`);
+
+    if (!_sharedLoggedInSession.loginAttempted && fs.existsSync(loginFailMarkerPath)) {
+      try {
+        const cachedFail = JSON.parse(fs.readFileSync(loginFailMarkerPath, 'utf8'));
+        if (cachedFail && cachedFail.status === 'FAIL') {
+          _sharedLoggedInSession.loginAttempted = true;
+          _sharedLoggedInSession.loginResult = cachedFail;
+        }
+      } catch {
+        /* ignore unreadable marker */
+      }
+    }
+
+    if (!_sharedLoggedInSession.loginAttempted) {
+      const projectName = testInfo.project.name || 'Desktop-Chromium';
+      const lastHyphen = projectName.lastIndexOf('-');
+      const device = lastHyphen > 0 ? projectName.substring(0, lastHyphen) : projectName;
+      const browser = lastHyphen > 0 ? projectName.substring(lastHyphen + 1) : 'Chromium';
+
+      _sharedLoggedInSession.loginAttempted = true;
+      _sharedLoggedInSession.loginResult = await performPortalLogin(
+        _sharedLoggedInSession.context,
+        registration,
+        {
+          specKey: specKey || 'portal',
+          device,
+          browser,
+        }
+      );
+
+      if (_sharedLoggedInSession.loginResult?.status === 'FAIL') {
+        try {
+          fs.writeFileSync(loginFailMarkerPath, JSON.stringify(_sharedLoggedInSession.loginResult), 'utf8');
+        } catch {
+          /* best-effort fail-fast marker */
+        }
+      }
+    }
+
+    if (_sharedLoggedInSession.loginResult?.status === 'FAIL') {
+      throw new Error(`Portal login failed: ${_sharedLoggedInSession.loginResult.error || 'Authentication unsuccessful'}`);
     }
   }
 });
 
 // ─── AfterEach: Capture results ───
 
-test.afterEach(async ({ page }, testInfo: TestInfo) => {
+test.afterEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => {
   // Extract device and browser from project name
   // Project name format: "Desktop-Chrome", "iPhone 14-Safari", etc.
   const projectName = testInfo.project.name || 'Unknown-Unknown';
@@ -474,63 +671,82 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   const sessionTimestamp = process.env.SESSION_TIMESTAMP || getFallbackTimestamp();
   const testKey = scriptName.replace(/\.(spec|test)\.(ts|js)$/, '');
 
+  const isScreenshotEnabled = process.env.ENABLE_SCREENSHOT_CAPTURE === 'true';
+  const isNonFlowBlock =
+    /contact\s*(us|form)|inquiry|enquiry|status\s*(check|verification)|checks each order id|asserts the status|watch\s*page|comment on\s*(the\s*)?video/i.test(testName) ||
+    /contact\s*(us|form)|status\s*(check|verification)|watch\s*page/i.test(testInfo.titlePath.join(' '));
+
   // Guide §3.5: the payment/final stage shot already shows this page. Shoot a trailing
-  // "final landing" image only when the run never produced one (flow stopped earlier).
+  // "final landing" image only when screenshots are enabled, the run is an application-flow
+  // block, a real HTTP(S) page is open, and the flow never produced one.
   const alreadyCapturedFinalPage = getCapturedScreenshots().some((p) =>
     /09-payment-page|payment-page|09b-final-landing/i.test(p)
   );
 
-  if (isPassed && !alreadyCapturedFinalPage) {
+  if (isPassed && isScreenshotEnabled && !isNonFlowBlock && !alreadyCapturedFinalPage) {
     try {
       if (page && !page.isClosed()) {
-        paymentUrl = page.url();
+        const curPageUrl = page.url();
+        if (/^https?:\/\//i.test(curPageUrl)) {
+          paymentUrl = curPageUrl;
 
-        // Automatically capture screenshot of the page whose URL was captured
-        try {
-          const sanitizedTestName = testName.toLowerCase().replace(/[^a-z0-9\-_.]/g, '-');
-          const cleanName = `${testKey}-${sanitizedTestName}-${device}-${browser}-09b-final-landing.png`
-            .toLowerCase()
-            .replace(/[^a-z0-9\-_.]/g, '-');
+          // Automatically capture screenshot of the page whose URL was captured
+          try {
+            const sanitizedTestName = testName.toLowerCase().replace(/[^a-z0-9\-_.]/g, '-');
+            const cleanName = `${testKey}-${sanitizedTestName}-${device}-${browser}-09b-final-landing.png`
+              .toLowerCase()
+              .replace(/[^a-z0-9\-_.]/g, '-');
 
-          const relativeDir = path.join('screenshots', sessionTimestamp, testKey);
-          const fullDir = path.join(process.cwd(), relativeDir);
-          fs.mkdirSync(fullDir, { recursive: true });
+            const relativeDir = path.join('screenshots', sessionTimestamp, testKey);
+            const fullDir = path.join(process.cwd(), relativeDir);
+            fs.mkdirSync(fullDir, { recursive: true });
 
-          const fullPath = path.join(fullDir, cleanName);
-          const relativePath = `/screenshots/${sessionTimestamp}/${testKey}/${cleanName}`.replace(/\\/g, '/');
+            const fullPath = path.join(fullDir, cleanName);
+            const relativePath = `/screenshots/${sessionTimestamp}/${testKey}/${cleanName}`.replace(/\\/g, '/');
 
-          // Also mirror to reports/screenshots/ for standalone report viewing
-          const reportsDir = path.join(process.cwd(), 'reports', 'screenshots', sessionTimestamp, testKey);
-          fs.mkdirSync(reportsDir, { recursive: true });
-          const reportsFullPath = path.join(reportsDir, cleanName);
+            // Also mirror to reports/screenshots/ for standalone report viewing
+            const reportsDir = path.join(process.cwd(), 'reports', 'screenshots', sessionTimestamp, testKey);
+            fs.mkdirSync(reportsDir, { recursive: true });
+            const reportsFullPath = path.join(reportsDir, cleanName);
 
-          // Never photograph a captcha overlay: wait for the solver extension, and skip the
-          // capture if the challenge never clears (a dimmed frame is not useful evidence).
-          const landingCaptchaCleared = await waitForCaptchaToClear(page);
-          if (!landingCaptchaCleared) {
-            console.warn(`[baseTest] Skipped final landing capture for ${scriptName}: captcha challenge still on screen`);
-          } else {
-            await page.screenshot({
-              path: fullPath,
-              fullPage: true,
-              timeout: 5000,
-            });
+            // Never photograph a captcha overlay: wait for the solver extension, and skip the
+            // capture if the challenge never clears (a dimmed frame is not useful evidence).
+            const landingCaptchaCleared = await waitForCaptchaToClear(page);
+            if (!landingCaptchaCleared) {
+              console.warn(`[baseTest] Skipped final landing capture for ${scriptName}: captcha challenge still on screen`);
+            } else {
+              await page.screenshot({
+                path: fullPath,
+                fullPage: true,
+                timeout: 5000,
+              });
 
-            if (fs.existsSync(fullPath)) {
-              fs.copyFileSync(fullPath, reportsFullPath);
+              if (fs.existsSync(fullPath)) {
+                fs.copyFileSync(fullPath, reportsFullPath);
+              }
+
+              try {
+                const sidecar = path.join(fullDir, 'captures.json');
+                let byName: Record<string, string> = {};
+                if (fs.existsSync(sidecar)) {
+                  try { byName = JSON.parse(fs.readFileSync(sidecar, 'utf8')); } catch { byName = {}; }
+                }
+                byName[cleanName] = curPageUrl;
+                fs.writeFileSync(sidecar, JSON.stringify(byName, null, 2), 'utf8');
+              } catch {}
+
+              capturedUrlScreenshot = relativePath;
             }
-
-            capturedUrlScreenshot = relativePath;
+          } catch (screenshotErr: any) {
+            console.warn(
+              `[baseTest] Failed to capture screenshot of URL page for ${scriptName}:`,
+              screenshotErr?.message || screenshotErr
+            );
           }
-        } catch (screenshotErr: any) {
-          console.warn(
-            `[baseTest] Failed to capture screenshot of URL page for ${scriptName}:`,
-            screenshotErr?.message || screenshotErr
-          );
         }
       }
     } catch {}
-  } else if (!isPassed) {
+  } else if (!isPassed && status !== 'SKIPPED') {
     // ─── GUARANTEED FAILURE SCREENSHOT CAPTURE (Locator errors, timeouts, network, assertions, etc.) ───
     // Only a real failure gets a `-failed.png`. A PASS that already captured the payment page
     // used to fall into this branch and be labelled/illustrated as a failure.
@@ -615,9 +831,26 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     }
   }
 
+  const loginResult = _sharedLoggedInSession?.loginResult || null;
+  if (
+    !isPassed &&
+    status !== 'SKIPPED' &&
+    loginResult &&
+    loginResult.status === 'FAIL'
+  ) {
+    if (loginResult.failureScreenshotPath && loginResult.failureScreenshotPath !== 'N/A') {
+      failureScreenshotPath = loginResult.failureScreenshotPath;
+    }
+    if (loginResult.failureUrl && loginResult.failureUrl !== 'N/A') {
+      failureUrl = loginResult.failureUrl;
+    }
+    if (loginResult.failureDomPath && loginResult.failureDomPath !== 'N/A') {
+      failureDomPath = loginResult.failureDomPath;
+    }
+  }
+
   // Evaluate captured screenshots
   let finalScreenshotPath = 'N/A';
-  const isScreenshotEnabled = process.env.ENABLE_SCREENSHOT_CAPTURE === 'true';
   // Every named screenshot of this execution (stages, direct-URL checks, failure) - the
   // reports link all of them, not just the last one.
   const capturedShotList = isScreenshotEnabled ? [...getCapturedScreenshots()] : [];
@@ -647,7 +880,7 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   // Extract error info
   let errorMessage = '';
   let failedStep = '';
-  if (!isPassed && testInfo.error) {
+  if (!isPassed && status !== 'SKIPPED' && testInfo.error) {
     errorMessage = testInfo.error.message || '';
     // Extract a readable failing step from Playwright's locator message, e.g.
     // `getByRole('link', { name: '4' })` -> `link "4"`, `locator('[id^="x"]')` -> `locator [id^="x"]`.
@@ -678,7 +911,9 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
   const completePartiallyScreenshot = process.env.COMPLETE_PARTIALLY_SCREENSHOT || 'N/A';
   // Every /visa-status/ and /complete-partially/ check this test performed (verdict + proof)
   const directUrlVerifications = drainVerificationResults();
-  if (process.env.PAYMENT_PAGE_URL) paymentUrl = process.env.PAYMENT_PAGE_URL;
+  if (process.env.PAYMENT_PAGE_URL && /^https?:\/\//i.test(process.env.PAYMENT_PAGE_URL)) {
+    paymentUrl = process.env.PAYMENT_PAGE_URL;
+  }
   delete process.env.PAYMENT_PAGE_URL;
   delete process.env.VISA_STATUS_PAGE_URL;
   delete process.env.VISA_STATUS_SCREENSHOT;
@@ -734,6 +969,80 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     }
   }
 
+  // Optional Phase 2: Private Link Credential Popup Check (RUN_POPUP_TEST=true)
+  // Opens captured Preview & Document URLs in a brand-new isolated browser context,
+  // asserts the Order ID / Passport Number popup appears, fills & submits it, and
+  // asserts the popup disappears and the full page becomes visible.
+  const popupCheckEnabled = process.env.RUN_POPUP_TEST === 'true';
+  let popupCheckStatus: 'PASS' | 'FAIL' | 'SKIPPED' = 'SKIPPED';
+  let popupCheckReason = '';
+  let popupCheckResults: PopupTargetResult[] = [];
+  let popupFailureToThrow = '';
+
+  if (popupCheckEnabled && !isNonFlowBlock && testInfo.status !== 'skipped') {
+    if (isPassed) {
+      test.setTimeout(Math.max(testInfo.timeout, testInfo.duration) + 90_000);
+      try {
+        const vp = page && !page.isClosed() ? page.viewportSize() : null;
+        const summary = await runPopupCredentialVerification({
+          specKey: testKey,
+          browserName: browser,
+          viewport: vp,
+          urlHistory: trackedUrlRecords,
+        });
+        popupCheckStatus = summary.status;
+        popupCheckReason = summary.reason || '';
+        popupCheckResults = summary.results || [];
+
+        const popupShots: string[] = [];
+        for (const r of popupCheckResults) {
+          if (r.promptScreenshot && r.promptScreenshot !== 'N/A') popupShots.push(r.promptScreenshot);
+          if (r.unlockedScreenshot && r.unlockedScreenshot !== 'N/A') popupShots.push(r.unlockedScreenshot);
+        }
+        if (popupShots.length > 0) {
+          for (const s of popupShots) {
+            const norm = s.startsWith('/') ? s : '/' + s;
+            if (!screenshots.includes(norm)) screenshots.push(norm);
+          }
+        }
+
+        if (popupCheckStatus === 'FAIL') {
+          status = 'FAIL';
+          popupFailureToThrow = `Link Credential Popup check failed: ${popupCheckReason || 'Verification unsuccessful'}`;
+          errorMessage = errorMessage
+            ? `${errorMessage}\n\n[Link Credential Popup] ${popupCheckReason}`
+            : `[Link Credential Popup] ${popupCheckReason}`;
+          failedStep = failedStep || 'Link Credential Popup';
+          const failedTarget = popupCheckResults.find((r) => r.status === 'FAIL');
+          if (failedTarget) {
+            if (failedTarget.unlockedScreenshot && failedTarget.unlockedScreenshot !== 'N/A') {
+              finalScreenshotPath = failedTarget.unlockedScreenshot;
+            } else if (failedTarget.promptScreenshot && failedTarget.promptScreenshot !== 'N/A') {
+              finalScreenshotPath = failedTarget.promptScreenshot;
+            }
+            if (failedTarget.finalUrl && failedTarget.finalUrl !== 'N/A') {
+              failureUrl = failedTarget.finalUrl;
+            }
+          }
+        }
+      } catch (popupErr: any) {
+        popupCheckStatus = 'FAIL';
+        popupCheckReason = popupErr?.message || 'Link Credential Popup check failed.';
+        status = 'FAIL';
+        popupFailureToThrow = `Link Credential Popup check failed: ${popupCheckReason}`;
+        errorMessage = errorMessage
+          ? `${errorMessage}\n\n[Link Credential Popup] ${popupCheckReason}`
+          : `[Link Credential Popup] ${popupCheckReason}`;
+        failedStep = failedStep || 'Link Credential Popup';
+      } finally {
+        clearCapturedScreenshots();
+      }
+    } else {
+      popupCheckStatus = 'SKIPPED';
+      popupCheckReason = 'Skipped because Application Flow did not pass.';
+    }
+  }
+
   // Build result object
   const result: TestResultData = {
     testScript: scriptName,
@@ -761,6 +1070,14 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     completePartiallyUrl,
     completePartiallyScreenshot,
     directUrlVerifications,
+    testOnLogin: process.env.TEST_ON_LOGIN === 'true',
+    loginAuthMode: loginResult?.authMode || (process.env.TEST_ON_LOGIN === 'true' ? (process.env.PORTAL_AUTH_MODE || 'credentials') : ''),
+    loginStatus: process.env.TEST_ON_LOGIN === 'true' ? (loginResult?.status || 'SKIPPED') : 'SKIPPED',
+    loginError: loginResult?.error || '',
+    popupCheckEnabled,
+    popupCheckStatus,
+    popupCheckReason,
+    popupCheckResults,
     error: errorMessage,
     failedStep: failedStep,
     startTime: startTime,
@@ -891,11 +1208,28 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     finalContactUsReason = existingResult.contactUsReason || '';
   }
 
-  // The Contact Us block is a separate test in the same spec: it must not overwrite the
-  // application flow's final URL, which is the evidence of where the visa application ended.
-  const isContactBlock = /contact/i.test(testName);
-  const flowPaymentUrl =
-    isContactBlock && existingResult?.paymentUrl ? existingResult.paymentUrl : paymentUrl;
+  const finalPopupCheckEnabled = popupCheckEnabled || Boolean(existingResult?.popupCheckEnabled);
+  let finalPopupCheckStatus: 'PASS' | 'FAIL' | 'SKIPPED' = popupCheckStatus;
+  let finalPopupCheckReason = popupCheckReason;
+  let finalPopupCheckResults: PopupTargetResult[] = popupCheckResults;
+  if (
+    finalPopupCheckStatus === 'SKIPPED' &&
+    existingResult?.popupCheckStatus &&
+    existingResult.popupCheckStatus !== 'SKIPPED'
+  ) {
+    finalPopupCheckStatus = existingResult.popupCheckStatus;
+    finalPopupCheckReason = existingResult.popupCheckReason || '';
+    finalPopupCheckResults = Array.isArray(existingResult.popupCheckResults)
+      ? existingResult.popupCheckResults
+      : [];
+  }
+
+  // Secondary blocks (Contact Us, Status Check, Watch Page) in the same spec must not overwrite
+  // the application flow's final URL or attach a spurious paymentUrl when running alone.
+  const isSecondaryBlock = /contact|status\s*(check|verification)|checks each order id|asserts the status|watch\s*page|comment on\s*(the\s*)?video/i.test(testName);
+  const flowPaymentUrl = isSecondaryBlock
+    ? (existingResult?.paymentUrl && /^https?:\/\//i.test(existingResult.paymentUrl) ? existingResult.paymentUrl : 'N/A')
+    : paymentUrl;
 
   const finalResult: TestResultData & { testBlocks: any[]; passCount: number; failCount: number; skipCount: number } = {
     ...result,
@@ -908,6 +1242,10 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     contactUsStatus: finalContactUsStatus,
     contactUsScreenshot: finalContactUsScreenshot,
     contactUsReason: finalContactUsReason,
+    popupCheckEnabled: finalPopupCheckEnabled,
+    popupCheckStatus: finalPopupCheckStatus,
+    popupCheckReason: finalPopupCheckReason,
+    popupCheckResults: finalPopupCheckResults,
     capturedUrls: allCapturedUrls,
     urlHistory: allUrlHistory,
     directUrlVerifications: (() => {
@@ -959,5 +1297,9 @@ test.afterEach(async ({ page }, testInfo: TestInfo) => {
     fs.writeFileSync(resultFilePath, JSON.stringify(finalResult, null, 2), 'utf8');
   } catch (writeError) {
     console.error(`[baseTest] Failed to write result JSON for ${testKey}:`, writeError);
+  }
+
+  if (popupFailureToThrow) {
+    throw new Error(popupFailureToThrow);
   }
 });

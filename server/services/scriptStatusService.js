@@ -157,8 +157,9 @@ function collectLatestResults(specMap) {
         const section = titleToSection.get(`${spec}::${block.title}`);
         if (!section) continue;
         credited = true;
-        if (block.status === 'PASS' || block.status === 'FAIL') {
-          record(spec, section, block.status, at, sectionHashes[section]);
+        if (block.status === 'PASS' || block.status === 'RETRY_PASS' || block.status === 'FAIL') {
+          const normalizedStatus = block.status === 'RETRY_PASS' ? 'PASS' : block.status;
+          record(spec, section, normalizedStatus, at, sectionHashes[section]);
         }
       }
 
@@ -195,7 +196,7 @@ function getApplicationAttemptCounts(specMap) {
       const blocks = Array.isArray(execution.testBlocks) ? execution.testBlocks : [];
       const ranApplicationFlow = blocks.some((block) => {
         const section = titleToSection.get(`${spec}::${block.title}`);
-        return section === 'Application Flow' && (block.status === 'PASS' || block.status === 'FAIL');
+        return section === 'Application Flow' && (block.status === 'PASS' || block.status === 'RETRY_PASS' || block.status === 'FAIL');
       });
       if (ranApplicationFlow) counts[spec] = (counts[spec] || 0) + 1;
     }
@@ -308,7 +309,7 @@ function getScriptStatuses(specMap) {
         // The partial flag describes the APPLICATION FLOW (stages proven across runs). A
         // Status Check block is its own read-only run with its own recorded PASS, so that
         // result speaks for this section instead of inheriting the flow's amber note.
-        if (section === 'Status Check' && hit && hit.at && hit.status === 'PASS') {
+        if (section === 'Status Check' && hit && hit.at && (hit.status === 'PASS' || hit.status === 'RETRY_PASS')) {
           out[spec][section] = buildEntry(
             'pass',
             new Date(hit.at).getTime(),
@@ -343,7 +344,7 @@ function getScriptStatuses(specMap) {
 
       // Verified, no newer run than the verification itself: green.
       // Contact Us is its own submission and is only credited when the entry says so.
-      if (section === 'Contact Us' && !verifiedRecord.contactUs) {
+      if (section === 'Contact Us' && !verifiedRecord.contactUs && (!hit || !hit.at || new Date(hit.at).getTime() < verifiedAt)) {
         out[spec][section] = buildEntry(
           'not-run',
           0,
@@ -377,7 +378,7 @@ function getScriptStatuses(specMap) {
       const stale = blockChanged === null && fileTime > hit.at + 1000;
       if (stale) {
         out[spec][section] = buildEntry('stale', hit.at, section, spec);
-      } else if (hit.status === 'PASS') {
+      } else if (hit.status === 'PASS' || hit.status === 'RETRY_PASS') {
         out[spec][section] = buildEntry('pass', hit.at, section, spec);
       } else if (hit.status === 'FAIL') {
         out[spec][section] = buildEntry('fail', hit.at, section, spec);
