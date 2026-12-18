@@ -5,6 +5,7 @@
  *
  * Rules (approved behaviour):
  *   - Application Flow: every browser engine and every platform.
+ *   - Status Check: Chromium on Desktop only.
  *   - Contact Us: Chromium on Desktop only (the CAPTCHA extension needs a desktop
  *     Chromium persistent context).
  *   - Watch Page: Chromium on Desktop only.
@@ -12,7 +13,7 @@
  *
  * Compatibility is evaluated per section, never as one global filter: selecting
  * Firefox or Android must not stop Application Flow from running there, it only
- * skips Contact Us / Watch Page for those combinations.
+ * skips Status Check / Contact Us / Watch Page for those combinations.
  *
  * The effective enabled list is the requested enabled list intersected with what
  * the target's browser+device allows. There is no implicit fallback: if the user
@@ -24,7 +25,7 @@
 
 const sectionDetector = require('./sectionDetector');
 
-const MOBILE_DISALLOWED_SECTIONS = ['Contact Us', 'Watch Page'];
+const MOBILE_DISALLOWED_SECTIONS = ['Status Check', 'Contact Us', 'Watch Page'];
 
 // Per-section execution requirements. Sections without a rule run everywhere.
 const SECTION_RULES = [
@@ -185,7 +186,9 @@ function buildCompatibilityReport({ sections, browsers, devices }) {
     const skippedTargets = combinations.filter((c) => !isSectionSupported(name, c.browser, c.device));
 
     let reason = '';
-    if (compatibleTargets.length === 0) {
+    if (combinations.length === 0) {
+      reason = 'Select at least one browser and platform.';
+    } else if (compatibleTargets.length === 0) {
       reason = getSectionSkipReason(name, browserList, deviceList)
         || (rule ? rule.reason : 'No compatible browser/platform is selected.');
     } else if (skippedTargets.length > 0 && rule) {

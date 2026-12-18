@@ -425,7 +425,7 @@ CRITICAL REQUIREMENT CONTEXT: LIVE FORMS & LIMITED ATTEMPTS
 ══════════════════════════════════════════════════════════════════════════════
 1. The visa application portals tested by this suite are LIVE PRODUCTION SYSTEMS.
 2. Every execution submits real lead/form records, so scripts MUST be deterministic, strict-mode safe, and resilient on the very first run.
-3. Follow the exact requirement flow established by the golden reference implementations: "azerbaijan-visa.spec.ts" and "bahrain-visa.spec.ts".
+3. Follow the exact requirement flow established by the golden reference implementations: "azerbaijan-visa.spec.ts" and "bahrain-eta.spec.ts".
 
 ══════════════════════════════════════════════════════════════════════════════
 ARCHITECTURAL FLOW & LOCATOR HEALING STANDARDS

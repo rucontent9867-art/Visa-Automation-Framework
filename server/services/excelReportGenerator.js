@@ -50,6 +50,10 @@ const COLUMNS = [
   { header: 'Contact Us Screenshot', key: 'contactShot', width: 13 },
   { header: 'Watch Page Status', key: 'watchStatus', width: 20 },
   { header: 'Watch Page Screenshot', key: 'watchShot', width: 13 },
+  // Phase 2 link credential popup check: dedicated result plus both evidence screenshots.
+  { header: 'Link Popup Status', key: 'popupStatus', width: 18 },
+  { header: 'Link Popup Prompt Screenshot', key: 'popupPromptShot', width: 15 },
+  { header: 'Link Popup Unlocked Screenshot', key: 'popupUnlockedShot', width: 15 },
   // The six lookup captures, one pair per stage, so the Excel report carries the same
   // stage evidence the HTML report shows (no evidence lives only in the run folder).
   { header: 'Preview Status Screenshot', key: 'previewStatusShot', width: 14 },
@@ -70,7 +74,7 @@ const COLUMNS = [
 ];
 
 // Columns that wrap their text; used to size each row so nothing spills over.
-const WRAP_COLS = [3, 5, 8, 9, 10, 15, 17, 28];
+const WRAP_COLS = [3, 5, 8, 9, 10, 15, 17, 31];
 
 const STATUS_STYLE = {
   PASS: { fill: 'FFE8F7EE', font: 'FF15803D', accent: 'FF22C55E' },
@@ -367,6 +371,12 @@ function notRunReason(section, sessionOptions) {
 }
 
 function sectionStatus(section, executedBlocks, plannedBlocks, exec, sessionOptions) {
+  const opts = sessionOptions || {};
+  const effectiveOptions = {
+    ...opts,
+    enabledSections: Array.isArray(exec.enabledSections) ? exec.enabledSections : opts.enabledSections,
+    disabledSections: Array.isArray(exec.disabledSections) ? exec.disabledSections : opts.disabledSections,
+  };
   if (executedBlocks.length > 0) {
     const total = executedBlocks.length;
     const passed = executedBlocks.filter((b) => /^(PASS|RETRY_PASS)$/i.test(String(b.status || ''))).length;
@@ -381,7 +391,7 @@ function sectionStatus(section, executedBlocks, plannedBlocks, exec, sessionOpti
     if (section === CONTACT && /^(PASS|FAIL)$/i.test(String(exec.contactUsStatus || '').toUpperCase())) {
       return `${String(exec.contactUsStatus).toUpperCase()} (1/1)`;
     }
-    return `NOT RUN — ${notRunReason(section, sessionOptions)}`;
+    return `NOT RUN — ${notRunReason(section, effectiveOptions)}`;
   }
   return 'N/A — not in spec';
 }
@@ -469,9 +479,12 @@ function buildRows() {
       // Compact intent summary: user-selected sections intersected with what this spec declares.
       const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
       const specSections = new Set(planned.map((b) => normalizeSection(b.section)).filter(Boolean));
+      const sessionEnabledSections = session.options && session.options.enabledSections;
       const enabledSections = Array.isArray(exec.enabledSections)
         ? exec.enabledSections
-        : (Array.isArray(session.options && session.options.enabledSections) ? session.options.enabledSections : []);
+        : (Array.isArray(sessionEnabledSections) && sessionEnabledSections.length > 0
+          ? sessionEnabledSections
+          : planned.map((b) => b.section).filter(Boolean));
       const enabledLower = new Set(enabledSections.map((n) => norm(n)));
       const sectionsRun = canonicalSections
         .filter((name) => enabledLower.has(norm(name)) && specSections.has(name))
@@ -481,7 +494,11 @@ function buildRows() {
       const authModeLabel = exec.loginAuthMode || (session.options && session.options.loginAuthMode) || 'credentials';
       const isPopupCheck = typeof exec.popupCheckEnabled === 'boolean' ? exec.popupCheckEnabled : !!(session.options && session.options.popupCheckEnabled);
       const popupStatusLabel = exec.popupCheckStatus || 'SKIPPED';
-      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}${isLoggedIn ? ` [Logged In: ${authModeLabel}]` : ''}${isPopupCheck ? ` [Link Popup: ${popupStatusLabel}]` : ''}`;
+      const popupResults = Array.isArray(exec.popupCheckResults) ? exec.popupCheckResults : [];
+      const popupPromptShot = popupResults.map((r) => r && r.promptScreenshot).find((p) => p && p !== 'N/A') || '';
+      const popupUnlockedShot = popupResults.map((r) => r && r.unlockedScreenshot).find((p) => p && p !== 'N/A') || '';
+      const loginStatusLabel = exec.loginStatus || (isLoggedIn ? 'SKIPPED' : '');
+      const envStr = `${exec.device || 'Desktop'} / ${exec.browser || 'Chromium'}${isLoggedIn ? ` [Logged In: ${authModeLabel}${loginStatusLabel ? ` · ${loginStatusLabel}` : ''}]` : ''}${isPopupCheck ? ` [Link Popup: ${popupStatusLabel}]` : ''}`;
       const isFailure = /^FAIL/i.test(String(exec.status || ''));
       const rawError = isFailure ? stripAnsi(exec.error || exec.failedStep || '') : '';
       const failedShot = isFailure
@@ -510,6 +527,9 @@ function buildRows() {
         contactShot: shotCell(evidence.contactShot),
         watchStatus: sectionStatuses[WATCH],
         watchShot: shotCell(evidence.watchShot),
+        popupStatus: isPopupCheck ? safeCellText(popupStatusLabel) : '—',
+        popupPromptShot: shotCell(popupPromptShot),
+        popupUnlockedShot: shotCell(popupUnlockedShot),
         previewStatusShot: shotCell(evidence.previewStatusShot),
         previewCompleteShot: shotCell(evidence.previewCompleteShot),
         docStatusShot: shotCell(evidence.docStatusShot),
@@ -559,7 +579,7 @@ function paint(cell, argb) {
 }
 
 function styleTitleBar(worksheet, titleText, meta) {
-  worksheet.mergeCells('A1:AC1');
+  worksheet.mergeCells('A1:AF1');
   const title = worksheet.getCell('A1');
   title.value = titleText;
   title.font = { name: 'Segoe UI', size: 16, bold: true, color: { argb: THEME.white } };
@@ -575,7 +595,7 @@ function styleTitleBar(worksheet, titleText, meta) {
   };
   worksheet.getRow(1).height = 42;
 
-  worksheet.mergeCells('A2:AC2');
+  worksheet.mergeCells('A2:AF2');
   const subtitle = worksheet.getCell('A2');
   subtitle.value = meta;
   subtitle.font = { name: 'Segoe UI', size: 10, color: { argb: 'FF475569' } };
@@ -636,7 +656,7 @@ function wrappedLines(value, width) {
 
 function styleRow(row, values, index) {
   const band = index % 2 === 1 ? THEME.zebra : THEME.white;
-  const statusCols = [9, 10, 15, 17];
+  const statusCols = [9, 10, 15, 17, 19];
   let lines = 1;
 
   row.eachCell({ includeEmpty: true }, (cell, col) => {
@@ -674,6 +694,7 @@ function styleRow(row, values, index) {
     { col: 10, value: values.statusCheckStatus },
     { col: 15, value: values.contactStatus },
     { col: 17, value: values.watchStatus },
+    { col: 19, value: values.popupStatus },
   ];
   for (const { col, value } of statuses) {
     if (!value) continue;
@@ -692,7 +713,7 @@ function styleRow(row, values, index) {
 
 function styleFooter(worksheet, text) {
   const row = worksheet.addRow([]);
-  worksheet.mergeCells(`A${row.number}:AC${row.number}`);
+  worksheet.mergeCells(`A${row.number}:AF${row.number}`);
   const cell = worksheet.getCell(`A${row.number}`);
   cell.value = text;
   cell.font = { name: 'Segoe UI', size: 8.5, italic: true, color: { argb: 'FF94A3B8' } };
@@ -771,7 +792,7 @@ async function writeExcelReportOnce() {
       }
 
       const lastDataRow = worksheet.rowCount;
-      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `AC${lastDataRow}` };
+      worksheet.autoFilter = { from: `A${headerRow.number}`, to: `AF${lastDataRow}` };
 
       styleFooter(
         worksheet,

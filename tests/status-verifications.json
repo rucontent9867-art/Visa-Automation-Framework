@@ -333,7 +333,7 @@
       ]
     },
     "bahrain-visas": {
-      "baseUrl": "https://bahrain-visas.com",
+      "baseUrl": "https://bahrain-eta.it.com",
       "lookupUrls": [
         "/application-status/"
       ],
@@ -913,7 +913,7 @@
       ]
     },
     "saudi-arabia-evisa": {
-      "baseUrl": "https://saudi-arabia-evisa.org",
+      "baseUrl": "https://saudi-arabia-eta.it.com",
       "lookupUrls": [
         "/visa-status/"
       ],

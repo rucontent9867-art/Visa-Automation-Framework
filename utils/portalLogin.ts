@@ -19,7 +19,7 @@ import { BrowserContext, Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import { waitForCaptcha } from './captcha/captchaHelper';
-import { captureDom, waitForCaptchaToClear } from './screenshot';
+import { captureDom, captureScreenshot, waitForCaptchaToClear } from './screenshot';
 
 export type PortalAuthMode = 'credentials' | 'storageState' | 'cookies';
 
@@ -302,9 +302,11 @@ async function findFirstVisible(page: Page, selectors: string[], timeoutMs = 200
 
 function normalizeCookiesForContext(
   cookies: PortalCookieInput[],
-  defaultUrl: string
+  defaultUrl: string,
+  restrictToTargetHost = false
 ): Array<Parameters<BrowserContext['addCookies']>[0][number]> {
   const parsedDefault = assertSafeHttpUrl(defaultUrl, 'cookie default URL');
+  const targetHost = parsedDefault.hostname.toLowerCase();
   const out: Array<Parameters<BrowserContext['addCookies']>[0][number]> = [];
 
   for (const raw of cookies) {
@@ -312,6 +314,18 @@ function normalizeCookiesForContext(
     const name = String(raw.name || '').trim();
     const value = String(raw.value ?? '');
     if (!name) continue;
+    if (restrictToTargetHost) {
+      let cookieHost = '';
+      if (raw.url) {
+        try { cookieHost = new URL(String(raw.url)).hostname.toLowerCase(); } catch { continue; }
+      } else if (raw.domain) {
+        cookieHost = String(raw.domain).trim().replace(/^\./, '').toLowerCase();
+      }
+      if (cookieHost) {
+        const matches = targetHost === cookieHost || targetHost.endsWith('.' + cookieHost) || cookieHost.endsWith('.' + targetHost);
+        if (!matches) continue;
+      }
+    }
 
     const entry: Record<string, any> = { name, value };
     if (raw.url) {
@@ -495,7 +509,7 @@ export async function performPortalLogin(
   }
 ): Promise<PortalLoginExecutionResult> {
   const settings = options.settings || loadRuntimeLoginSettings();
-  const authMode: PortalAuthMode = registration.authMode || settings.authMode || 'credentials';
+  let authMode: PortalAuthMode = registration.authMode || settings.authMode || 'credentials';
   const sessionStorageOrigins: Record<string, Array<[string, string]>> = {};
 
   let loginPage: Page | null = null;
@@ -506,13 +520,88 @@ export async function performPortalLogin(
       ? assertSafeHttpUrl(registration.verifyUrl, 'verifyUrl').toString()
       : `${loginUrlObj.origin}/`;
 
+    const screenshotsEnabled = process.env.ENABLE_SCREENSHOT_CAPTURE === 'true';
+    const captureLoginBefore = async (): Promise<void> => {
+      if (!screenshotsEnabled) return;
+      let beforePage: Page | null = null;
+      try {
+        beforePage = await context.newPage();
+        await beforePage.goto(registration.loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+        await beforePage.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
+        await captureScreenshot(beforePage, '00-login-dashboard-before', options.specKey);
+      } catch {
+        /* login screenshot is best-effort evidence */
+      } finally {
+        if (beforePage && !beforePage.isClosed()) await beforePage.close().catch(() => {});
+      }
+    };
+    const captureLoginAfter = async (): Promise<void> => {
+      if (!screenshotsEnabled) return;
+      try {
+        if (!loginPage || loginPage.isClosed()) {
+          loginPage = await context.newPage();
+          await loginPage.goto(verifyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+          await loginPage.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
+        }
+        await captureScreenshot(loginPage, '00-login-dashboard-signed-in', options.specKey);
+      } catch {
+        /* login screenshot is best-effort evidence */
+      }
+    };
+
+    const snapshotSessionStorage = async (targetPage: Page): Promise<Record<string, Array<[string, string]>>> => {
+      try {
+        const origin = new URL(targetPage.url()).origin;
+        const entries = await targetPage.evaluate(() => {
+          const out: Array<[string, string]> = [];
+          for (let i = 0; i < window.sessionStorage.length; i++) {
+            const k = window.sessionStorage.key(i);
+            if (k !== null) out.push([k, window.sessionStorage.getItem(k) ?? '']);
+          }
+          return out;
+        });
+        return entries.length > 0 ? { [origin]: entries } : {};
+      } catch {
+        return {};
+      }
+    };
+
+    const persistStorageState = async (
+      extraSessionStorage: Record<string, Array<[string, string]>> = {}
+    ): Promise<void> => {
+      if (!settings.autoSaveStorageState) return;
+      const savePath = resolvePortalStorageStatePath(options.specKey);
+      if (!savePath) return;
+      try {
+        fs.mkdirSync(path.dirname(savePath), { recursive: true });
+        await context.storageState({ path: savePath });
+        if (extraSessionStorage && Object.keys(extraSessionStorage).length > 0) {
+          const savedJson = JSON.parse(fs.readFileSync(savePath, 'utf8'));
+          savedJson.sessionStorageOrigins = extraSessionStorage;
+          fs.writeFileSync(savePath, JSON.stringify(savedJson, null, 2));
+        }
+      } catch {
+        /* best-effort session save */
+      }
+    };
+
+    // Login-dashboard evidence: the signed-out login page before any session is applied.
+    await captureLoginBefore();
+
     if (authMode === 'storageState') {
       // Check per-portal saved storageState first, then fall back to global storageState in settings
       let stateData: PortalStorageStateInput | null = null;
+      let savedSessionStorage: Record<string, Array<[string, string]>> = {};
       const perPortalPath = resolvePortalStorageStatePath(options.specKey);
       if (perPortalPath && fs.existsSync(perPortalPath)) {
         try {
-          stateData = JSON.parse(fs.readFileSync(perPortalPath, 'utf8'));
+          const parsedFile = JSON.parse(fs.readFileSync(perPortalPath, 'utf8'));
+          if (parsedFile && typeof parsedFile === 'object') {
+            stateData = parsedFile as PortalStorageStateInput;
+            if (parsedFile.sessionStorageOrigins && typeof parsedFile.sessionStorageOrigins === 'object') {
+              savedSessionStorage = parsedFile.sessionStorageOrigins;
+            }
+          }
         } catch {
           stateData = null;
         }
@@ -520,76 +609,96 @@ export async function performPortalLogin(
       if (!stateData) {
         stateData = settings.storageState;
       }
+
+      const canFallbackToCredentials = Boolean(settings.sharedEmail && settings.sharedPassword);
+      let stateProblem = '';
+
       if (!stateData || typeof stateData !== 'object') {
-        throw new Error('No saved login session (storageState) is configured in Login Settings.');
-      }
+        stateProblem = 'No saved login session (storageState) is configured for this website.';
+      } else {
+        const rawCookies = Array.isArray(stateData.cookies) ? stateData.cookies : [];
+        const normalizedCookies = normalizeCookiesForContext(rawCookies, registration.loginUrl);
+        if (normalizedCookies.length > 0) {
+          await context.addCookies(normalizedCookies);
+        }
 
-      const rawCookies = Array.isArray(stateData.cookies) ? stateData.cookies : [];
-      const normalizedCookies = normalizeCookiesForContext(rawCookies, registration.loginUrl);
-      if (normalizedCookies.length > 0) {
-        await context.addCookies(normalizedCookies);
-      }
-
-      const localStorageMap: Record<string, Array<[string, string]>> = {};
-      if (Array.isArray(stateData.origins)) {
-        for (const originItem of stateData.origins) {
-          if (!originItem || typeof originItem.origin !== 'string' || !Array.isArray(originItem.localStorage)) {
-            continue;
+        const localStorageMap: Record<string, Array<[string, string]>> = {};
+        if (Array.isArray(stateData.origins)) {
+          for (const originItem of stateData.origins) {
+            if (!originItem || typeof originItem.origin !== 'string' || !Array.isArray(originItem.localStorage)) {
+              continue;
+            }
+            const originObj = assertSafeHttpUrl(originItem.origin, 'storageState origin');
+            localStorageMap[originObj.origin] = originItem.localStorage
+              .filter((entry) => entry && typeof entry.name === 'string')
+              .map((entry) => [entry.name, String(entry.value ?? '')]);
           }
-          const originObj = assertSafeHttpUrl(originItem.origin, 'storageState origin');
-          localStorageMap[originObj.origin] = originItem.localStorage
-            .filter((entry) => entry && typeof entry.name === 'string')
-            .map((entry) => [entry.name, String(entry.value ?? '')]);
+        }
+
+        if (normalizedCookies.length === 0 && Object.keys(localStorageMap).length === 0) {
+          stateProblem = 'Saved login session contains no cookies or localStorage entries.';
+        } else {
+          await applyOriginStorageInitScript(context, localStorageMap, savedSessionStorage);
+          try {
+            loginPage = await context.newPage();
+            await loginPage.goto(verifyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+            await loginPage.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+            const ok = await verifyAuthenticatedPage(loginPage, context, registration, verifyUrl, 0, false);
+            if (ok) {
+              const snap = await snapshotSessionStorage(loginPage);
+              const merged = { ...savedSessionStorage, ...snap };
+              for (const k of Object.keys(merged)) sessionStorageOrigins[k] = merged[k];
+              if (Object.keys(merged).length > 0) await applyOriginStorageInitScript(context, {}, merged);
+              await persistStorageState(merged);
+              await captureLoginAfter();
+              return {
+                status: 'PASS',
+                authMode,
+                error: '',
+                failureScreenshotPath: 'N/A',
+                failureDomPath: 'N/A',
+                failureUrl: 'N/A',
+                sessionStorageOrigins,
+              };
+            }
+            stateProblem = 'Saved login session was applied, but the portal did not show an authenticated user.';
+          } catch (verifyErr: any) {
+            stateProblem = verifyErr?.message || 'Saved login session could not be verified.';
+          }
         }
       }
 
-      if (normalizedCookies.length === 0 && Object.keys(localStorageMap).length === 0) {
-        throw new Error('Saved login session contains no cookies or localStorage entries.');
-      }
-
-      await applyOriginStorageInitScript(context, localStorageMap, {});
-
-      // Verify the injected session on the portal if any verification hook/selector is provided
-      if (registration.verifyLoggedIn || registration.loggedInSelector || registration.verifyUrl) {
-        loginPage = await context.newPage();
-        await loginPage.goto(verifyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-        await loginPage.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-        const ok = await verifyAuthenticatedPage(loginPage, context, registration, verifyUrl, 0, false);
-        if (!ok) {
-          throw new Error('Saved login session was applied, but the portal did not show an authenticated user.');
+      if (stateProblem) {
+        if (canFallbackToCredentials) {
+          if (loginPage && !loginPage.isClosed()) await loginPage.close().catch(() => {});
+          loginPage = null;
+          await context.clearCookies().catch(() => {});
+          authMode = 'credentials';
+        } else {
+          throw new Error(stateProblem);
         }
       }
-
-      return {
-        status: 'PASS',
-        authMode,
-        error: '',
-        failureScreenshotPath: 'N/A',
-        failureDomPath: 'N/A',
-        failureUrl: 'N/A',
-        sessionStorageOrigins,
-      };
     }
 
     if (authMode === 'cookies') {
       if (!Array.isArray(settings.cookies) || settings.cookies.length === 0) {
         throw new Error('No website cookies are configured in Login Settings.');
       }
-      const normalizedCookies = normalizeCookiesForContext(settings.cookies, registration.loginUrl);
+      const normalizedCookies = normalizeCookiesForContext(settings.cookies, registration.loginUrl, true);
       if (normalizedCookies.length === 0) {
-        throw new Error('Configured cookies list contains no valid cookie entries.');
+        throw new Error('Configured cookies list contains no valid cookie entries for this website.');
       }
       await context.addCookies(normalizedCookies);
 
-      if (registration.verifyLoggedIn || registration.loggedInSelector || registration.verifyUrl) {
-        loginPage = await context.newPage();
-        await loginPage.goto(verifyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-        await loginPage.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-        const ok = await verifyAuthenticatedPage(loginPage, context, registration, verifyUrl, 0, false);
-        if (!ok) {
-          throw new Error('Cookies were injected, but the portal did not recognize the session as logged in.');
-        }
+      loginPage = await context.newPage();
+      await loginPage.goto(verifyUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await loginPage.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
+      const ok = await verifyAuthenticatedPage(loginPage, context, registration, verifyUrl, 0, false);
+      if (!ok) {
+        throw new Error('Cookies were injected, but the portal did not recognize the session as logged in.');
       }
+
+      await captureLoginAfter();
 
       return {
         status: 'PASS',
@@ -696,37 +805,21 @@ export async function performPortalLogin(
       throw new Error(`Portal login did not reach a signed-in state (ended on ${loginPage.url()}).`);
     }
 
+    await captureLoginAfter();
+
     // Mirror sessionStorage into subsequent tabs in the same worker context so portals
     // storing auth tokens in sessionStorage stay signed in across Application Flow,
     // Status Check, and Contact Us.
-    try {
-      const origin = new URL(loginPage.url()).origin;
-      const entries = await loginPage.evaluate(() => {
-        const out: Array<[string, string]> = [];
-        for (let i = 0; i < window.sessionStorage.length; i++) {
-          const k = window.sessionStorage.key(i);
-          if (k !== null) {
-            out.push([k, window.sessionStorage.getItem(k) ?? '']);
-          }
-        }
-        return out;
-      });
-      if (entries.length > 0) {
-        sessionStorageOrigins[origin] = entries;
-        await applyOriginStorageInitScript(context, {}, sessionStorageOrigins);
-      }
-    } catch {
-      /* ignore sessionStorage snapshot failures on non-HTTP origins */
+    const snapedStorage = await snapshotSessionStorage(loginPage);
+    for (const k of Object.keys(snapedStorage)) {
+      sessionStorageOrigins[k] = snapedStorage[k];
+    }
+    if (Object.keys(sessionStorageOrigins).length > 0) {
+      await applyOriginStorageInitScript(context, {}, sessionStorageOrigins);
     }
 
     // Optional: save freshly authenticated storageState for future fast reuse
-    if (settings.autoSaveStorageState) {
-      const savePath = resolvePortalStorageStatePath(options.specKey);
-      if (savePath) {
-        fs.mkdirSync(path.dirname(savePath), { recursive: true });
-        await context.storageState({ path: savePath });
-      }
-    }
+    await persistStorageState(sessionStorageOrigins);
 
     return {
       status: 'PASS',

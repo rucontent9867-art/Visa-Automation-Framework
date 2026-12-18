@@ -149,6 +149,91 @@
         "6a7c196a-21b4-4455-951f-d5810f553860",
         "35b04aad-faeb-4ef7-8704-5bfad6e7e917"
       ]
+    },
+    {
+      "id": "8655cba7-a08c-43c1-a119-0df0d493c7d4",
+      "runNumber": 1,
+      "status": "STOPPED",
+      "createdAt": "2026-12-17T23:12:52.179Z",
+      "completedAt": "2026-12-17T23:13:14.695Z",
+      "stopRequested": true,
+      "options": {
+        "testFiles": [
+          "djibouti-evisa.spec.ts"
+        ],
+        "browsers": [
+          "Chromium"
+        ],
+        "devices": [
+          "Desktop"
+        ],
+        "retries": 0,
+        "headless": true,
+        "batchSize": 5,
+        "timeouts": {
+          "testTimeout": 300000,
+          "actionTimeout": 15000,
+          "navigationTimeout": 30000,
+          "assertionTimeout": 15000
+        },
+        "sessionTimestamp": "2026-12-18_04-42-52",
+        "enableScreenshotCapture": true,
+        "contactUsEnabled": false,
+        "testOnLogin": false,
+        "loginAuthMode": "",
+        "popupCheckEnabled": false,
+        "isRerun": true,
+        "disabledSections": [],
+        "enabledSections": []
+      },
+      "executionIds": [
+        "89c8a741-c690-4c5e-968b-3cdb0155f807"
+      ]
+    },
+    {
+      "id": "2aaed787-c50b-4131-814f-6d784c339113",
+      "runNumber": 1,
+      "status": "COMPLETED",
+      "createdAt": "2026-12-18T19:27:11.926Z",
+      "completedAt": "2026-12-18T19:27:43.748Z",
+      "stopRequested": false,
+      "options": {
+        "testFiles": [
+          "india-s-travel.spec.ts"
+        ],
+        "browsers": [
+          "Chromium"
+        ],
+        "devices": [
+          "Desktop"
+        ],
+        "retries": 1,
+        "headless": true,
+        "batchSize": 8,
+        "timeouts": {
+          "testTimeout": 300000,
+          "actionTimeout": 15000,
+          "navigationTimeout": 30000,
+          "assertionTimeout": 15000
+        },
+        "sessionTimestamp": "2026-12-19_00-57-11",
+        "enableScreenshotCapture": true,
+        "contactUsEnabled": false,
+        "testOnLogin": false,
+        "loginAuthMode": "",
+        "popupCheckEnabled": false,
+        "isRerun": true,
+        "disabledSections": [
+          "Contact Us",
+          "Status Check"
+        ],
+        "enabledSections": [
+          "Application Flow"
+        ]
+      },
+      "executionIds": [
+        "4e9058ef-5856-407a-abd4-d24e7b80b2a0"
+      ]
     }
   ],
   "executionsById": {
@@ -1910,6 +1995,492 @@
       "failedStep": "",
       "startTime": null,
       "endTime": "2026-12-08T22:33:14.978Z"
+    },
+    "89c8a741-c690-4c5e-968b-3cdb0155f807": {
+      "id": "89c8a741-c690-4c5e-968b-3cdb0155f807",
+      "sessionId": "8655cba7-a08c-43c1-a119-0df0d493c7d4",
+      "testScript": "djibouti-evisa.spec.ts",
+      "testName": "checks each order id + passport number and asserts the status shown on the page",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "STOPPED",
+      "retries": 0,
+      "enabledSections": [
+        "Application Flow",
+        "Status Check",
+        "Contact Us"
+      ],
+      "disabledSections": [],
+      "duration": 177.3,
+      "paymentUrl": "about:blank",
+      "capturedUrls": [
+        "https://online.djibouti-evisa.com/apply-evisa/",
+        "https://online.djibouti-evisa.com/application-status/",
+        "https://online.djibouti-evisa.com/complete-ongoing-application/",
+        "https://online.djibouti-evisa.com/document-upload/REowMDQzMzE5RUVZ/",
+        "https://online.djibouti-evisa.com/visa-payment/REowMDQzMzE5RUVZ/"
+      ],
+      "urlHistory": [
+        {
+          "url": "https://online.djibouti-evisa.com/apply-evisa/",
+          "timestamp": "2026-12-09 05:10:22",
+          "label": "Initial Navigation"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "timestamp": "2026-12-09 05:10:31",
+          "label": "Direct Verification (preview): application-status"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "timestamp": "2026-12-09 05:10:43",
+          "label": "Direct Verification (preview): complete-ongoing-application"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/document-upload/REowMDQzMzE5RUVZ/",
+          "timestamp": "2026-12-09 05:10:57",
+          "label": "Redirect / Step 4"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "timestamp": "2026-12-09 05:11:09",
+          "label": "Direct Verification (document-upload): application-status"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "timestamp": "2026-12-09 05:11:21",
+          "label": "Direct Verification (document-upload): complete-ongoing-application"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/visa-payment/REowMDQzMzE5RUVZ/",
+          "timestamp": "2026-12-09 05:11:35",
+          "label": "Redirect / Step 7"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "timestamp": "2026-12-09 05:11:41",
+          "label": "Direct Verification (payment): application-status"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "timestamp": "2026-12-09 05:11:53",
+          "label": "Direct Verification (payment): complete-ongoing-application"
+        },
+        {
+          "url": "https://online.djibouti-evisa.com/visa-payment/REowMDQzMzE5RUVZ/",
+          "timestamp": "2026-12-08 23:42:06",
+          "label": "Final / Payment Page"
+        }
+      ],
+      "screenshotPath": "/screenshots/2026-12-09_05-10-09/djibouti-evisa/djibouti-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+      "error": "Stopped by user",
+      "failedStep": "",
+      "startTime": "2026-12-17T23:12:52.286Z",
+      "endTime": "2026-12-17T23:13:14.809Z",
+      "testOnLogin": false,
+      "loginAuthMode": "",
+      "loginStatus": "SKIPPED",
+      "loginError": "",
+      "popupCheckEnabled": false,
+      "popupCheckStatus": "SKIPPED",
+      "popupCheckReason": "",
+      "popupCheckResults": [],
+      "sectionsRun": [
+        "Application Flow",
+        "Status Check",
+        "Contact Us"
+      ],
+      "sectionHashes": {
+        "Application Flow": "a84f42fa00d2",
+        "Status Check": "452cf7f824e0",
+        "Contact Us": "7684971e5542"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/01-registration-filled.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/02-application-detail-filled.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/03-preview-page.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-application-status.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-complete-ongoing-application.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/06-document-uploaded.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-application-status.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-complete-ongoing-application.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/09-payment-page.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-application-status.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-complete-ongoing-application.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-1-applicationstatus-assertion-under-review.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-2-applicationstatus-assertion-processing.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-3-applicationstatus-assertion-success.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-4-applicationstatus-assertion-cancel.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-5-applicationstatus-assertion-rejected.png",
+        "/screenshots/2026-12-09_05-10-09/djibouti-evisa/djibouti-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [
+        {
+          "stage": "preview",
+          "slug": "application-status",
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/apply-evisa/?a=edit&o=REowMDQzMzE5RUVZ",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-application-status.png"
+        },
+        {
+          "stage": "preview",
+          "slug": "complete-ongoing-application",
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/apply-evisa/?a=edit&o=REowMDQzMzE5RUVZ",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-complete-ongoing-application.png"
+        },
+        {
+          "stage": "document-upload",
+          "slug": "application-status",
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/document-upload/REowMDQzMzE5RUVZ/",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-application-status.png"
+        },
+        {
+          "stage": "document-upload",
+          "slug": "complete-ongoing-application",
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/document-upload/REowMDQzMzE5RUVZ/",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-complete-ongoing-application.png"
+        },
+        {
+          "stage": "payment",
+          "slug": "application-status",
+          "url": "https://online.djibouti-evisa.com/application-status/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/visa-payment/REowMDQzMzE5RUVZ/",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-application-status.png"
+        },
+        {
+          "stage": "payment",
+          "slug": "complete-ongoing-application",
+          "url": "https://online.djibouti-evisa.com/complete-ongoing-application/",
+          "resolvedUrl": "https://online.djibouti-evisa.com/visa-payment/REowMDQzMzE5RUVZ/?n=30",
+          "success": true,
+          "screenshot": "screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-complete-ongoing-application.png"
+        }
+      ],
+      "testBlocks": [
+        {
+          "title": "online.djibouti-evisa.com — Djibouti Visa Application",
+          "status": "PASS",
+          "duration": 104.8,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-complete-ongoing-application.png",
+          "screenshots": [
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/01-registration-filled.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/02-application-detail-filled.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/03-preview-page.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-application-status.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/preview-complete-ongoing-application.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/06-document-uploaded.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-application-status.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/document-upload-complete-ongoing-application.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/09-payment-page.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-application-status.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/payment-complete-ongoing-application.png"
+          ],
+          "visual": null
+        },
+        {
+          "title": "checks each order id + passport number and asserts the status shown on the page",
+          "status": "PASS",
+          "duration": 72.5,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-09_05-10-09/djibouti-evisa/djibouti-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png",
+          "screenshots": [
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-1-applicationstatus-assertion-under-review.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-2-applicationstatus-assertion-processing.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-3-applicationstatus-assertion-success.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-4-applicationstatus-assertion-cancel.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/status-dj8782696yvy-5-applicationstatus-assertion-rejected.png",
+            "/screenshots/2026-12-09_05-10-09/djibouti-evisa/djibouti-evisa-checks-each-order-id---passport-number-and-asserts-the-status-shown-on-the-page-desktop-chromium-09b-final-landing.png"
+          ],
+          "visual": null
+        }
+      ],
+      "visualSummary": null,
+      "passCount": 2,
+      "failCount": 0,
+      "skipCount": 0
+    },
+    "4e9058ef-5856-407a-abd4-d24e7b80b2a0": {
+      "id": "4e9058ef-5856-407a-abd4-d24e7b80b2a0",
+      "sessionId": "2aaed787-c50b-4131-814f-6d784c339113",
+      "testScript": "india-s-travel.spec.ts",
+      "testName": "india-s-travel.com — India Visa Assistance",
+      "device": "Desktop",
+      "deviceType": "Desktop",
+      "browser": "Chromium",
+      "project": "Desktop-Chromium",
+      "viewport": "N/A",
+      "status": "PASS",
+      "retries": 0,
+      "enabledSections": [
+        "Application Flow"
+      ],
+      "disabledSections": [],
+      "duration": 29.5,
+      "paymentUrl": "https://india-s-travel.com/application-payment/7a5efbe8db5b7092566da85315df3ee8/",
+      "capturedUrls": [
+        "https://india-s-travel.com/application-payment/7a5efbe8db5b7092566da85315df3ee8/"
+      ],
+      "urlHistory": [
+        {
+          "url": "https://india-s-travel.com/application-payment/7a5efbe8db5b7092566da85315df3ee8/",
+          "timestamp": "2026-12-18 19:27:42",
+          "label": "Final / Payment Page"
+        }
+      ],
+      "screenshotPath": "/screenshots/2026-12-19_00-57-11/india-s-travel/07-payment-page.png",
+      "error": "",
+      "failedStep": "",
+      "startTime": "2026-12-18T19:27:12.070Z",
+      "endTime": "2026-12-18T19:27:43.747Z",
+      "testOnLogin": false,
+      "loginAuthMode": "",
+      "loginStatus": "SKIPPED",
+      "loginError": "",
+      "popupCheckEnabled": false,
+      "popupCheckStatus": "SKIPPED",
+      "popupCheckReason": "",
+      "popupCheckResults": [],
+      "sectionsRun": [
+        "Application Flow"
+      ],
+      "sectionHashes": {
+        "Application Flow": "a7de4be2c1d7"
+      },
+      "screenshots": [
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/01-registration-filled.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/02-personal-filled.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/03-address-filled.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/04-family-filled.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/05-reference-filled.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/06-documents-uploaded.png",
+        "/screenshots/2026-12-19_00-57-11/india-s-travel/07-payment-page.png"
+      ],
+      "failureUrl": "N/A",
+      "failureDomPath": "N/A",
+      "contactUsEnabled": false,
+      "contactUsStatus": "SKIPPED",
+      "contactUsScreenshot": "N/A",
+      "contactUsReason": "",
+      "visaStatusUrl": "N/A",
+      "visaStatusScreenshot": "N/A",
+      "completePartiallyUrl": "N/A",
+      "completePartiallyScreenshot": "N/A",
+      "directUrlVerifications": [],
+      "testBlocks": [
+        {
+          "title": "india-s-travel.com — India Visa Assistance",
+          "status": "PASS",
+          "duration": 29.5,
+          "error": "",
+          "failedStep": "",
+          "screenshotPath": "/screenshots/2026-12-19_00-57-11/india-s-travel/07-payment-page.png",
+          "screenshots": [
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/01-registration-filled.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/02-personal-filled.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/03-address-filled.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/04-family-filled.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/05-reference-filled.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/06-documents-uploaded.png",
+            "/screenshots/2026-12-19_00-57-11/india-s-travel/07-payment-page.png"
+          ],
+          "visual": {
+            "status": "CREATED",
+            "blockSlug": "india-s-travel-com-india-visa-assistance",
+            "items": [
+              {
+                "name": "01-registration-filled.png",
+                "slot": "01-registration-filled",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/01-registration-filled.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/01-registration-filled.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/01-registration-filled.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 2747520,
+                "ratio": 0,
+                "width": 1920,
+                "height": 1431,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 1431,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "02-personal-filled.png",
+                "slot": "02-personal-filled",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/02-personal-filled.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/02-personal-filled.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/02-personal-filled.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 4794240,
+                "ratio": 0,
+                "width": 1920,
+                "height": 2497,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 2497,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "03-address-filled.png",
+                "slot": "03-address-filled",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/03-address-filled.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/03-address-filled.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/03-address-filled.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 4076160,
+                "ratio": 0,
+                "width": 1920,
+                "height": 2123,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 2123,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "04-family-filled.png",
+                "slot": "04-family-filled",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/04-family-filled.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/04-family-filled.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/04-family-filled.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 4160640,
+                "ratio": 0,
+                "width": 1920,
+                "height": 2167,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 2167,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "05-reference-filled.png",
+                "slot": "05-reference-filled",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/05-reference-filled.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/05-reference-filled.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/05-reference-filled.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 4584960,
+                "ratio": 0,
+                "width": 1920,
+                "height": 2388,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 2388,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "06-documents-uploaded.png",
+                "slot": "06-documents-uploaded",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/06-documents-uploaded.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/06-documents-uploaded.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/06-documents-uploaded.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 3043200,
+                "ratio": 0,
+                "width": 1920,
+                "height": 1585,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 1585,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              },
+              {
+                "name": "07-payment-page.png",
+                "slot": "07-payment-page",
+                "actualUrl": "/screenshots/2026-12-19_00-57-11/india-s-travel/07-payment-page.png",
+                "baselineRel": "win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/07-payment-page.png",
+                "baselineUrl": "/visual-baselines/win32/Desktop-Chromium/default/india-s-travel/india-s-travel-com-india-visa-assistance/07-payment-page.png",
+                "diffUrl": "",
+                "status": "CREATED",
+                "reason": "baseline automatically created from passing run",
+                "changedPixels": 0,
+                "totalPixels": 3340800,
+                "ratio": 0,
+                "width": 1920,
+                "height": 1740,
+                "baselineWidth": 0,
+                "baselineHeight": 0,
+                "diffWidth": 1920,
+                "diffHeight": 1740,
+                "regions": [],
+                "baselineCreatedAt": "2026-12-18T19:27:43.146Z"
+              }
+            ],
+            "compared": 0,
+            "matches": 0,
+            "mismatches": 0,
+            "created": 7,
+            "unbaselined": 0,
+            "errors": 0
+          }
+        }
+      ],
+      "visualSummary": {
+        "compared": 0,
+        "matches": 0,
+        "mismatches": 0,
+        "created": 7,
+        "unbaselined": 0,
+        "errors": 0,
+        "skipped": 0,
+        "status": "CREATED"
+      },
+      "passCount": 1,
+      "failCount": 0,
+      "skipCount": 0
     }
   },
   "settings": {

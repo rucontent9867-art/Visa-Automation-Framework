@@ -29,7 +29,7 @@ The generator is fully capable of synthesizing and updating **all 4 primary test
 | Test Archetype | Flow Architecture | Golden Reference Standard |
 | :--- | :--- | :--- |
 | **Archetype 1A: Upload-First Dual Page Verification** | Registration → Passport Form → **Doc Upload** → *(Checkpoint 1)* → **Submit & Preview** → *(Checkpoint 2)* → **Confirm & Submit** → **Payment Screen** → *(Checkpoint 3)* | **`azerbaijan-visa.spec.ts`** *(Egypt, Turkey, Armenia, Georgia standard)* |
-| **Archetype 1B: Preview-First Multi-Section Upload** | Registration → Passport Form → **Submit & Preview** → *(Checkpoint 1)* → **Confirm & Submit** → **Multi-Section Uploads** (`passport_form_`, `photo_form_`, etc.) → **Reload/Doc Check** → *(Checkpoint 2)* → **Save & Continue** → **Payment Screen** → *(Checkpoint 3)* | **`bahrain-visa.spec.ts`** *(UK, Ivory Coast, Malawi standard)* |
+| **Archetype 1B: Preview-First Multi-Section Upload** | Registration → Passport Form → **Submit & Preview** → *(Checkpoint 1)* → **Confirm & Submit** → **Multi-Section Uploads** (`passport_form_`, `photo_form_`, etc.) → **Reload/Doc Check** → *(Checkpoint 2)* → **Save & Continue** → **Payment Screen** → *(Checkpoint 3)* | **`bahrain-eta.spec.ts`** *(UK, Ivory Coast, Malawi standard)* |
 | **Archetype 2: Up-to-Payment-Page Only** | Validates form fields, dynamic dates, and file uploads directly to payment screen without opening secondary verification tabs. | Navigates through Registration → Personal Details → Upload → Preview → Payment page. Asserts payment fee header and `dm443790@gmail.com` visibility, captures payment screenshot. |
 | **Archetype 3: Standalone Verification / Status Resumption** | Tests existing or partially completed applications directly on status or resume pages. | Bypasses registration completely. Navigates directly to `/visa-status/` or `/complete-partially/` (or `/application-status/`) with a specified Order ID, verifies tracking info, and captures verification screenshots. |
 
@@ -94,7 +94,7 @@ The generator is fully capable of synthesizing and updating **all 4 primary test
 
 ## 4. Pattern 1: Complete E2E Flow with Simultaneous Dual Page Verification
 
-*(Pattern used in `azerbaijan-visa.spec.ts` and `bahrain-visa.spec.ts`. Capture names below follow the §8 contract.)*
+*(Pattern used in `azerbaijan-visa.spec.ts` and `bahrain-eta.spec.ts`. Capture names below follow the §8 contract.)*
 
 ```typescript
 import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';

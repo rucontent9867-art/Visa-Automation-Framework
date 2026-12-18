@@ -1,36 +1,31 @@
 /**
- * Bahrain Visa Application - E2E Test
+ * Saudi Arabia Visa Application - E2E Test
  *
- * Refactored to use shared baseTest, captcha helper, and stage-ordered lookups.
+ * Refactored to use shared baseTest, captcha helper, and exact date methods.
+ * Starts directly from the application page URL.
  */
 
-import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
-import { getArrivalDate, getPassportExpiryDate } from '../../utils/date';
+import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import {
+    getArrivalDate,
+    getDateOfBirth,
+    getPassportExpiryDate,
+} from '../../utils/date';
 import fs from 'fs';
 import path from 'path';
 
-// ── Portal facts, in one place ───────────────────────────────────────
-const PORTAL = 'https://bahrain-visas.com';
-const LOOKUP_URLS = [
-    `${PORTAL}/application-status/`,
-    `${PORTAL}/complete-application/`,
-];
-const PASSPORT = '111'; // the exact value typed into the application below
+const PORTAL = 'https://saudi-arabia-eta.it.com';
 
-test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
+test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
 
-    // =====================================
-    // SET UP CAPTCHA LISTENER BEFORE NAV
-    // =====================================
+    // ── Captcha listener before nav ──
 
     const captchaPromise = waitForCaptcha(page);
 
 
-    // =====================================
-    // NAVIGATE
-    // =====================================
+    // ── Open application page directly ──
 
-    const response = await page.goto(`${PORTAL}/application/`);
+    const response = await page.goto(`${PORTAL}/registration/`);
     expect(response?.status()).toBe(200);
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
@@ -39,53 +34,54 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
     }
 
 
-    // =====================================
-    // GENERAL DETAILS
-    // =====================================
+    // ── General details ──
 
     await page.getByRole('textbox', { name: 'Name *' })
-        .fill('testing');
+        .fill('Abhijeet');
 
     await page.getByRole('textbox', { name: 'Email ID *' })
         .fill('dm443790@gmail.com');
 
     await page.getByRole('combobox', { name: 'Selected country' })
+        .locator('div')
+        .nth(1)
         .click();
-
     await page.getByRole('combobox', { name: 'Search' })
         .fill('ind');
-
     await page.getByRole('option', { name: 'India +' })
         .click();
 
     await page.getByRole('textbox', { name: 'Phone *' })
-        .fill('9876543210');
+        .fill('98765 43214');
+
+
+    // ── Date fields (Using exact date methods) ──
 
     const arrival = getArrivalDate();
-
-    await page.getByLabel('Arrival Year')
+    await page.getByLabel('Arrival year')
         .selectOption(arrival.year);
-
-    await page.getByLabel('Arrival Month')
+    await page.getByLabel('Arrival month')
         .selectOption(arrival.month);
+    await page.getByLabel('Date of Arrival *')
+        .selectOption(arrival.day);
+
+
+    // ── Nationality ──
 
     await page.locator('#nationality_gen')
-        .selectOption('45');
+        .selectOption('83');
 
 
-    // =====================================
-    // CAPTCHA
-    // =====================================
+    // ── Fill captcha ──
 
-    const captcha = await captchaPromise;
+    const captchaText = await captchaPromise;
+    console.log('Decoded CAPTCHA:', captchaText);
 
-    await page.getByRole('textbox', { name: 'Captcha' })
-        .fill(captcha);
+    await page.getByRole('textbox', { name: 'Captcha text*' })
+        .fill(captchaText);
 
 
-    // =====================================
-    // REGISTER
-    // =====================================
+    // ── Register ──
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '01-registration-filled');
@@ -98,68 +94,56 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
     }
 
     await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
+        name: 'Given/First Name as per'
     }).waitFor();
 
 
-    // =====================================
-    // PASSPORT
-    // =====================================
+    // ── Passport details ──
 
-    await page.getByRole('textbox', {
-        name: 'Name as per Passport',
-        exact: true
-    }).fill('Rupesh');
+    await page.getByRole('textbox', { name: 'Given/First Name as per' })
+        .fill('Abhi');
 
-    const expiry = getPassportExpiryDate();
+    await page.getByRole('textbox', { name: 'Surname as per Passport' })
+        .fill('na');
 
+    // Date of Birth (Auto-calculated: 25 years old)
+    const dob = getDateOfBirth();
+    await page.locator('#yr_dob_0')
+        .selectOption(dob.year);
+    await page.locator('#mon_dob_0')
+        .selectOption(dob.month);
+    await page.locator('#day_dob_0')
+        .selectOption(dob.day);
+
+    // Passport Expiry Date (Auto-calculated: 5 years ahead)
+    const passExp = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
-        .selectOption(expiry.year);
-
+        .selectOption(passExp.year);
     await page.locator('#mon_pass_exp_0')
-        .selectOption(expiry.month);
+        .selectOption(passExp.month);
+    await page.locator('#day_pass_exp_0')
+        .selectOption(passExp.day);
 
     await page.locator('#pass_no_0')
-        .fill(PASSPORT);
+        .fill('111');
 
     await page.locator('#occupation_0')
-        .selectOption('MILITARY');
+        .selectOption('MISSIONARY');
 
-    await page.locator('#emp_designation_0')
-        .fill('testing');
+    await page.locator('#marital_status_0')
+        .selectOption('Married');
 
-    await page.locator('#emp_address_0')
-        .fill('testing');
+    await page.locator('#address_0')
+        .fill('na');
 
+    await page.locator('#purpose_of_visit_0')
+        .selectOption('Family & Relative');
 
-    // =========================================================================
-    // STAGE-AWARE LOOKUP HELPER
-    // =========================================================================
-    let orderId = '';
-
-    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
-        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
-        const { results } = await verifyDirectUrls(page, {
-            orderId,
-            passportNumber: PASSPORT,
-            stageName: stage,
-            urls: LOOKUP_URLS,
-            waitForCaptcha,
-            networkIdleTimeoutMs: 5000,
-        });
-        for (const r of results) {
-            expect(
-                r.success,
-                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
-            ).toBe(true);
-        }
-    };
+    await page.locator('#accomodation_address_0')
+        .fill('na');
 
 
-    // =====================================
-    // PREVIEW
-    // =====================================
+    // ── Submit & Preview ──
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '02-application-detail-filled');
@@ -171,29 +155,11 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
         console.log('Network never went idle, continuing anyway');
     }
 
-    // The preview page fills #order_id_spn asynchronously after Submit & Preview; wait for it
-    // instead of a fixed 1 s so extraction never races the AJAX that populates it.
-    await page.waitForFunction(() => {
-        const el = document.querySelector('#order_id_spn');
-        return !!el && (el.textContent ?? '').trim().length > 0;
-    }, undefined, { timeout: 60_000 });
-    await page.waitForTimeout(500);
+
+    // ── Confirm & Submit ──
+
+    await page.waitForTimeout(1000);
     await capturescreenshot(page, '03-preview-page');
-
-    // Copy the Order ID once, from the preview page, and reuse it everywhere.
-    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
-    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
-
-    // =========================================================================
-    // DIRECT URL VERIFICATION: PREVIEW STAGE
-    // =========================================================================
-    await checkStage('preview');
-
-
-    // =====================================
-    // CONFIRM & SUBMIT
-    // =====================================
-
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
     try {
@@ -203,42 +169,58 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
     }
 
 
-    // =====================================
-    // UPLOAD FILE
-    // =====================================
+    // ── Wait for dynamic upload page to load ──
 
-    const uploadFile = getUploadFile();
+    await expect(page.locator('[id^="photo_form_"]'))
+        .toBeVisible({ timeout: 15000 });
 
-    const uploadSections = [
-        { idPrefix: 'passport_form_',         label: 'Passport document' },
-        { idPrefix: 'travel_itinerary_form_', label: 'Travel itinerary' },
-        { idPrefix: 'hotel_booking_form_',    label: 'Hotel booking' },
-        { idPrefix: 'funds_form_',            label: 'Proof of funds' },
+
+    // ── Resolve upload file path ──
+
+    // This portal family's /api/ endpoint refuses the 1.8 KB placeholder PNG, so the real
+    // JPEG is tried first (same rule as the UK/Qatar specs on this upload layout).
+    const uploadCandidates = [
+        path.resolve(process.cwd(), 'tests', 'assets', '10kb.jpg'),
+        path.resolve(__dirname, '..', '..', 'debug-chromium-desktop.png'),
+        path.resolve(process.cwd(), 'debug-chromium-desktop.png'),
     ];
 
-    for (const section of uploadSections) {
-        const sectionLocator = page.locator(`[id^="${section.idPrefix}"]`);
-        await sectionLocator
-            .locator('input[type="file"]')
-            .setInputFiles(uploadFile);
-        await expect(sectionLocator).toContainText(/Uploaded/i, { timeout: 30000 });
-        console.log(`${section.label} uploaded`);
+    const uploadFilePath = uploadCandidates.find(
+        candidate => fs.existsSync(candidate)
+    );
+
+    if (!uploadFilePath) {
+        throw new Error(
+            `No upload file found. Checked: ${uploadCandidates.join(', ')}`
+        );
     }
 
 
-    // =========================================================================
-    // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
-    // =========================================================================
-    await page.reload();
+    // ── Upload files with validation ──
+
+    const uploadSections = [
+        'photo_form_',
+        'passport_form_'
+    ];
+
+    for (const section of uploadSections) {
+        const sectionLocator = page.locator(`[id^="${section}"]`);
+
+        await sectionLocator
+            .locator('input[type="file"]')
+            .setInputFiles(uploadFilePath);
+
+        await expect(sectionLocator)
+            .toContainText('✓ Uploaded', { timeout: 15000 });
+
+        console.log(`Uploaded: ${section.replace(/_/g, ' ')}`);
+    }
+
+
+    // ── Save & Continue ──
+
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '06-document-uploaded');
-    await checkStage('document-upload');
-
-
-    // =====================================
-    // SAVE & CONTINUE
-    // =====================================
-
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -248,27 +230,33 @@ test('bahrain-visas.com — Bahrain Visa Application', async ({ page, waitForCap
     }
 
 
-    // =====================================
-    // PAYMENT
-    // =====================================
+    // ── Final assertions ──
 
     await expect(
-        page.getByRole('heading', {
-            name: 'Pay Application Processing Fee'
-        })
+        page.getByRole('heading', { name: 'Pay Application Processing Fee' })
     ).toBeVisible({ timeout: 30000 });
+
+    // =========================================================================
+    // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
+    // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
+    // =========================================================================
+    await verifyDirectUrls(page, {
+        stageName: 'payment',
+        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
+        urls: ['/visa-status/', '/complete-partially/'],
+        waitForCaptcha: true,
+        networkIdleTimeoutMs: 5000,
+    });
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '09-payment-page');
 
-    // =========================================================================
-    // DIRECT URL VERIFICATION: PAYMENT STAGE
-    // =========================================================================
-    await checkStage('payment');
-
     await expect(
         page.getByText('dm443790@gmail.com')
     ).toBeVisible();
+
+
+    // ── Payment URL auto-captured by baseTest afterEach ──
 
     console.log(
         `\n================ PAYMENT PAGE URL ================\n` +
@@ -342,7 +330,7 @@ async function firstStatusVisible(root: any, selectors: string[]) {
     return null;
 }
 
-test.describe('Bahrain Visa status verification', () => {
+test.describe('Saudi Arabia Visa status verification', () => {
     test.describe.configure({ retries: 0 });
 
     // @section: Status Check
@@ -351,7 +339,7 @@ test.describe('Bahrain Visa status verification', () => {
 
         const dataPath = path.resolve(process.cwd(), 'tests', 'status-verifications.json');
         const raw = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
-        const portalBlock: StatusPortalBlock | undefined = raw?.portals?.['bahrain-visas'];
+        const portalBlock: StatusPortalBlock | undefined = raw?.portals?.['saudi-arabia-evisa'];
         expect(portalBlock, 'No "bahrain-visas" block in tests/status-verifications.json').toBeTruthy();
 
         const block = portalBlock as StatusPortalBlock;
@@ -524,12 +512,12 @@ test.describe('Bahrain Visa status verification', () => {
 // =====================================
 // SECTION: Contact Us
 // =====================================
-test.describe('Bahrain visa contact form', () => {
+test.describe('Saudi Arabia Evisa contact form', () => {
     test.describe.configure({ retries: 0 });
 
     test('sends one inquiry and displays confirmation', async ({ page }) => {
         const { submitContactUsForm } = await import('../../utils/contactUs');
-        const result = await submitContactUsForm(page, 'bahrain-visa');
-        expect(result.status, result.reason || 'Bahrain Contact Us submission failed').toBe('PASS');
+        const result = await submitContactUsForm(page, 'saudi-arabia-evisa');
+        expect(result.status, result.reason || 'Saudi Arabia Evisa Contact Us submission failed').toBe('PASS');
     });
 });

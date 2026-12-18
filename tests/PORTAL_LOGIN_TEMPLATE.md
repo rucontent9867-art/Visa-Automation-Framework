@@ -67,11 +67,11 @@ registerPortalLogin({
 
 ## Switching Authentication Methods (No Spec Changes Required)
 
-Once a website has `registerPortalLogin(...)`, you can switch between all three login modes anytime from the dashboard (**Login Settings** button next to **Test on Login**):
+Once a website has `registerPortalLogin(...)`, you can switch between the login methods anytime from the dashboard (**Login Settings** button next to **Test on Login**):
 
-1. **Email & Password** — uses the shared email and password saved in `data/login-config.json` (or `PORTAL_LOGIN_EMAIL` / `PORTAL_LOGIN_PASSWORD` env vars). Enable **"Auto-save session after login"** in Login Settings to automatically store a per-portal session file in `.auth/storage-states/<spec-name>.json`.
-2. **Saved Session (`storageState` JSON)** — loads cookies and `localStorage` from a Playwright storage-state JSON (either a per-portal file in `.auth/storage-states/<spec-name>.json` or the global saved session).
-3. **Website Cookies (JSON)** — injects a JSON array of browser cookies directly into the shared browser context.
+1. **Email & Password** — uses the shared email and password saved in `data/login-config.json` (or `PORTAL_LOGIN_EMAIL` / `PORTAL_LOGIN_PASSWORD` env vars). Enable **"Auto-save and refresh a saved session per website"** in Login Settings to store and refresh a per-portal session file in `.auth/storage-states/<spec-name>.json`.
+2. **Saved Session (`storageState` JSON)** — loads cookies, `localStorage`, and saved `sessionStorage` from a Playwright storage-state JSON (either a per-portal file in `.auth/storage-states/<spec-name>.json` or the global saved session). Upload a `.json` file or paste JSON under Advanced. If the saved session is expired and shared credentials exist, the runner falls back to Email & Password login.
+3. **Website Cookies (JSON)** — legacy server support only; not selectable in the dashboard.
 
 ---
 

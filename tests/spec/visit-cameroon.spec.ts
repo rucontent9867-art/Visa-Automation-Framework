@@ -1,4 +1,4 @@
-import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
+import { test, expect, getUploadFile, capturescreenshot, verifyDirectUrls, extractOrderId, registerPortalLogin } from '../../utils/baseTest';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -24,6 +24,81 @@ const PASSPORT = '111'; // the exact value typed into the application below
 // sits earlier in the DOM and opens a question instead of running the lookup — so the form
 // was never submitted. These ids are the real controls, one per page.
 const SUBMIT_BUTTONS = '#check_status_btn, #complete_btn';
+
+// Logged-In Mode ("Test on Login"): the Cameroon dashboard uses a two-step login
+// (email -> Access Dashboard -> password -> Login). Direct JS calls to user_login2()
+// avoid a passkey auto-check race on the button click. Credentials come from Login Settings;
+// a saved session/cookies can also be used. The portal may ask for an image captcha after
+// repeated sign-in attempts; use a saved session in Login Settings if that appears.
+async function isCameroonLoggedIn(page: any): Promise<boolean> {
+    const emailVisible = await page.locator('#crn-email_login').isVisible().catch(() => false);
+    if (emailVisible) return false;
+    const logout = page.locator('.crn-logout-button:visible, #crn-user_logout:visible, .crn-dash-tab-logout:visible').first();
+    if (await logout.isVisible().catch(() => false)) return true;
+    const bodyText = await page.locator('body').innerText().catch(() => '');
+    return /\bLogout\b/i.test(bodyText) && !emailVisible;
+}
+
+async function assertCameroonLoggedIn(page: any): Promise<void> {
+    await expect(page.locator('#crn-email_login')).toBeHidden({ timeout: 15000 });
+    const logout = page.locator('.crn-logout-button:visible, .crn-dash-tab-logout:visible, #crn-user_logout:visible').first();
+    await expect(logout).toBeVisible({ timeout: 15000 });
+}
+
+registerPortalLogin({
+    loginUrl: `${PORTAL}/my-applications-dashboard/`,
+    verifyUrl: `${PORTAL}/my-applications-dashboard/`,
+    verifyLoggedIn: async (page) => {
+        await assertCameroonLoggedIn(page);
+        return true;
+    },
+    async login({ page, credentials }) {
+        await page.goto(`${PORTAL}/my-applications-dashboard/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.locator('#crn-email_login').waitFor({ state: 'visible', timeout: 30000 });
+        if (!(await page.locator('#crn-email_login').isVisible().catch(() => false))) return;
+
+        await page.locator('#crn-email_login').fill(credentials.email);
+        await page.waitForTimeout(1000);
+        await page.evaluate(() => (window as any).user_login2());
+
+        const captchaRow = page.locator('#crn-login_captcha_row');
+        const passwordField = page.locator('#crn-password_login');
+        const stepDeadline = Date.now() + 20000;
+        while (Date.now() < stepDeadline) {
+            if (await passwordField.isVisible().catch(() => false)) break;
+            if (await captchaRow.isVisible().catch(() => false)) {
+                throw new Error('Cameroon login requires the image security check (captcha). Use a saved session in Login Settings.');
+            }
+            await page.waitForTimeout(500);
+        }
+        if (!(await passwordField.isVisible().catch(() => false))) {
+            throw new Error('Cameroon login did not open the password step.');
+        }
+
+        await passwordField.fill(credentials.password);
+        await page.waitForTimeout(300);
+        await page.evaluate(() => (window as any).user_login2());
+
+        const verifyDeadline = Date.now() + 25000;
+        while (Date.now() < verifyDeadline) {
+            if (await captchaRow.isVisible().catch(() => false)) {
+                throw new Error('Cameroon login requires the image security check (captcha). Use a saved session in Login Settings.');
+            }
+            if (await isCameroonLoggedIn(page).catch(() => false)) {
+                await assertCameroonLoggedIn(page);
+                return;
+            }
+            const errorText = (
+                (await page.locator('.crn-forget_email_success').innerText().catch(() => '')) ||
+                (await page.locator('#crn-pass_msg_login').innerText().catch(() => '')) ||
+                (await page.locator('.crn-email_msg_login').innerText().catch(() => ''))
+            ).trim();
+            if (errorText) throw new Error(`Cameroon login failed: ${errorText}`);
+            await page.waitForTimeout(500);
+        }
+        throw new Error('Cameroon login did not reach a signed-in state.');
+    },
+});
 
 test('visit-cameroon.info — Cameroon Visa Application', async ({ page, waitForCaptcha }) => {
     // The flow plus two lookup pages per checkpoint runs past the config's 120 s default: on

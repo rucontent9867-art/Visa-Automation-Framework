@@ -1,4 +1,4 @@
-import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId, registerPortalLogin } from '../../utils/baseTest';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -14,6 +14,79 @@ const LOOKUP_URLS = [
     `${PORTAL}/complete-ongoing-application/`,
 ];
 const PASSPORT = '111'; // the exact value typed into the application below
+
+// Logged-In Mode ("Test on Login"): the Djibouti dashboard uses a two-step login
+// (email -> Continue to Login -> password -> Login). Credentials come from Login Settings;
+// a saved session/cookies can also be used. The portal may ask for an image security check
+// (captcha) after sign-in attempts; when that happens, use a saved session in Login Settings.
+async function isDjiboutiLoggedIn(page: any): Promise<boolean> {
+    const emailVisible = await page.locator('#djb-email_login').isVisible().catch(() => false);
+    if (emailVisible) return false;
+    const logout = page.locator('.djb-dash-tab-logout, .djb-logout-button, a[href*="logout" i], button:has-text("Logout")').first();
+    if (await logout.isVisible().catch(() => false)) return true;
+    const bodyText = await page.locator('body').innerText().catch(() => '');
+    return /\bLogout\b/i.test(bodyText) && !emailVisible;
+}
+
+async function assertDjiboutiLoggedIn(page: any): Promise<void> {
+    await expect(page.locator('#djb-email_login')).toBeHidden({ timeout: 15000 });
+    const logout = page.locator('.djb-logout-button:visible, .djb-mobile-logout-btn:visible, #djb-header-logout:visible').first();
+    await expect(logout).toBeVisible({ timeout: 15000 });
+}
+
+registerPortalLogin({
+    loginUrl: `${PORTAL}/my-applications-dashboard/`,
+    verifyUrl: `${PORTAL}/my-applications-dashboard/`,
+    verifyLoggedIn: async (page) => {
+        await assertDjiboutiLoggedIn(page);
+        return true;
+    },
+    async login({ page, credentials }) {
+        await page.goto(`${PORTAL}/my-applications-dashboard/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.locator('#djb-email_login').waitFor({ state: 'visible', timeout: 30000 });
+        if (!(await page.locator('#djb-email_login').isVisible().catch(() => false))) return;
+
+        await page.locator('#djb-email_login').fill(credentials.email);
+        await page.locator('#djb-login_button').click();
+
+        const captchaRow = page.locator('#djb-login_captcha_row');
+        const passwordField = page.locator('#djb-password_login');
+        const deadline = Date.now() + 20000;
+        while (Date.now() < deadline) {
+            if (await passwordField.isVisible().catch(() => false)) break;
+            if (await captchaRow.isVisible().catch(() => false)) {
+                throw new Error('Djibouti login requires the image security check (captcha). Use a saved session in Login Settings.');
+            }
+            await page.waitForTimeout(500);
+        }
+        if (!(await passwordField.isVisible().catch(() => false))) {
+            throw new Error('Djibouti login did not open the password step.');
+        }
+
+        await passwordField.fill(credentials.password);
+        await page.locator('#djb-login_button').click();
+
+        const verifyDeadline = Date.now() + 25000;
+        while (Date.now() < verifyDeadline) {
+            if (await captchaRow.isVisible().catch(() => false)) {
+                throw new Error('Djibouti login requires the image security check (captcha). Use a saved session in Login Settings.');
+            }
+            const loggedIn = await isDjiboutiLoggedIn(page).catch(() => false);
+            if (loggedIn) {
+                await assertDjiboutiLoggedIn(page);
+                return;
+            }
+            const errorText = (
+                (await page.locator('.djb-forget_email_success').innerText().catch(() => '')) ||
+                (await page.locator('#djb-pass_msg_login').innerText().catch(() => '')) ||
+                (await page.locator('#djb-email_msg_login').innerText().catch(() => ''))
+            ).trim();
+            if (errorText) throw new Error(`Djibouti login failed: ${errorText}`);
+            await page.waitForTimeout(500);
+        }
+        throw new Error('Djibouti login did not reach a signed-in state.');
+    },
+});
 
 test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, waitForCaptcha, getUploadFile }) => {
 

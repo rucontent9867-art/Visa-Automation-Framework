@@ -219,7 +219,7 @@
       "evidence": "screenshots/2026-11-27_05-26-12/egypt-eta/ â€¦ 2026-11-27_05-27-06/egypt-eta/",
       "contactUs": true
     },
-    "evisa-egypt.spec.ts": {
+    "eta-egypt.spec.ts": {
       "verifiedAt": "2026-11-28T21:30:25Z",
       "orderId": "EG6956414NHA",
       "stages": [
@@ -257,7 +257,7 @@
       "evidence": "logs .logs/djibouti-run2.log + .logs/djibouti-contact.log; 37 screenshots",
       "contactUs": true
     },
-    "bahrain-visa.spec.ts": {
+    "bahrain-eta.spec.ts": {
       "verifiedAt": "2026-11-27T16:50:22.000Z",
       "orderId": "BH5118869ISN",
       "stages": [
@@ -466,7 +466,7 @@
       "notes": "The document page is a real, separate stage: Save & Continue posts act=transfer_to_main and then navigates to /visa-payment/<b64>/. Uploads are proven by the page's own <name>_uplod_<applicantId> flag, which the portal sets to 1 only when /api/ answers SUCCESS; the slot thumbnail renders before that response, so one re-upload is normal.",
       "contactUs": true
     },
-    "Kyrgyzstan-evisa.spec.ts": {
+    "kyrgyzstan-evisa.spec.ts": {
       "verifiedAt": "2026-11-27T20:25:23.000Z",
       "orderId": "KG0998069GNO",
       "stages": [
@@ -587,7 +587,7 @@
       "evidence": "screenshots/2026-11-28_05-47-02/israel-evisa/",
       "contactUs": true
     },
-    "cameroon-evisa.spec.ts": {
+    "visit-cameroon.spec.ts": {
       "verifiedAt": "2026-11-30T18:52:49.000Z",
       "orderId": "CM0540996YPE",
       "stages": [
@@ -690,7 +690,7 @@
       "contactUsAt": "2026-12-01T20:55:36.144Z",
       "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
     },
-    "ivory-coast.spec.ts": {
+    "ivory-coast-evisa.spec.ts": {
       "verifiedAt": "2026-11-28T19:25:20Z",
       "orderId": "CI5641191RFM",
       "stages": [
@@ -842,7 +842,7 @@
       "contactUs": "PASS",
       "notes": "Portal https://malawi-evisa.com, entry /apply-evisa/. Lookups: /check-status/ (#application_id_status + #passport_no_status + #chk + #check_status_btn name=check_status) and /complete-partially/. /visa-status/, /track-application/, /application-status/, /apply/, /registration/ and /application/ are 404 here. Redirects: /apply-evisa/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>. VALIDATION TRAP: the portal validates by field type and reports every failure as the same generic \"Please fill correct Detail\" in #show_<field>_<id>. Run 1 died because #accommodation_email_0 (double m, unlike accomodation_0) was filled with \"testing\" and #occupation_0 had no option selected. The spec now fills empty fields by id rule (email -> EMAIL, phone/tel -> PHONE, amount/funds -> 5000, pass_no -> passport), re-sweeps, and repairs from the validator's own #show_* messages before throwing. Document stage: passport, photo, countersigning_person, travel_itinerary â€” 4/4 confirmed by #<name>_uplod_<id> = 1."
     },
-    "mexico.spec.ts": {
+    "mexico-e-visa.spec.ts": {
       "verifiedAt": "2026-11-28T20:21:47Z",
       "orderId": "MX5018785LTI",
       "stages": [
@@ -976,7 +976,7 @@
       "contactUs": "PASS",
       "notes": "Portal https://russian-e-visa.com, entry /russia-e-visa-application/. Lookups: /visa-status/ + /complete-partially/. Redirects: /russia-e-visa-application/?a=edit&o=<b64>, /document-upload/<b64>/, /visa-payment/<b64>/?n=<nationality>. Run 1 died on father_dob_0 / mother_dob_0: those are jQuery-UI text inputs (<input class=\"form-control hasDatepicker\">) validated as dd-mm-yy dates (format read from the page datepicker init), not day/mon/yr selects, so a word like \"testing\" is rejected for ever. valueFor now returns 10-05-1975 for /dob|date/. CAVEAT: the visa-type picker takes the first option matching /holiday|tourist|short/, which on this portal is \"Tourist eVisa for children under 6 years of age\"; the portal accepted it and all three checkpoints passed, but a future run should exclude /child|children|minor|infant/."
     },
-    "botswana-evisa.spec.ts": {
+    "evisa-botswana.spec.ts": {
       "verifiedAt": "2026-11-28T21:30:25Z",
       "orderId": null,
       "partial": true,
@@ -984,7 +984,7 @@
       "watchPage": "PASS",
       "watchPageAt": "2026-11-28T21:30:25Z"
     },
-    "philippines-evisa.spec.ts": {
+    "visa-philippines.spec.ts": {
       "verifiedAt": "2026-11-28T21:30:25Z",
       "orderId": null,
       "partial": true,
@@ -1011,7 +1011,7 @@
       "watchPage": "FAIL",
       "watchPageAt": "2026-11-28T21:30:25Z"
     },
-    "saudi-arabia-evisa.spec.ts": {
+    "saudi-arabia-eta.spec.ts": {
       "verifiedAt": "2026-11-28T21:30:25Z",
       "orderId": null,
       "partial": true,
@@ -1079,7 +1079,7 @@
       "contactUsAt": "2026-12-01T20:55:36.144Z",
       "contactUsNote": "Contact form verified independently on 2026-12-01 (contact-only run 7)"
     },
-    "India-evisa_it.spec.ts": {
+    "india-evisa.spec.ts": {
       "verifiedAt": "2026-12-01T20:55:36.144Z",
       "partial": true,
       "orderId": null,

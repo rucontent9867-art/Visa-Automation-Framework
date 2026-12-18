@@ -31,6 +31,50 @@ function bodyObject(req) {
   return req && req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
 }
 
+function loginReadinessSkipReason(cfg, testScript) {
+  const mode = cfg && cfg.authMode;
+  if (mode === 'storageState') {
+    return `No saved session is configured for ${testScript}. Open Login Settings and save a session for this website.`;
+  }
+  if (mode === 'credentials') {
+    return `Shared email and password are not complete for ${testScript}. Open Login Settings and save both.`;
+  }
+  if (mode === 'cookies') {
+    return `No cookies are configured for ${testScript}. Open Login Settings and add cookies.`;
+  }
+  return `Login settings are not ready for ${testScript}.`;
+}
+
+function withPortalReadiness(config) {
+  if (!config) return config;
+  let loginSupported = {};
+  let specMap = {};
+  try {
+    const scan = sectionDetector.scanAllSections();
+    loginSupported = scan.loginSupported || {};
+    specMap = scan.specMap || {};
+  } catch {}
+  const details = (config.storageStateSummary && Array.isArray(config.storageStateSummary.savedPortalStateDetails))
+    ? config.storageStateSummary.savedPortalStateDetails
+    : [];
+  const portalReadiness = Object.keys(loginSupported)
+    .filter((file) => loginSupported[file])
+    .map((file) => {
+      const specKey = loginConfigService.normalizeSpecKey(file);
+      const saved = details.find((d) => d.key === specKey) || null;
+      const tests = specMap[file] || [];
+      return {
+        specKey,
+        file,
+        title: tests.length && tests[0].title ? tests[0].title : specKey,
+        ready: loginConfigService.isPortalReadyForMode(config, specKey, config.authMode),
+        hasPerPortalState: Boolean(saved),
+        savedAt: saved ? saved.updatedAt : null,
+      };
+    });
+  return { ...config, portalReadiness };
+}
+
 /**
  * Why a specific (spec × browser × device) target has nothing runnable.
  * Incompatibility is section-specific: a Firefox/Android target can still run
@@ -83,6 +127,64 @@ function isPlaywrightAvailable() {
   return available;
 }
 
+function getBrowserInstallStatus() {
+  let chromiumInstalled = false;
+  let firefoxInstalled = false;
+  let webkitInstalled = false;
+
+  const checkBrowserPath = (browserObj, localName) => {
+    try {
+      if (browserObj && browserObj.executablePath() && fs.existsSync(browserObj.executablePath())) {
+        return true;
+      }
+    } catch (e) {}
+    try {
+      const localBrowsers = path.join(process.cwd(), 'node_modules', 'playwright-core', '.local-browsers');
+      if (fs.existsSync(localBrowsers)) {
+        const matches = fs.readdirSync(localBrowsers).filter(d => d.startsWith(localName));
+        if (matches.length > 0) return true;
+      }
+    } catch (e) {}
+    try {
+      const cachePath = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
+      if (fs.existsSync(cachePath)) {
+        const matches = fs.readdirSync(cachePath).filter(d => d.startsWith(localName) || d.includes(localName));
+        if (matches.length > 0) return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  try {
+    const { chromium, firefox, webkit } = require('playwright-core');
+    chromiumInstalled = checkBrowserPath(chromium, 'chromium');
+    firefoxInstalled = checkBrowserPath(firefox, 'firefox');
+    webkitInstalled = checkBrowserPath(webkit, 'webkit');
+  } catch (e) {}
+
+  return { chromiumInstalled, firefoxInstalled, webkitInstalled };
+}
+
+function getMissingBrowserNames(browserNames) {
+  const names = Array.isArray(browserNames) ? browserNames : [];
+  const status = getBrowserInstallStatus();
+  const missing = [];
+  if (names.includes('Chromium') && !status.chromiumInstalled) missing.push('Chromium');
+  if (names.includes('Firefox') && !status.firefoxInstalled) missing.push('Firefox');
+  if (names.includes('WebKit') && !status.webkitInstalled) missing.push('WebKit');
+  return missing;
+}
+
+function browserNotInstalledResponse(missing) {
+  const installCmd = missing.map((b) => b.toLowerCase()).join(' ');
+  return {
+    success: false,
+    code: 'BROWSER_NOT_INSTALLED',
+    error: `${missing.join(' and ')} engine is not installed. Install it with: npx playwright install ${installCmd}`,
+    missingBrowsers: missing,
+  };
+}
+
 function readOsFacts() {
   const now = Date.now();
   if (osFactsCache && now - osFactsCache.at < OS_FACTS_TTL_MS) {
@@ -106,41 +208,7 @@ router.get('/health-check', (req, res) => {
     const playwrightAvailable = isPlaywrightAvailable();
 
     // Check installed browser binaries (instant path check, no launch)
-    let chromiumInstalled = false;
-    let firefoxInstalled = false;
-    let webkitInstalled = false;
-
-    const checkBrowserPath = (browserObj, localName) => {
-      try {
-        if (browserObj && browserObj.executablePath() && fs.existsSync(browserObj.executablePath())) {
-          return true;
-        }
-      } catch (e) {}
-      // Fallback check in local .local-browsers folder
-      try {
-        const localBrowsers = path.join(process.cwd(), 'node_modules', 'playwright-core', '.local-browsers');
-        if (fs.existsSync(localBrowsers)) {
-          const matches = fs.readdirSync(localBrowsers).filter(d => d.startsWith(localName));
-          if (matches.length > 0) return true;
-        }
-      } catch (e) {}
-      // Fallback check in default Playwright cache (~/.cache/ms-playwright)
-      try {
-        const cachePath = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
-        if (fs.existsSync(cachePath)) {
-          const matches = fs.readdirSync(cachePath).filter(d => d.startsWith(localName) || d.includes(localName));
-          if (matches.length > 0) return true;
-        }
-      } catch (e) {}
-      return false;
-    };
-
-    try {
-      const { chromium, firefox, webkit } = require('playwright-core');
-      chromiumInstalled = checkBrowserPath(chromium, 'chromium');
-      firefoxInstalled = checkBrowserPath(firefox, 'firefox');
-      webkitInstalled = checkBrowserPath(webkit, 'webkit');
-    } catch (e) {}
+    const { chromiumInstalled, firefoxInstalled, webkitInstalled } = getBrowserInstallStatus();
 
     const isLowMemory = freeMemMB < 600;
     const isLinux = process.platform === 'linux';
@@ -221,12 +289,84 @@ router.get('/system-status', (req, res) => {
 });
 
 // ── GET /api/tests ── list available test files + detected sections
+function normalizePortalHost(value) {
+  let s = String(value || '').trim().toLowerCase();
+  if (!s) return '';
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^\/\//, '');
+  s = s.split(/[/?#]/)[0];
+  s = s.replace(/^www\./, '').replace(/:\d+$/, '');
+  if (!s || !/^[a-z0-9.-]+$/.test(s)) return '';
+  return s;
+}
+
+let _specDomainsCache = { signature: '', domains: {} };
+
+/**
+ * Portal host(s) for every spec file, used by the dashboard "Import from URL" popup.
+ * Reads the PORTAL / BASE_URL style constant from each spec; falls back to the portal
+ * baseUrl in tests/status-verifications.json, then to the first non-example URL in the file.
+ */
+function getSpecDomainsMap(testsDir, files) {
+  const signature = files.map((f) => {
+    try {
+      return `${f}:${fs.statSync(path.join(testsDir, f)).mtimeMs}`;
+    } catch {
+      return `${f}:0`;
+    }
+  }).join('|') + `|status:${(() => {
+    try { return fs.statSync(STATUS_VERIFICATIONS_PATH).mtimeMs; } catch { return 0; }
+  })()}`;
+  if (_specDomainsCache.signature === signature) return _specDomainsCache.domains;
+
+  let statusPortals = {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(STATUS_VERIFICATIONS_PATH, 'utf8'));
+    if (parsed && parsed.portals && typeof parsed.portals === 'object') statusPortals = parsed.portals;
+  } catch {
+    statusPortals = {};
+  }
+
+  const declarationRe = /\b(?:const|let|var)\s+[A-Za-z0-9_$]*(?:PORTAL|BASE_URL|BASEURL|ORIGIN|DOMAIN|SITE_URL|ROOT_URL)[A-Za-z0-9_$]*\s*(?::\s*[^=]+)?=\s*['"`](https?:\/\/[^'"`\s]+)['"`]/gi;
+  const anyUrlRe = /https?:\/\/[^\s'"`<>)]+/gi;
+  const domains = {};
+  for (const file of files) {
+    const found = [];
+    const add = (value) => {
+      const host = normalizePortalHost(value);
+      if (host && !found.includes(host)) found.push(host);
+    };
+    let content = '';
+    try {
+      content = fs.readFileSync(path.join(testsDir, file), 'utf8');
+    } catch {
+      content = '';
+    }
+    for (const m of content.matchAll(declarationRe)) add(m[1]);
+    if (found.length === 0) {
+      const slug = file.replace(/\.(spec|test)\.(ts|js)$/i, '');
+      const entry = statusPortals[slug];
+      if (entry && typeof entry.baseUrl === 'string') add(entry.baseUrl);
+    }
+    if (found.length === 0) {
+      for (const m of content.matchAll(anyUrlRe)) {
+        const host = normalizePortalHost(m[0]);
+        if (!host || host === 'example.com' || host.endsWith('.example.com') || host === 'localhost') continue;
+        add(host);
+        break;
+      }
+    }
+    domains[file] = found;
+  }
+  _specDomainsCache = { signature, domains };
+  return domains;
+}
+
 router.get('/tests', (req, res) => {
   try {
     const testDirRel = process.env.TEST_DIR || './tests/spec';
     const testsDir = path.resolve(process.cwd(), testDirRel);
     if (!fs.existsSync(testsDir)) {
-      return res.json({ tests: [], sections: [], specMap: {}, totalTests: 0 });
+      return res.json({ tests: [], sections: [], specMap: {}, totalTests: 0, domains: {} });
     }
     const files = fs.readdirSync(testsDir)
       .filter((f) => f.endsWith('.spec.ts') || f.endsWith('.spec.js'));
@@ -236,8 +376,10 @@ router.get('/tests', (req, res) => {
       sections: sectionData.sections,
       specMap: sectionData.specMap,
       loginSupported: sectionData.loginSupported || {},
-      loginConfig: loginConfigService.getPublicConfig(),
+      loginConfig: withPortalReadiness(loginConfigService.getPublicConfig()),
       totalTests: sectionData.totalTests,
+      // Portal host(s) per spec file, for the "Import from URL" popup.
+      domains: getSpecDomainsMap(testsDir, files),
       // Per-section traffic-light status: pass | stale | fail | not-run
       statuses: getScriptStatuses(sectionData.specMap),
     });
@@ -336,6 +478,12 @@ router.post('/run', (req, res) => {
           )
         );
 
+    const requestedBrowserNames = Array.from(new Set(requestedTargets.map((t) => t && t.browser).filter(Boolean)));
+    const missingBrowsers = getMissingBrowserNames(requestedBrowserNames);
+    if (missingBrowsers.length > 0) {
+      return res.status(400).json(browserNotInstalledResponse(missingBrowsers));
+    }
+
     const scanAll = sectionDetector.scanAllSections();
     const knownSpecs = new Set(Object.keys(scanAll.specMap || {}));
     const loginSupportedMap = scanAll.loginSupported || {};
@@ -427,6 +575,8 @@ router.post('/run', (req, res) => {
           testScript: target.testScript,
           browser: target.browser,
           device: target.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
           reason,
         };
         skipped.push(skip);
@@ -448,6 +598,20 @@ router.post('/run', (req, res) => {
         continue;
       }
 
+      if (useLoginMode && !loginConfigService.isPortalReadyForMode(loginPublicCfg, target.testScript, loginPublicCfg.authMode)) {
+        const skip = {
+          testScript: target.testScript,
+          browser: target.browser,
+          device: target.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
+          reason: loginReadinessSkipReason(loginPublicCfg, target.testScript),
+        };
+        skipped.push(skip);
+        skippedTargets.push(skip);
+        continue;
+      }
+
       allowedTargets.push({
         ...target,
         enabledSections: resolved.effectiveEnabled,
@@ -456,14 +620,19 @@ router.post('/run', (req, res) => {
     }
 
     if (allowedTargets.length === 0) {
-      const allLoginSkipped = useLoginMode
+      const allLoginNotSetUp = useLoginMode
         && skippedTargets.length > 0
         && skippedTargets.every((s) => /login is not set up/i.test(String(s.reason || '')));
+      const allLoginNotReady = useLoginMode
+        && skippedTargets.length > 0
+        && skippedTargets.every((s) => /login settings|no saved session|shared email and password|no cookies are configured/i.test(String(s.reason || '')));
       return res.status(409).json({
         success: false,
-        error: allLoginSkipped
+        error: allLoginNotSetUp
           ? 'None of the selected websites have a login step set up yet.'
-          : 'No compatible tests available for the selected browser and platform configuration.',
+          : allLoginNotReady
+            ? 'None of the selected websites have login settings ready. Open Login Settings to add the missing login data.'
+            : 'No compatible tests available for the selected browser and platform configuration.',
         skipped,
         skippedTargets,
         sectionSkips,
@@ -579,6 +748,12 @@ router.post('/run-failed', (req, res) => {
     if (body.targets !== undefined && !Array.isArray(body.targets)) {
       return res.status(400).json({ error: 'targets must be an array' });
     }
+    const rerunBrowserNames = Array.from(new Set(targets.map((t) => t && t.browser).filter(Boolean)));
+    const rerunMissingBrowsers = getMissingBrowserNames(rerunBrowserNames);
+    if (rerunMissingBrowsers.length > 0) {
+      return res.status(400).json(browserNotInstalledResponse(rerunMissingBrowsers));
+    }
+
     const rerunScan = sectionDetector.scanAllSections();
     const knownSpecs = new Set(Object.keys(rerunScan.specMap || {}));
     const rerunLoginSupported = rerunScan.loginSupported || {};
@@ -609,9 +784,16 @@ router.post('/run-failed', (req, res) => {
     const finalBatchSize = Number.isFinite(rawBatchSize) ? Math.min(50, Math.max(1, Math.round(rawBatchSize))) : 5;
     const finalTimeouts = timeouts !== undefined ? timeouts : (sessionOptions.timeouts || undefined);
     const finalDisabledSections = body.disabledSections !== undefined ? body.disabledSections : (sessionOptions.disabledSections || []);
+    if (body.enabledSections !== undefined && sectionPolicy.normalizeList(body.enabledSections).length === 0) {
+      return res.status(400).json({ success: false, error: 'Select at least one section.' });
+    }
     // Keep undefined for sessions recorded before section selection existed, so the shared
     // policy falls back to "all allowed sections" instead of treating it as an empty selection.
-    const finalEnabledSections = body.enabledSections !== undefined ? body.enabledSections : sessionOptions.enabledSections;
+    // Older sessions stored an empty array for that legacy case, so treat it the same way.
+    const sessionEnabledSections = Array.isArray(sessionOptions.enabledSections) && sessionOptions.enabledSections.length > 0
+      ? sessionOptions.enabledSections
+      : undefined;
+    const finalEnabledSections = body.enabledSections !== undefined ? body.enabledSections : sessionEnabledSections;
     const finalContactUsEnabled = body.contactUsEnabled !== undefined ? !!body.contactUsEnabled : !!sessionOptions.contactUsEnabled;
     const finalTestOnLogin = body.testOnLogin !== undefined ? !!body.testOnLogin : !!sessionOptions.testOnLogin;
     const finalPopupCheckEnabled = body.popupCheckEnabled !== undefined ? !!body.popupCheckEnabled : !!sessionOptions.popupCheckEnabled;
@@ -652,6 +834,8 @@ router.post('/run-failed', (req, res) => {
           testScript: t.testScript,
           browser: t.browser,
           device: t.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
           reason: describeTargetSkip({
             testScript: t.testScript,
             browser: t.browser,
@@ -675,6 +859,18 @@ router.post('/run-failed', (req, res) => {
         continue;
       }
 
+      if (finalTestOnLogin && !loginConfigService.isPortalReadyForMode(rerunLoginCfg, t.testScript, rerunLoginCfg.authMode)) {
+        skippedTargets.push({
+          testScript: t.testScript,
+          browser: t.browser,
+          device: t.device,
+          enabledSections: resolved.effectiveEnabled,
+          disabledSections: resolved.effectiveDisabled,
+          reason: loginReadinessSkipReason(rerunLoginCfg, t.testScript),
+        });
+        continue;
+      }
+
       runnableTargets.push({
         ...t,
         enabledSections: resolved.effectiveEnabled,
@@ -683,11 +879,19 @@ router.post('/run-failed', (req, res) => {
     }
 
     if (runnableTargets.length === 0) {
+      const allLoginNotSetUp = finalTestOnLogin
+        && skippedTargets.length > 0
+        && skippedTargets.every((s) => /login is not set up/i.test(String(s.reason || '')));
+      const allLoginNotReady = finalTestOnLogin
+        && skippedTargets.length > 0
+        && skippedTargets.every((s) => /login settings|no saved session|shared email and password|no cookies are configured/i.test(String(s.reason || '')));
       return res.status(409).json({
         success: false,
-        error: finalTestOnLogin
+        error: allLoginNotSetUp
           ? 'None of the selected websites have a login step set up yet.'
-          : 'No compatible tests available for the selected browser and platform configuration.',
+          : allLoginNotReady
+            ? 'None of the selected websites have login settings ready. Open Login Settings to add the missing login data.'
+            : 'No compatible tests available for the selected browser and platform configuration.',
         skipped: skippedTargets,
         skippedTargets,
       });
@@ -734,8 +938,16 @@ router.post('/executions/:id/retry', (req, res) => {
 
     const sourceSession = store.getSession(exec.sessionId);
     const sessionOptions = (sourceSession && sourceSession.options) || {};
-    const disabledSections = sessionOptions.disabledSections || [];
-    const enabledSections = sessionOptions.enabledSections;
+    // Prefer this execution's own effective sections. Fall back to the session selection,
+    // treating an empty legacy list as "all allowed sections".
+    const disabledSections = Array.isArray(exec.disabledSections)
+      ? exec.disabledSections
+      : (sessionOptions.disabledSections || []);
+    const enabledSections = Array.isArray(exec.enabledSections) && exec.enabledSections.length > 0
+      ? exec.enabledSections
+      : (Array.isArray(sessionOptions.enabledSections) && sessionOptions.enabledSections.length > 0
+        ? sessionOptions.enabledSections
+        : undefined);
 
     // Resolve this execution against its own device's allowed sections before retrying.
     const retryResolved = sectionPolicy.resolveSections({
@@ -763,6 +975,11 @@ router.post('/executions/:id/retry', (req, res) => {
       });
     }
 
+    const retryMissingBrowsers = getMissingBrowserNames([exec.browser]);
+    if (retryMissingBrowsers.length > 0) {
+      return res.status(400).json(browserNotInstalledResponse(retryMissingBrowsers));
+    }
+
     const retryTestOnLogin = !!sessionOptions.testOnLogin;
     if (retryTestOnLogin) {
       const retryLoginCfg = loginConfigService.getPublicConfig();
@@ -777,6 +994,13 @@ router.post('/executions/:id/retry', (req, res) => {
         return res.status(409).json({
           success: false,
           error: `${exec.testScript}: Login is not set up for this website yet.`,
+        });
+      }
+      if (!loginConfigService.isPortalReadyForMode(retryLoginCfg, exec.testScript, retryLoginCfg.authMode)) {
+        return res.status(409).json({
+          success: false,
+          code: 'LOGIN_NOT_CONFIGURED',
+          error: `${exec.testScript}: ${loginReadinessSkipReason(retryLoginCfg, exec.testScript)}`,
         });
       }
     }
@@ -1519,7 +1743,7 @@ router.get('/generator/events', (req, res) => {
 // ── Logged-In Mode ("Test on Login") Settings API ──
 router.get('/login-config', (req, res) => {
   try {
-    res.json({ success: true, config: loginConfigService.getPublicConfig() });
+    res.json({ success: true, config: withPortalReadiness(loginConfigService.getPublicConfig()) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1527,7 +1751,7 @@ router.get('/login-config', (req, res) => {
 
 router.post('/login-config', (req, res) => {
   try {
-    const config = loginConfigService.saveConfig(bodyObject(req));
+    const config = withPortalReadiness(loginConfigService.saveConfig(bodyObject(req)));
     res.json({ success: true, config });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -1536,7 +1760,7 @@ router.post('/login-config', (req, res) => {
 
 router.delete('/login-config/storage-state/:specKey', (req, res) => {
   try {
-    const config = loginConfigService.deleteSavedPortalStorageState(req.params.specKey);
+    const config = withPortalReadiness(loginConfigService.deleteSavedPortalStorageState(req.params.specKey));
     res.json({ success: true, config });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });

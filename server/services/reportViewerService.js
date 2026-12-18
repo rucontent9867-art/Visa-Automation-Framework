@@ -345,7 +345,7 @@ const esc = (v) =>
 const stripAnsi = (v) => String(v || '').replace(/\u001b\[[0-9;]*m/g, '');
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : Number(v) || 0);
 
-/** "Kyrgyzstan-evisa.spec.ts" -> "Kyrgyzstan Evisa", for the table's script column. */
+/** "kyrgyzstan-evisa.spec.ts" -> "Kyrgyzstan Evisa", for the table's script column. */
 function prettyScript(file) {
   return String(file || '')
     .replace(/\.spec\.ts$/, '')
@@ -407,6 +407,7 @@ function stageLabel(file, fallback) {
 /** How a capture relates to the run, when the filename does not say. */
 function captureRole(file) {
   const lower = String(file || '').toLowerCase();
+  if (lower.includes('login-dashboard')) return 'Login';
   if (lower.includes('contact')) return 'Contact Us';
   if (lower.includes('visa-status') || lower.includes('complete-partially')) return 'Lookup';
   if (lower.includes('failed')) return 'Failure';
@@ -661,17 +662,50 @@ function sectionsRunFor(exec, enabledSections) {
   return canonical.filter((name) => enabled.has(name.toLowerCase()) && specSections.has(name.toLowerCase()));
 }
 
+function sectionStatusesFor(exec, runOptions = {}) {
+  const opts = runOptions || {};
+  // Use the sections that were effective for this execution's browser/device when recorded.
+  const effectiveOptions = {
+    ...opts,
+    enabledSections: Array.isArray(exec.enabledSections) ? exec.enabledSections : opts.enabledSections,
+    disabledSections: Array.isArray(exec.disabledSections) ? exec.disabledSections : opts.disabledSections,
+  };
+  const resolved = sectionStatusResolver.resolveExecutionSections(exec, effectiveOptions);
+  return sectionStatusResolver.orderedSections(resolved, { includeNA: true }).map((s) => ({
+    section: s.section,
+    status: s.status,
+    detail: s.detail,
+    label: sectionStatusResolver.labelFor(s),
+  }));
+}
+
+function sectionChipHtml(name, statusMap) {
+  const entry = statusMap && statusMap.get(String(name || '').toLowerCase());
+  const state = String(entry && entry.status || '').toUpperCase();
+  const cls = state === 'PASS' || state === 'RETRY_PASS' ? ' pass' : state === 'FAIL' ? ' fail' : '';
+  const title = entry ? `${name}: ${entry.label || entry.detail || entry.status}` : String(name || '');
+  return '<span class="section-chip' + cls + '" title="' + escapeHtml(title) + '">' + escapeHtml(name) + '</span>';
+}
+
 function sectionOf(title) {
-  const t = String(title || '');
-  if (/watch page|comment on the video/i.test(t)) return 'Watch Page';
-  if (/contact|inquiry/i.test(t)) return 'Contact Us';
-  return 'Application Flow';
+  return sectionStatusResolver.bucketOf(title);
+}
+
+function isFailureShotName(name) {
+  return /-failed(?:\.[a-z0-9]+)?$/i.test(String(name || '')) || /^test-failed/i.test(String(name || ''));
+}
+
+function isPopupEvidenceName(name) {
+  return /^popup-(?:preview|document)-(?:prompt|unlocked|failed)(?:\.[a-z0-9]+)?$/i.test(String(name || ''));
+}
+
+function isAlwaysEvidenceName(name) {
+  return isFailureShotName(name) || isPopupEvidenceName(name);
 }
 
 function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {}, source = null) {
   const src = normalizeSource(source);
   const screenshotsEnabled = runOptions.enableScreenshotCapture !== false;
-  const isFailureShotName = (name) => /-failed(?:\.[a-z0-9]+)?$/i.test(String(name || '')) || /^test-failed/i.test(String(name || ''));
   // Prefer the spec's own detected section (Application Flow / Status Check / Contact Us …)
   // so a Status Check block is not relabelled as Application Flow by the title heuristic.
   const plannedSections = new Map(
@@ -682,7 +716,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
     const rawBlockShots = (Array.isArray(b.screenshots) ? b.screenshots : []).map((p) => path.basename(String(p)));
     const filteredBlockShots = screenshotsEnabled
       ? rawBlockShots
-      : rawBlockShots.filter((name) => isFailureShotName(name));
+      : rawBlockShots.filter((name) => isAlwaysEvidenceName(name));
     return {
       title: b.title || exec.testName || 'test',
       section: plannedSections.get(b.title) || sectionOf(b.title),
@@ -690,7 +724,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
       durationMs: toMs(b.duration),
       error: stripAnsi(b.error || ''),
       failedStep: b.failedStep || '',
-      screenshot: screenshotsEnabled || isFailureShotName(rawScreenshot) ? rawScreenshot : '',
+      screenshot: screenshotsEnabled || isAlwaysEvidenceName(path.basename(String(rawScreenshot || ''))) ? rawScreenshot : '',
       // The block's own images, so each test in the file gets its own flow (the application
       // test never shows the Contact Us confirmation and vice versa).
       screenshots: filteredBlockShots,
@@ -706,7 +740,7 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
   const collected = collectShots(exec, diskShots, src.shotsUrlPrefix);
   const visibleCollected = screenshotsEnabled
     ? collected
-    : collected.filter((s) => isFailureShotName(s.name));
+    : collected.filter((s) => isAlwaysEvidenceName(s.name));
   const labelledShots = addStatusAssertionLabels(exec, visibleCollected);
   const visualByShot = new Map();
   if (screenshotsEnabled) {
@@ -784,21 +818,17 @@ function buildExecutionModel(exec, diskShots, sessionTimestamp, runOptions = {},
     shots,
     planned: plannedTestsFor(exec.testScript),
     // Shared resolver: N/A vs Not run vs PASS/FAIL, never a fake Application Flow pass.
-    sectionStatuses: (() => {
-      const resolved = sectionStatusResolver.resolveExecutionSections(exec, runOptions);
-      return sectionStatusResolver.orderedSections(resolved, { includeNA: true }).map((s) => ({
-        section: s.section,
-        status: s.status,
-        detail: s.detail,
-        label: sectionStatusResolver.labelFor(s),
-      }));
-    })(),
+    sectionStatuses: sectionStatusesFor(exec, runOptions),
     // Compact summary of which sections this run was configured to execute (user selection
     // intersected with the sections the spec actually declares). Per-section results live in
     // sectionStatuses above; this field is the "intent" view for the report column.
     sectionsRun: sectionsRunFor(
       exec,
-      Array.isArray(runOptions.enabledSections) ? runOptions.enabledSections : exec.enabledSections
+      Array.isArray(exec.enabledSections)
+        ? exec.enabledSections
+        : (Array.isArray(runOptions.enabledSections) && runOptions.enabledSections.length > 0
+          ? runOptions.enabledSections
+          : plannedTestsFor(exec.testScript).map((test) => test.section).filter(Boolean))
     ),
   };
 }
@@ -918,7 +948,7 @@ function diskShotsCached(ts, shotsRoot = SHOTS_ROOT, shotsUrlPrefix = '/screensh
  * The screenshot of the page that actually ran: the payment page for a full application flow,
  * or the Contact Us / Watch Page capture when only that section was executed.
  */
-function previewShotFor(exec) {
+function previewShotFor(exec, screenshotsEnabled = true) {
   const shots = [];
   const push = (shot) => {
     if (!shot || shot === 'N/A') return;
@@ -946,16 +976,30 @@ function previewShotFor(exec) {
       shots.every((shot) => /status[-_]|final-landing/i.test(String(shot))));
   if (statusOnly) return { path: '', kind: '', statusOnly: true };
 
+  const candidates = screenshotsEnabled
+    ? shots
+    : shots.filter((shot) => isAlwaysEvidenceName(path.basename(String(shot))));
+
+  // A failed run shows its failure screenshot, matching the dashboard execution table.
+  if (/^FAIL/i.test(String(exec.status || ''))) {
+    const failedShot = candidates.find((shot) => /-failed\.png$/i.test(String(shot)));
+    if (failedShot) return { path: failedShot, kind: 'Failure Screenshot' };
+  }
+
   const kinds = [
     ['Payment Page', /payment/i],
     ['Contact Us', /contact/i],
     ['Watch Page', /watch|comment/i],
   ];
   for (const [kind, test] of kinds) {
-    const hit = shots.find((shot) => test.test(shot));
+    const hit = candidates.find((shot) => test.test(shot));
     if (hit) return { path: hit, kind };
   }
-  return shots.length ? { path: shots[shots.length - 1], kind: 'Screenshot' } : { path: '', kind: '' };
+  const popupUnlocked = candidates.find((shot) =>
+    /^popup-(?:preview|document)-unlocked\.png$/i.test(path.basename(String(shot)))
+  );
+  if (popupUnlocked) return { path: popupUnlocked, kind: 'Link Popup' };
+  return candidates.length ? { path: candidates[candidates.length - 1], kind: 'Screenshot' } : { path: '', kind: '' };
 }
 
 function localDateKey(value) {
@@ -986,9 +1030,8 @@ function getHub(options = {}) {
     executions += execs.length;
     const ts = session.options && session.options.sessionTimestamp;
     const screenshotsEnabled = !(session.options && session.options.enableScreenshotCapture === false);
-    const isFailureShot = (s) => /-failed(?:\.[a-z0-9]+)?$/i.test(String(s && s.name || '')) || /^test-failed/i.test(String(s && s.name || ''));
     const allSessionDiskShots = diskShotsCached(ts, src.shotsRoot, src.shotsUrlPrefix);
-    const sessionDiskShots = screenshotsEnabled ? allSessionDiskShots : allSessionDiskShots.filter(isFailureShot);
+    const sessionDiskShots = screenshotsEnabled ? allSessionDiskShots : allSessionDiskShots.filter((s) => isAlwaysEvidenceName(s && s.name));
     const diskShots = sessionDiskShots.length;
     let sPass = 0;
     let sFail = 0;
@@ -999,13 +1042,13 @@ function getHub(options = {}) {
       const execUrls = collectUrls(e);
       urls += execUrls.length;
       const portal = String(e.testScript || '').replace(/\.spec\.ts$/, '');
-      const shot = previewShotFor(e);
+      const shot = previewShotFor(e, screenshotsEnabled);
       const visual = screenshotsEnabled
         ? summarizeVisualForExec(e)
         : { status: 'NONE', compared: 0, matches: 0, mismatches: 0, created: 0, unbaselined: 0, errors: 0 };
       scripts.push({
         executionId: e.id,
-        shot: screenshotsEnabled || isFailureShot({ name: shot.path }) ? rewriteShotUrl(shot.path, src.shotsUrlPrefix) : '',
+        shot: screenshotsEnabled || isAlwaysEvidenceName(path.basename(String(shot.path))) ? rewriteShotUrl(shot.path, src.shotsUrlPrefix) : '',
         shotKind: shot.kind,
         statusOnly: shot.statusOnly === true,
         script: e.testScript,
@@ -1051,6 +1094,7 @@ function getHub(options = {}) {
           e,
           Array.isArray(e.enabledSections) ? e.enabledSections : session.options && session.options.enabledSections
         ),
+        sectionStatuses: sectionStatusesFor(e, session.options || {}),
       });
     }
     pass += sPass;
@@ -1074,6 +1118,7 @@ function getHub(options = {}) {
   }
 
   recent.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const latestSession = [...allSessions].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
   const reportPath = path.join(process.cwd(), 'reports', 'execution-report.html');
   const excelPath = path.join(process.cwd(), 'reports', 'test-reports.xlsx');
 
@@ -1085,7 +1130,7 @@ function getHub(options = {}) {
       fail,
       screenshots,
       urls,
-      latestSessionId: recent[0] ? recent[0].id : null,
+      latestSessionId: latestSession ? latestSession.id : null,
     },
     recent: limit === Infinity ? recent : recent.slice(0, limit),
     filterDate: filterDate || null,
@@ -1145,6 +1190,11 @@ a:hover{text-decoration:underline}
 .pill.warn{background:var(--warn-bg);color:var(--warn);border-color:#fde68a}
 .pill.info{background:#eff6ff;color:#1d4ed8;border-color:#c7d7fe}
 .pill.muted{background:var(--muted-bg);color:#475569;border-color:#e2e8f0}
+.prev-run-link{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid #c7d7fe;background:#eff6ff;color:#1d4ed8;text-decoration:none;white-space:nowrap;transition:all .15s ease}
+.prev-run-link:hover{background:#dbeafe;border-color:#93c5fd}
+.section-chip{display:inline-block;padding:2px 8px;margin:1px 2px;font-size:11px;font-weight:700;color:#1e293b;background:#eef2ff;border:1px solid #c7d2fe;border-radius:999px;white-space:nowrap}
+.section-chip.pass{color:#166534;background:#dcfce7;border-color:#86efac}
+.section-chip.fail{color:#991b1b;background:#fee2e2;border-color:#fca5a5}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px}
 .kv .row{min-width:0}
 .kv .k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
@@ -1314,6 +1364,9 @@ function statusPill(status) {
 // Nothing else is listed — no arrival shots, no lookup forms, no failure duplicates, no
 // "other evidence" bucket — so a gap in the numbering is the only thing that needs reading.
 const CAPTURE_POINTS = [
+  // Signed-out login page and the signed-in dashboard, captured by performPortalLogin.
+  // Both belong to the same point so they appear first in the flow, before the application steps.
+  { n: 0, title: 'Login dashboard', note: 'before and after sign-in', names: [/^00[-_]?login[-_]?dashboard/], multiple: true },
   // Legacy capture names (older specs wrote 'registration-page', 'applicant-detail',
   // 'doc-page', ...) are accepted alongside the numbered standard so a historical run's
   // evidence still lands on the right step.
@@ -1335,6 +1388,9 @@ const CAPTURE_POINTS = [
   { n: 14, title: 'Status verification', note: 'lookup result', names: [/^status[-_]/], multiple: true },
   // Diagnostic failure captures taken when a test fails.
   { n: 15, title: 'Failure screenshot', note: 'captured at the moment of failure', names: [/-failed$/i, /^test-failed/], multiple: true },
+  // Phase 2 link credential popup evidence: the prompt and the unlocked page per link.
+  { n: 16, title: 'Link credential popup', note: 'private link opened in a fresh browser context', names: [/^popup-(?:preview|document)-prompt$/], multiple: true },
+  { n: 17, title: 'Link unlocked page', note: 'full page after submitting Order ID and Passport Number', names: [/^popup-(?:preview|document)-unlocked$/], multiple: true },
 ];
 
 /** The shots that belong to the flow, deduplicated and in capture order. */
@@ -1729,7 +1785,70 @@ function testRows(exec, allowVisualPills = true) {
   </table>`;
 }
 
-function executionCard(exec, index, src) {
+// Older runs of the same spec file, for the "Last run" button on each spec card.
+// Only sessions from the same store are searched: live reports look at live sessions,
+// archive reports look at the sessions saved in that archive.
+function buildOlderRunMap(model, src) {
+  const map = new Map();
+  let sessions = [];
+  try {
+    sessions = src.store.getAllSessions() || [];
+  } catch {
+    return map;
+  }
+  const sessionTime = (s) => {
+    const t = new Date((s && (s.createdAt || s.completedAt)) || 0).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+  const current = sessions.find((s) => s.id === model.id);
+  if (!current) return map;
+  const currentTime = sessionTime(current);
+  const currentRun = Number(current.runNumber) || 0;
+  const older = sessions
+    .filter((s) => {
+      if (!s || s.id === model.id) return false;
+      const t = sessionTime(s);
+      if (t !== currentTime) return t < currentTime;
+      return (Number(s.runNumber) || 0) < currentRun;
+    })
+    .sort((a, b) => sessionTime(b) - sessionTime(a) || (Number(b.runNumber) || 0) - (Number(a.runNumber) || 0));
+  const candidates = older.map((s) => {
+    let execs = [];
+    try {
+      execs = src.store.getExecutionsForSession(s.id) || [];
+    } catch {
+      execs = [];
+    }
+    return {
+      session: s,
+      execs: execs.filter((e) => !isGhostExecution(e) && !isMissingSectionSkip(e, s.options || {})),
+    };
+  });
+  for (const exec of model.executions || []) {
+    const spec = String(exec.testScript || '');
+    if (!spec) continue;
+    for (const cand of candidates) {
+      const matches = cand.execs.filter((e) => String(e.testScript || '') === spec);
+      if (!matches.length) continue;
+      const target = matches.reduce((latest, e) => {
+        const lt = new Date(latest.endTime || latest.startTime || 0).getTime() || 0;
+        const et = new Date(e.endTime || e.startTime || 0).getTime() || 0;
+        return et >= lt ? e : latest;
+      });
+      map.set(exec.id, {
+        sessionId: cand.session.id,
+        runNumber: cand.session.runNumber,
+        executionId: target.id,
+        createdAt: cand.session.createdAt || cand.session.completedAt || '',
+        status: target.status || '',
+      });
+      break;
+    }
+  }
+  return map;
+}
+
+function executionCard(exec, index, src, olderRun) {
   const sections = flowSections(exec);
   const hasVisibleSteps = sections.some((s) => Array.isArray(s.steps) && s.steps.length > 0);
   const vs = hasVisibleSteps && exec.visualSummary
@@ -1765,6 +1884,16 @@ function executionCard(exec, index, src) {
         <span class="vu-err vu-hidden" data-vu-error role="alert"></span>
       </span>`
     : '';
+  const prevRun = olderRun || null;
+  const prevRunHref = prevRun
+    ? `${src.sessionUrlBase}/${encodeURIComponent(String(prevRun.sessionId))}#exec-${encodeURIComponent(String(prevRun.executionId))}`
+    : '';
+  const prevRunTitle = prevRun
+    ? `Open the last run of ${exec.testScript} in a new tab${prevRun.runNumber != null ? ` (session #${prevRun.runNumber})` : ''}`
+    : '';
+  const prevRunHtml = prevRun
+    ? `<a class="prev-run-link" href="${esc(prevRunHref)}" target="_blank" rel="noopener noreferrer" title="${esc(prevRunTitle)}" onclick="event.stopPropagation()">Last run ↗</a>`
+    : '';
   return `<details class="card exec" id="exec-${esc(exec.id)}">
     <summary class="hd">
       <div>
@@ -1776,13 +1905,14 @@ function executionCard(exec, index, src) {
         } · attempt ${exec.attempts}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto">
-        ${exec.testOnLogin ? `<span class="pill info" title="Logged-in run (${esc(exec.loginAuthMode || 'credentials')})">Logged In${exec.loginStatus && exec.loginStatus !== 'SKIPPED' ? ` · ${esc(exec.loginStatus)}` : ''}</span>` : ''}
+        ${exec.testOnLogin ? `<span class="pill info" title="${esc(`Logged-in run (${exec.loginAuthMode || 'credentials'})${exec.loginError ? ` — ${exec.loginError}` : ''}`)}">Logged In${exec.loginStatus && exec.loginStatus !== 'SKIPPED' ? ` · ${esc(exec.loginStatus)}` : ''}</span>` : ''}
         ${exec.popupCheckEnabled ? `<span class="pill ${tone(exec.popupCheckStatus || 'SKIPPED')}" title="${esc(exec.popupCheckReason || 'Fresh-context link credential popup verification')}">Link Popup · ${esc(exec.popupCheckStatus || 'SKIPPED')}</span>` : ''}
         <span class="pill ok">${exec.passCount} pass</span>
         ${exec.failCount ? `<span class="pill bad">${exec.failCount} fail</span>` : ''}
         ${exec.skipCount ? `<span class="pill muted">${exec.skipCount} skip</span>` : ''}
         ${visualHeaderPills}
         ${updateBaselinesHtml}
+        ${prevRunHtml}
       </div>
     </summary>
     <div class="bd">
@@ -1794,6 +1924,7 @@ function executionCard(exec, index, src) {
         }</div></div>
         <div class="row"><div class="k">Sections run</div><div class="v">${esc((Array.isArray(exec.sectionsRun) && exec.sectionsRun.length ? exec.sectionsRun.join(', ') : '—'))}</div></div>
         <div class="row"><div class="k">User session</div><div class="v">${exec.testOnLogin ? esc(`Logged In (${exec.loginAuthMode || 'credentials'})${exec.loginStatus ? ` · ${exec.loginStatus}` : ''}`) : 'Guest'}</div></div>
+        ${exec.testOnLogin ? `<div class="row"><div class="k">Login result</div><div class="v">${esc(`${exec.loginStatus || 'SKIPPED'}${exec.loginError ? ` — ${exec.loginError}` : ''}`)}</div></div>` : ''}
         ${exec.popupCheckEnabled ? `<div class="row"><div class="k">Link popup check</div><div class="v">${esc(`${exec.popupCheckStatus || 'SKIPPED'}${exec.popupCheckReason ? ` — ${exec.popupCheckReason}` : ''}`)}</div></div>` : ''}
       </div>
 
@@ -1809,20 +1940,29 @@ function executionCard(exec, index, src) {
                    <th style="padding:6px 8px">Popup Dismissed</th>
                    <th style="padding:6px 8px">Full Page Visible</th>
                    <th style="padding:6px 8px">Result</th>
+                   <th style="padding:6px 8px">Evidence</th>
                  </tr>
                </thead>
                <tbody>
                  ${exec.popupCheckResults
-                   .map(
-                     (r) => `<tr style="border-bottom:1px solid #f1f5f9">
+                   .map((r) => {
+                     const shotLink = (raw, label) => {
+                       const u = raw && raw !== 'N/A' ? rewriteShotUrl(String(raw), src.shotsUrlPrefix) : '';
+                       return u
+                         ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline">${label}</a>`
+                         : '';
+                     };
+                     const links = [shotLink(r.promptScreenshot, 'Popup'), shotLink(r.unlockedScreenshot, 'Unlocked')].filter(Boolean).join(' · ');
+                     return `<tr style="border-bottom:1px solid #f1f5f9">
                        <td style="padding:6px 8px;font-weight:600;text-transform:capitalize">${esc(r.kind || 'link')}</td>
                        <td style="padding:6px 8px;word-break:break-all;color:#334155">${esc(r.url || '—')}</td>
                        <td style="padding:6px 8px">${r.popupAppeared ? 'Yes' : 'No'}</td>
                        <td style="padding:6px 8px">${r.popupDisappeared ? 'Yes' : 'No'}</td>
                        <td style="padding:6px 8px">${r.fullPageVisible ? 'Yes' : 'No'}</td>
                        <td style="padding:6px 8px"><span class="pill ${tone(r.status || 'SKIPPED')}">${esc(r.status || 'SKIPPED')}</span>${r.error ? `<div style="color:#b91c1c;margin-top:4px;font-size:11.5px">${esc(r.error)}</div>` : ''}</td>
-                     </tr>`
-                   )
+                       <td style="padding:6px 8px">${links || '—'}</td>
+                     </tr>`;
+                   })
                    .join('')}
                </tbody>
              </table>`
@@ -1947,7 +2087,7 @@ function renderSessionHtml(sessionId, source = null) {
       </div>
     </div>
 
-    ${model.executions.length ? model.executions.map((e, i) => executionCard(e, i, src)).join('') : '<div class="card"><div class="empty">This session has no executions.</div></div>'}
+    ${model.executions.length ? (() => { const olderRuns = buildOlderRunMap(model, src); return model.executions.map((e, i) => executionCard(e, i, src, olderRuns.get(e.id))).join(''); })() : '<div class="card"><div class="empty">This session has no executions.</div></div>'}
 
     <div class="foot">Generated from the session store and the screenshots folder · Freebuff Visa Automation</div>
   </div>
@@ -2745,6 +2885,10 @@ function renderHubHtml(source = null, options = {}) {
           const visualDotHtml = visualMismatchCount > 0
             ? '<a class="rs-visual-dot" href="' + execHref + '" target="session-report-' + escapeHtml(s.id) + '" rel="noopener noreferrer" title="' + escapeHtml(visualMismatchCount + ' screenshot' + (visualMismatchCount === 1 ? '' : 's') + ' failed visual comparison — click to inspect') + '" aria-label="' + escapeHtml(visualMismatchCount + ' screenshot comparison failure' + (visualMismatchCount === 1 ? '' : 's')) + '"><span>' + visualMismatchCount + '</span></a>'
             : '';
+          const popupState = String(r.popupCheckStatus || 'SKIPPED').toUpperCase();
+          const popupBadgeHtml = r.popupCheckEnabled
+            ? '<span class="rs-state ' + (popupState === 'PASS' ? 'ok' : popupState === 'FAIL' ? 'bad' : '') + '" title="' + escapeHtml(r.popupCheckReason || 'Link credential popup check') + '"><i class="fas fa-shield-halved"></i> Link Popup: ' + escapeHtml(popupState) + '</span>'
+            : '';
 
           return '<tr class="rs-row">' +
             '<td class="rs-script">' +
@@ -2762,9 +2906,12 @@ function renderHubHtml(source = null, options = {}) {
               (envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')) +
             '</div></td>' +
             '<td>' + (Array.isArray(r.sectionsRun) && r.sectionsRun.length
-              ? r.sectionsRun.map(function (sec) { return '<span class="section-chip">' + escapeHtml(sec) + '</span>'; }).join(' ')
+              ? (function () {
+                  var statusMap = new Map((Array.isArray(r.sectionStatuses) ? r.sectionStatuses : []).map(function (s) { return [String(s.section || '').toLowerCase(), s]; }));
+                  return r.sectionsRun.map(function (sec) { return sectionChipHtml(sec, statusMap); }).join(' ');
+                })()
               : '<span class="rs-dash">—</span>') + '</td>' +
-            '<td><span class="rs-state-wrap"><span class="rs-state ' + stateClass + '">' + (stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•') + ' ' + escapeHtml(state || 'UNKNOWN') + '</span>' + visualDotHtml + '</span></td>' +
+            '<td><span class="rs-state-wrap"><span class="rs-state ' + stateClass + '">' + (stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•') + ' ' + escapeHtml(state || 'UNKNOWN') + '</span>' + visualDotHtml + popupBadgeHtml + '</span></td>' +
             '<td><span class="rs-attempt">Attempt #' + escapeHtml(r.attempts || 1) + '</span></td>' +
             '<td class="rs-pay">' + (payUrl
               ? '<a href="' + escapeHtml(payUrl) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(payUrl) + '"><i class="fas fa-link"></i> ' + escapeHtml(payUrl.replace(/^https?:\\/\\//, '')) + '</a>'

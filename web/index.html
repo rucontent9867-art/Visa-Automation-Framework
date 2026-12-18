@@ -106,7 +106,7 @@
           </div>
 
           <!-- Options -->
-          <div class="config-group">
+          <div class="config-group exec-params-group">
             <h3><i class="fas fa-sliders"></i> Execution Parameters</h3>
             <div class="option-group">
               <label class="checkbox-label option-tile">
@@ -129,17 +129,17 @@
                         <i class="fas fa-info-circle tooltip-icon"></i>
                         <span class="tooltip-popup tooltip-bottom align-left">
                           <strong>Test on Login:</strong><br>
-                          When checked, websites with a login step sign in once and share that same logged-in browser session across Application Flow, Status Check, and Contact Us. Websites without login yet are skipped safely.
+                          When checked, websites with a login step sign in once and share that same logged-in browser session across Application Flow, Status Check, and Contact Us. Websites without login cannot be selected while Test on Login is checked.
                         </span>
                       </span>
                     </span>
-                    <span class="option-desc">Reuse one logged-in session across all sections</span>
+                    <span class="option-desc">Reuse one session across all sections</span>
                   </div>
                 </label>
                 <div class="login-option-footer">
                   <span class="login-status-pill not-configured" id="loginConfigStatusBadge">Not configured</span>
-                  <button type="button" class="btn btn-secondary btn-xs" id="openLoginConfigBtn">
-                    <i class="fas fa-key"></i> Login Settings
+                  <button type="button" class="btn btn-secondary btn-xs" id="openLoginConfigBtn" title="Login Settings" aria-label="Login Settings">
+                    <i class="fas fa-key"></i> Configure
                   </button>
                 </div>
               </div>
@@ -189,7 +189,7 @@
                 </div>
                 <div class="input-card-body">
                   <input type="number" id="retryCount" value="1" min="0" max="10">
-                  <span class="input-hint">Auto-retry attempts on step failure</span>
+                  <span class="input-hint" title="Auto-retry attempts on step failure">Auto-retry attempts on step failure</span>
                 </div>
               </div>
             </div>
@@ -441,6 +441,9 @@
         </div>
 
         <div class="test-toolbar-actions">
+          <button class="btn btn-sm btn-ghost" id="importUrlBtn" title="Paste portal URLs and select every matching script">
+            <i class="fas fa-link"></i> Import from URL
+          </button>
           <button class="btn btn-sm btn-ghost" id="selectAllBtn" title="Select all visible tests">
             <i class="fas fa-check-double"></i> Select All
           </button>
@@ -846,6 +849,47 @@
           <i class="fas fa-copy"></i> Copy All URLs
         </button>
         <button type="button" class="btn btn-sm btn-primary" id="urlsModalOkBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ IMPORT FROM URL MODAL ═══════════════ -->
+  <div class="modal-backdrop hidden" id="importUrlModal" role="dialog" aria-modal="true" aria-labelledby="importUrlModalTitle">
+    <div class="modal-container" style="max-width: 980px; width: 100%;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="importUrlModalTitle">
+          <i class="fas fa-link" style="color: var(--accent);"></i> Import from URL
+        </h3>
+        <button type="button" class="modal-close-btn" id="closeImportUrlModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px;">
+        <p style="margin: 0; color: var(--text-secondary); font-size: 13px;">
+          Paste one URL or domain per line (full URL or plain domain). Matching scripts appear on the right. Use <strong>Replace Selection</strong> to swap the current selection, or <strong>Add to Selection</strong> to keep the scripts already selected.
+        </p>
+        <div class="import-url-grid">
+          <div class="import-url-panel">
+            <label for="importUrlInput">Portal URLs (one per line)</label>
+            <textarea id="importUrlInput" class="import-url-textarea" spellcheck="false" autocomplete="off"
+              placeholder="united-kingdom-visa.com&#10;https://e-visa-cambodia.com/&#10;lao-evisa"></textarea>
+          </div>
+          <div class="import-url-panel">
+            <label>Scripts selected for testing</label>
+            <div id="importUrlSummary" class="import-url-summary">Paste URLs on the left to see matching scripts.</div>
+            <div id="importUrlResults" class="import-url-results" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <span style="font-size: 12px; color: var(--text-muted);">Already-selected scripts are marked in green. Replace swaps the selection; Add keeps it.</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="cancelImportUrlBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="importUrlAddBtn" disabled title="Add matched scripts to the current selection">
+            <i class="fas fa-plus"></i> Add to Selection
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="importUrlSelectBtn" disabled>
+            <i class="fas fa-check"></i> Replace Selection
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1730,6 +1774,10 @@
           Choose how websites with a login step sign in when <strong>Test on Login</strong> is checked. Credentials, saved sessions, and cookies stay private on this server and are never pushed to GitHub.
         </p>
 
+        <div class="login-method-label">
+          <strong>Sign-in method</strong>
+          <span>The selected tab is the method used when Test on Login is checked.</span>
+        </div>
         <div class="login-mode-tabs" role="tablist" aria-label="Login method">
           <button type="button" class="login-mode-tab active" data-auth-mode="credentials" role="tab" aria-selected="true">
             <i class="fas fa-envelope-open-text"></i> Email &amp; Password
@@ -1737,10 +1785,8 @@
           <button type="button" class="login-mode-tab" data-auth-mode="storageState" role="tab" aria-selected="false">
             <i class="fas fa-floppy-disk"></i> Saved Session
           </button>
-          <button type="button" class="login-mode-tab" data-auth-mode="cookies" role="tab" aria-selected="false">
-            <i class="fas fa-cookie-bite"></i> Cookies
-          </button>
         </div>
+        <div id="loginPortalReadiness" class="login-portal-readiness"></div>
 
         <!-- Mode 1: Shared Email & Password -->
         <div class="login-mode-panel" id="loginPanelCredentials">
@@ -1758,11 +1804,6 @@
               <button type="button" class="btn btn-secondary btn-xs hidden" id="clearLoginPasswordBtn" title="Remove saved password">Clear</button>
             </div>
           </div>
-          <label class="checkbox-label" style="margin-top: 4px; font-size: 12.5px;">
-            <input type="checkbox" id="loginAutoSaveState">
-            <span class="checkmark"></span>
-            <span>Auto-save a reusable login session per website after successful sign-in</span>
-          </label>
         </div>
 
         <!-- Mode 2: Playwright Saved Session (storageState JSON) -->
@@ -1772,13 +1813,28 @@
             <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Saved per-website sessions:</span>
             <div id="loginSavedPortalStatesList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
           </div>
-          <div class="login-field-group">
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-              <label for="loginStorageStateInput">Paste Saved Session JSON (leave blank to keep existing)</label>
-              <button type="button" class="btn btn-secondary btn-xs hidden" id="clearStorageStateBtn">Clear Saved Session</button>
-            </div>
-            <textarea id="loginStorageStateInput" class="login-json-textarea" spellcheck="false" placeholder='{"cookies": [{"name": "session_id", "value": "...", "domain": "example.com", "path": "/"}], "origins": []}'></textarea>
+          <label class="checkbox-label" style="font-size: 12.5px;">
+            <input type="checkbox" id="loginAutoSaveState">
+            <span class="checkmark"></span>
+            <span>Auto-save and refresh a saved session per website after successful sign-in</span>
+          </label>
+          <div class="login-upload-row">
+            <input type="file" id="loginStorageStateFile" accept=".json,application/json" class="hidden">
+            <button type="button" class="btn btn-secondary btn-xs" id="loginStorageStateFileBtn">
+              <i class="fas fa-file-arrow-up"></i> Upload session JSON file
+            </button>
+            <span class="login-upload-note" id="loginStorageStateFileName">Or paste JSON under Advanced.</span>
           </div>
+          <details class="login-advanced">
+            <summary>Advanced: paste Saved Session JSON</summary>
+            <div class="login-field-group" style="margin-top: 8px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <label for="loginStorageStateInput">Paste Saved Session JSON (leave blank to keep existing)</label>
+                <button type="button" class="btn btn-secondary btn-xs hidden" id="clearStorageStateBtn">Clear Saved Session</button>
+              </div>
+              <textarea id="loginStorageStateInput" class="login-json-textarea" spellcheck="false" placeholder='{"cookies": [{"name": "session_id", "value": "...", "domain": "example.com", "path": "/"}], "origins": []}'></textarea>
+            </div>
+          </details>
         </div>
 
         <!-- Mode 3: Direct Cookies JSON -->
@@ -1796,7 +1852,7 @@
         <div id="loginConfigFeedback" class="login-feedback" role="status" aria-live="polite"></div>
       </div>
       <div class="modal-footer" style="justify-content: space-between;">
-        <span style="font-size: 12px; color: var(--text-muted);" id="loginReadyCountNote">Websites without login yet are safely skipped when Test on Login is checked.</span>
+        <span style="font-size: 12px; color: var(--text-muted);" id="loginReadyCountNote">Websites without login cannot be selected while Test on Login is checked.</span>
         <div style="display: flex; gap: 8px;">
           <button type="button" class="btn btn-secondary btn-sm" id="cancelLoginConfigBtn">Close</button>
           <button type="button" class="btn btn-primary btn-sm" id="saveLoginConfigBtn">

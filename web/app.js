@@ -11,6 +11,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const testCount = document.getElementById('testCount');
   const selectAllBtn = document.getElementById('selectAllBtn');
   const deselectAllBtn = document.getElementById('deselectAllBtn');
+  const importUrlBtn = document.getElementById('importUrlBtn');
+  const importUrlModal = document.getElementById('importUrlModal');
+  const importUrlInput = document.getElementById('importUrlInput');
+  const importUrlResults = document.getElementById('importUrlResults');
+  const importUrlSummary = document.getElementById('importUrlSummary');
+  const importUrlSelectBtn = document.getElementById('importUrlSelectBtn');
+  const importUrlAddBtn = document.getElementById('importUrlAddBtn');
+  const closeImportUrlModalBtn = document.getElementById('closeImportUrlModalBtn');
+  const cancelImportUrlBtn = document.getElementById('cancelImportUrlBtn');
   const testSearch = document.getElementById('testSearch');
 
   const runSelectedBtn = document.getElementById('runSelectedBtn');
@@ -110,6 +119,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const clearCookiesBtn = document.getElementById('clearCookiesBtn');
   const loginConfigFeedback = document.getElementById('loginConfigFeedback');
   const loginReadyCountNote = document.getElementById('loginReadyCountNote');
+  const loginPortalReadiness = document.getElementById('loginPortalReadiness');
+  const loginStorageStateFile = document.getElementById('loginStorageStateFile');
+  const loginStorageStateFileBtn = document.getElementById('loginStorageStateFileBtn');
+  const loginStorageStateFileName = document.getElementById('loginStorageStateFileName');
   const loginModeTabs = Array.from(document.querySelectorAll('.login-mode-tab'));
   const loginModePanels = {
     credentials: document.getElementById('loginPanelCredentials'),
@@ -120,7 +133,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // State
   let allTests = [];
   let specLoginSupportedMap = {};
+  let specDomainsMap = {};
   let currentLoginConfig = null;
+  let currentHealthData = null;
   let activeLoginModalMode = 'credentials';
   let selectedTests = new Set();
   let currentSearchTerm = '';
@@ -143,6 +158,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Per-section compatibility for the current browser/device selection, from /api/compatibility.
   let sectionCompatibility = {};
   let compatibilityTimer = null;
+  let compatibilityRequestSeq = 0;
 
   // Section Filter DOM Elements
   const sectionFilterBar = document.getElementById('sectionFilterBar');
@@ -173,12 +189,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const devices = getSelectedDevices();
     const filteredTests = getFilteredTests();
     const selectedCount = selectedTests.size;
+    const selectedRunnableCount = Array.from(selectedTests).filter(isSpecRunnableForCurrentSelection).length;
     const totalCount = allTests.length;
     const hasConfig = browsers.length > 0 && devices.length > 0;
 
     const failedExecs = getFailedExecutions();
     const failedCountNum = failedExecs.length;
     const failedTestFiles = Array.from(new Set(failedExecs.map((e) => e.testScript)));
+    const selectableFailedTestFiles = failedTestFiles.filter(isSpecRunnableForCurrentSelection);
 
     // 1. Run Selected Button
     if (runSelectedBtn) {
@@ -187,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
         runSelectedBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
       } else {
         runSelectedBtn.innerHTML = '<i class="fas fa-play"></i> Run Selected';
-        runSelectedBtn.disabled = isRunActive || selectedCount === 0 || !hasConfig;
+        runSelectedBtn.disabled = isRunActive || selectedRunnableCount === 0 || !hasConfig;
       }
     }
 
@@ -233,8 +251,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 5. Select Failed Button (Test Toolbar)
     if (selectFailedBtn) {
-      if (selectFailedCount) selectFailedCount.textContent = failedTestFiles.length.toString();
-      if (failedTestFiles.length > 0 && !isRunActive) {
+      if (selectFailedCount) selectFailedCount.textContent = selectableFailedTestFiles.length.toString();
+      if (selectableFailedTestFiles.length > 0 && !isRunActive) {
         selectFailedBtn.style.display = 'inline-flex';
         selectFailedBtn.disabled = isStartingRun;
       } else {
@@ -249,6 +267,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (deselectAllBtn) {
       deselectAllBtn.disabled = isRunActive || isStartingRun || selectedCount === 0;
+    }
+    if (importUrlBtn) {
+      importUrlBtn.disabled = isRunActive || isStartingRun || totalCount === 0;
     }
 
     // 7. Stop Execution Button
@@ -279,6 +300,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Helpers ──
   function formatTestTitle(filename) {
+    // Script name follows the portal domain when we know it (for example
+    // saudi-arabia-eta.it.com); the file name stays visible as the sub-label.
+    const domains = specDomainsMap[filename];
+    if (Array.isArray(domains) && domains.length > 0) return domains[0];
     let name = filename.replace(/\.(spec|test)\.(ts|js)$/i, '');
     name = name.replace(/[-_]/g, ' ');
     return name.split(' ')
@@ -320,15 +345,15 @@ document.addEventListener('DOMContentLoaded', () => {
       .map((s) => s.name);
   }
 
-  // Contact Us and Watch Page are desktop-only. The server enforces this; the dashboard
-  // surfaces it so a mobile run does not look like it will execute them.
+  // Status Check, Contact Us and Watch Page are Chromium desktop-only. The server enforces
+  // this; the dashboard surfaces it so a mobile run does not look like it will execute them.
   function getMobileOnlyNote() {
     const devices = getSelectedDevices();
     const hasMobile = devices.some((d) => String(d).toLowerCase() !== 'desktop');
     if (!hasMobile) return '';
-    const desktopOnly = ['Contact Us', 'Watch Page'].filter((name) => enabledSections.has(name));
+    const desktopOnly = ['Status Check', 'Contact Us', 'Watch Page'].filter((name) => enabledSections.has(name));
     if (desktopOnly.length === 0) return '';
-    return `On mobile devices, ${desktopOnly.join(' and ')} ${desktopOnly.length === 1 ? 'is' : 'are'} skipped (desktop-only); those runs use Application Flow only.`;
+    return `On mobile devices, ${desktopOnly.join(', ')} ${desktopOnly.length === 1 ? 'is' : 'are'} skipped (Chromium Desktop only).`;
   }
 
   // ── Section compatibility (Application Flow: everywhere; Contact Us/Watch Page: Chromium Desktop) ──
@@ -369,34 +394,94 @@ document.addEventListener('DOMContentLoaded', () => {
     return Array.from(enabledSections);
   }
 
-  function isSpecRunnableForCurrentSelection(testFile) {
+  function isTestOnLoginChecked() {
+    return Boolean(testOnLoginMode && testOnLoginMode.checked);
+  }
+
+  function hasLoginSupportFor(testFile) {
+    return Boolean(specLoginSupportedMap[testFile]);
+  }
+
+  function getEnabledSectionNames() {
+    return availableSections
+      .filter((sec) => enabledSections.has(sec.name))
+      .map((sec) => sec.name);
+  }
+
+  function getSpecSectionInfo(testFile) {
     const specTests = specSectionsMap[testFile] || [];
-    if (specTests.length === 0) return false;
     const distinctSections = Array.from(new Set(specTests.map((t) => t.section).filter(Boolean)));
-    return distinctSections.some((sec) =>
-      enabledSections.has(sec) &&
-      !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false)
-    );
+    const matchingEnabled = distinctSections.filter((sec) => enabledSections.has(sec));
+    const hasTargetConfig = getSelectedBrowsers().length > 0 && getSelectedDevices().length > 0;
+    const runnableSections = hasTargetConfig
+      ? matchingEnabled.filter((sec) => !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false))
+      : [];
+    const enabledSectionNames = getEnabledSectionNames();
+    const nothingToRun = runnableSections.length === 0;
+    let blockNote = '';
+    if (nothingToRun) {
+      if (distinctSections.length === 0) {
+        blockNote = 'No test blocks detected — cannot be selected';
+      } else if (!hasTargetConfig) {
+        blockNote = 'Select at least one browser and platform — cannot be selected';
+      } else if (matchingEnabled.length === 0) {
+        blockNote = `No ${enabledSectionNames.join(' / ') || 'active section'} block — cannot be selected`;
+      } else {
+        blockNote = `No ${enabledSectionNames.join(' / ') || 'active section'} block for the selected browser/platform — cannot be selected`;
+      }
+    }
+    return { distinctSections, runnableSections, nothingToRun, blockNote };
+  }
+
+  function isSpecRunnableForSections(testFile) {
+    return getSpecSectionInfo(testFile).runnableSections.length > 0;
+  }
+
+  function isSpecRunnableForCurrentSelection(testFile) {
+    if (!isSpecRunnableForSections(testFile)) return false;
+    // In Test on Login mode, scripts without a login test cannot be selected or run.
+    if (isTestOnLoginChecked() && !hasLoginSupportFor(testFile)) return false;
+    return true;
+  }
+
+  function getSelectionBlockMessage(testFile) {
+    const sectionInfo = getSpecSectionInfo(testFile);
+    if (sectionInfo.nothingToRun) {
+      return `${sectionInfo.blockNote.replace(' — cannot be selected', '')}.`;
+    }
+    if (isTestOnLoginChecked() && !hasLoginSupportFor(testFile)) {
+      return 'This script has no login test yet. Turn off Test on Login or choose a Login Ready script.';
+    }
+    return '';
   }
 
   function pruneUnrunnableSelectedTests() {
-    let changed = false;
+    let removed = 0;
     for (const testFile of Array.from(selectedTests)) {
       if (!isSpecRunnableForCurrentSelection(testFile)) {
         selectedTests.delete(testFile);
-        changed = true;
+        removed++;
       }
     }
-    return changed;
+    return removed;
+  }
+
+  function notifyRemovedTests(removed, reason) {
+    if (removed > 0) {
+      showToast(`${removed} script${removed === 1 ? '' : 's'} removed from selection: ${reason}`, 'info');
+    }
   }
 
   async function refreshCompatibility() {
     const sections = getEnabledSections();
     const browsers = getSelectedBrowsers();
     const devices = getSelectedDevices();
+    const requestSeq = ++compatibilityRequestSeq;
     if (sections.length === 0) {
       sectionCompatibility = {};
       renderSectionCheckboxes();
+      renderTestGrid();
+      updateSummary();
       return;
     }
     try {
@@ -406,17 +491,21 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({ sections, browsers, devices }),
       });
       const data = await res.json();
+      if (requestSeq !== compatibilityRequestSeq) return;
       const map = {};
       (data.sections || []).forEach((info) => { map[info.name] = info; });
       sectionCompatibility = map;
     } catch (_) {
+      if (requestSeq !== compatibilityRequestSeq) return;
       sectionCompatibility = {};
     }
-    if (pruneUnrunnableSelectedTests()) {
-      renderTestGrid();
-    }
+    const removed = pruneUnrunnableSelectedTests();
+    // Always repaint cards: section/browser changes can add or clear blocked cards even when
+    // no selected script was removed.
+    renderTestGrid();
     renderSectionCheckboxes();
     updateSummary();
+    notifyRemovedTests(removed, 'no compatible test blocks for the active sections.');
   }
 
   function scheduleCompatibilityRefresh() {
@@ -514,11 +603,12 @@ document.addEventListener('DOMContentLoaded', () => {
       enabledSections.add(sectionName);
     }
     updateBrowserDeviceLockState();
-    pruneUnrunnableSelectedTests();
+    const removed = pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
     scheduleCompatibilityRefresh();
+    notifyRemovedTests(removed, 'no blocks in the active sections.');
     try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
@@ -527,22 +617,24 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!DISABLED_SECTIONS.has(s.name)) enabledSections.add(s.name);
     });
     updateBrowserDeviceLockState();
-    pruneUnrunnableSelectedTests();
+    const removed = pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
     scheduleCompatibilityRefresh();
+    notifyRemovedTests(removed, 'no compatible test blocks for the active sections.');
     try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
   function resetSections() {
     enabledSections = defaultEnabledSections();
     updateBrowserDeviceLockState();
-    pruneUnrunnableSelectedTests();
+    const removed = pruneUnrunnableSelectedTests();
     renderSectionCheckboxes();
     renderTestGrid();
     updateSummary();
     scheduleCompatibilityRefresh();
+    notifyRemovedTests(removed, 'no blocks in the active sections.');
     try { localStorage.setItem('enabledSections', JSON.stringify(Array.from(enabledSections))); } catch (_) {}
   }
 
@@ -664,7 +756,9 @@ document.addEventListener('DOMContentLoaded', () => {
       allTests = data.tests || [];
       availableSections = data.sections || [];
       specSectionsMap = data.specMap || {};
+      specDomainsMap = data.domains || {};
       specLoginSupportedMap = data.loginSupported || {};
+      if (isTestOnLoginChecked()) pruneUnrunnableSelectedTests();
       specStatusMap = data.statuses || {};
       if (data.loginConfig) {
         currentLoginConfig = data.loginConfig;
@@ -774,17 +868,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const titleHighlighted = highlightText(titleFormatted, currentSearchTerm);
       const filenameHighlighted = highlightText(test, currentSearchTerm);
 
-      // Distinct sections inside this spec file
-      const specTests = specSectionsMap[test] || [];
-      const distinctSections = Array.from(new Set(specTests.map(t => t.section)));
-      // Only the enabled sections' test blocks run. A spec with none of them has nothing to
-      // run, so its card says that instead of looking like a normal runnable script.
-      const runnableSections = distinctSections.filter((sec) => enabledSections.has(sec)
-        && !(sectionCompatibility[sec] && sectionCompatibility[sec].compatible === false));
-      const nothingToRun = distinctSections.length === 0 || runnableSections.length === 0;
-      const enabledSectionNames = availableSections
-        .filter((sec) => enabledSections.has(sec.name))
-        .map((sec) => sec.name);
+      // Distinct sections inside this spec file. Only the enabled sections' test blocks run.
+      // A spec with none of them cannot be selected, so its card says why.
+      const { distinctSections, nothingToRun, blockNote } = getSpecSectionInfo(test);
       let sectionBadgesHtml = '';
       if (distinctSections.length > 0) {
         sectionBadgesHtml = `
@@ -820,15 +906,17 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }
 
-      const isLoginModeChecked = Boolean(testOnLoginMode && testOnLoginMode.checked);
-      const hasLoginSupport = Boolean(specLoginSupportedMap[test]);
-      const showLoginPendingNote = isLoginModeChecked && !hasLoginSupport && !nothingToRun;
+      const isLoginModeChecked = isTestOnLoginChecked();
+      const hasLoginSupport = hasLoginSupportFor(test);
+      const loginBlocked = isLoginModeChecked && !hasLoginSupport && !nothingToRun;
+      const cardBlocked = nothingToRun || loginBlocked;
 
       return `
-        <div class="test-card ${isSelected ? 'selected' : ''}${nothingToRun ? ' no-runnable' : ''}" 
+        <div class="test-card ${isSelected ? 'selected' : ''}${nothingToRun ? ' no-runnable' : ''}${loginBlocked ? ' login-blocked' : ''}" 
              data-file="${escapeHtml(test)}" 
              role="checkbox" 
              aria-checked="${isSelected}" 
+             aria-disabled="${cardBlocked}" 
              tabindex="0"
              title="${escapeHtml(titleFormatted)} (${escapeHtml(test)})">
           <div class="test-card-checkbox">
@@ -839,9 +927,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="test-card-filename"><i class="far fa-file-code"></i> ${filenameHighlighted}</div>
             ${sectionBadgesHtml}
             ${nothingToRun
-              ? `<div class="test-card-note"><i class="fas fa-circle-info"></i> No ${escapeHtml(enabledSectionNames.join(' / ') || 'enabled')} block — skipped when a run starts</div>`
-              : showLoginPendingNote
-                ? `<div class="test-card-note login-pending-note"><i class="fas fa-user-slash"></i> Login not set up yet — skipped while Test on Login is checked</div>`
+              ? `<div class="test-card-note"><i class="fas fa-circle-info"></i> ${escapeHtml(blockNote)}</div>`
+              : loginBlocked
+                ? `<div class="test-card-note login-pending-note"><i class="fas fa-user-slash"></i> Login not set up yet — cannot be selected with Test on Login</div>`
                 : ''}
           </div>
         </div>
@@ -857,7 +945,7 @@ document.addEventListener('DOMContentLoaded', () => {
           selectedTests.delete(testFile);
         } else {
           if (!isSpecRunnableForCurrentSelection(testFile)) {
-            showToast('This script has no test block for the active section(s).', 'info');
+            showToast(getSelectionBlockMessage(testFile), 'info');
             return;
           }
           selectedTests.add(testFile);
@@ -899,10 +987,21 @@ document.addEventListener('DOMContentLoaded', () => {
   if (selectAllBtn) {
     selectAllBtn.addEventListener('click', () => {
       if (isRunActive || isStartingRun) return;
-      const visibleTests = getFilteredTests().filter(isSpecRunnableForCurrentSelection);
-      visibleTests.forEach(t => selectedTests.add(t));
+      const visibleTests = getFilteredTests();
+      const selectableTests = visibleTests.filter(isSpecRunnableForCurrentSelection);
+      selectableTests.forEach(t => selectedTests.add(t));
+      const blockedByLogin = isTestOnLoginChecked()
+        ? visibleTests.filter((t) => isSpecRunnableForSections(t) && !hasLoginSupportFor(t)).length
+        : 0;
+      const blockedBySection = visibleTests.filter((t) => !isSpecRunnableForSections(t)).length;
       renderTestGrid();
       updateSummary();
+      const skippedParts = [];
+      if (blockedByLogin > 0) skippedParts.push(`${blockedByLogin} without login`);
+      if (blockedBySection > 0) skippedParts.push(`${blockedBySection} with no matching section blocks`);
+      if (skippedParts.length > 0) {
+        showToast(`Select All skipped ${skippedParts.join(' and ')}.`, 'info');
+      }
     });
   }
 
@@ -913,6 +1012,182 @@ document.addEventListener('DOMContentLoaded', () => {
       renderTestGrid();
       updateSummary();
     });
+  }
+
+  // ── Import from URL ──
+  function normalizeImportHost(value) {
+    let s = String(value || '').trim().toLowerCase();
+    if (!s || s.startsWith('#')) return '';
+    s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^\/\//, '');
+    s = s.split(/[/?#]/)[0];
+    s = s.replace(/^www\./, '').replace(/:\d+$/, '');
+    if (!s || !/^[a-z0-9.-]+$/.test(s)) return '';
+    return s;
+  }
+
+  function importDomainMatches(domain, token) {
+    if (!domain || !token) return false;
+    // Exact host, or short text as a prefix (lao-evisa -> lao-evisa.com).
+    if (domain === token || domain.startsWith(token)) return true;
+    // A full domain also matches a subdomain host (djibouti-evisa.com -> online.djibouti-evisa.com).
+    if (token.includes('.') && domain.endsWith('.' + token)) return true;
+    return false;
+  }
+
+  function getImportUrlMatches() {
+    const rawText = importUrlInput ? importUrlInput.value : '';
+    // One per line, but pasted lists with commas or extra spaces work too.
+    const rawTokens = rawText.split(/[\s,;]+/);
+    const tokens = [];
+    const seen = new Set();
+    for (const raw of rawTokens) {
+      const token = normalizeImportHost(raw);
+      if (!token || seen.has(token)) continue;
+      seen.add(token);
+      tokens.push(token);
+    }
+    const matchedMap = new Map();
+    const unmatched = [];
+    for (const token of tokens) {
+      let hits = 0;
+      for (const test of allTests) {
+        const domains = specDomainsMap[test] || [];
+        if (domains.some((d) => importDomainMatches(d, token))) {
+          hits++;
+          if (!matchedMap.has(test)) matchedMap.set(test, []);
+          matchedMap.get(test).push(token);
+        }
+      }
+      if (hits === 0) unmatched.push(token);
+    }
+    const matchedTests = allTests.filter((t) => matchedMap.has(t));
+    return { tokens, matchedTests, matchedMap, unmatched };
+  }
+
+  function renderImportUrlResults() {
+    if (!importUrlResults || !importUrlSummary) return;
+    const { tokens, matchedTests, matchedMap, unmatched } = getImportUrlMatches();
+    const runnableTests = matchedTests.filter(isSpecRunnableForCurrentSelection);
+    const alreadySelectedCount = runnableTests.filter((t) => selectedTests.has(t)).length;
+    const newCount = runnableTests.length - alreadySelectedCount;
+    const setButtons = () => {
+      if (importUrlSelectBtn) {
+        importUrlSelectBtn.disabled = isRunActive || isStartingRun || runnableTests.length === 0;
+        importUrlSelectBtn.innerHTML = `<i class="fas fa-check"></i> Replace Selection${runnableTests.length ? ` (${runnableTests.length})` : ''}`;
+      }
+      if (importUrlAddBtn) {
+        importUrlAddBtn.disabled = isRunActive || isStartingRun || newCount === 0;
+        importUrlAddBtn.title = newCount === 0 && runnableTests.length > 0
+          ? 'All matched runnable scripts are already selected'
+          : 'Add matched scripts to the current selection';
+        importUrlAddBtn.innerHTML = `<i class="fas fa-plus"></i> Add to Selection${newCount ? ` (${newCount})` : ''}`;
+      }
+    };
+    if (tokens.length === 0) {
+      importUrlSummary.textContent = 'Paste URLs on the left to see matching scripts.';
+      importUrlResults.innerHTML = '<div class="import-url-empty"><i class="fas fa-arrow-left"></i> Paste a list of URLs or domains to match scripts.</div>';
+      setButtons();
+      return;
+    }
+    importUrlSummary.textContent = `${matchedTests.length} script${matchedTests.length === 1 ? '' : 's'} matched · ${runnableTests.length} runnable · ${alreadySelectedCount} already selected · ${tokens.length - unmatched.length}/${tokens.length} URL${tokens.length === 1 ? '' : 's'} matched`;
+    let html = '';
+    if (matchedTests.length === 0) {
+      html += '<div class="import-url-empty"><i class="fas fa-circle-info"></i> No script matches these URLs.</div>';
+    } else {
+      html += matchedTests.map((test) => {
+        const domains = specDomainsMap[test] || [];
+        const matchedTokens = matchedMap.get(test) || [];
+        const runnable = isSpecRunnableForCurrentSelection(test);
+        const isSelected = runnable && selectedTests.has(test);
+        let badge = '';
+        if (!runnable) {
+          const reason = isTestOnLoginChecked() && !hasLoginSupportFor(test)
+            ? 'Skipped: login not ready'
+            : 'Skipped: no runnable section for current selection';
+          badge = `<span class="import-url-item-badge skipped">${escapeHtml(reason)}</span>`;
+        } else if (isSelected) {
+          badge = '<span class="import-url-item-badge selected">✓ Already selected</span>';
+        } else {
+          badge = '<span class="import-url-item-badge new">New</span>';
+        }
+        return `<div class="import-url-item${runnable ? '' : ' skipped'}${isSelected ? ' already-selected' : ''}">
+          <div class="import-url-item-title">${escapeHtml(formatTestTitle(test))}${badge}</div>
+          <div class="import-url-item-file"><i class="far fa-file-code"></i> ${escapeHtml(test)}</div>
+          <div class="import-url-item-meta"><span class="import-url-domain">${escapeHtml(domains.join(', ') || 'no domain')}</span> · matched: ${escapeHtml(matchedTokens.join(', '))}</div>
+        </div>`;
+      }).join('');
+    }
+    if (unmatched.length) {
+      html += `<div class="import-url-unmatched"><i class="fas fa-exclamation-triangle"></i> No script found for: ${escapeHtml(unmatched.join(', '))}</div>`;
+    }
+    importUrlResults.innerHTML = html;
+    setButtons();
+  }
+
+  function openImportUrlModal() {
+    if (!importUrlModal) return;
+    if (isRunActive || isStartingRun) {
+      showToast('Wait for the current run to finish before changing the selection.', 'info');
+      return;
+    }
+    if (importUrlInput) importUrlInput.value = '';
+    renderImportUrlResults();
+    importUrlModal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => { if (importUrlInput) importUrlInput.focus(); }, 0);
+  }
+
+  function closeImportUrlModal() {
+    if (!importUrlModal) return;
+    importUrlModal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  if (importUrlBtn) importUrlBtn.addEventListener('click', openImportUrlModal);
+  if (closeImportUrlModalBtn) closeImportUrlModalBtn.addEventListener('click', closeImportUrlModal);
+  if (cancelImportUrlBtn) cancelImportUrlBtn.addEventListener('click', closeImportUrlModal);
+  if (importUrlModal) {
+    importUrlModal.addEventListener('click', (e) => {
+      if (e.target === importUrlModal) closeImportUrlModal();
+    });
+  }
+  if (importUrlInput) importUrlInput.addEventListener('input', renderImportUrlResults);
+
+  function applyImportUrlMatches(mode) {
+    if (isRunActive || isStartingRun) return;
+    const { matchedTests, unmatched } = getImportUrlMatches();
+    if (matchedTests.length === 0) return;
+    if (mode === 'replace') selectedTests.clear();
+    let added = 0;
+    let already = 0;
+    let blocked = 0;
+    for (const test of matchedTests) {
+      if (!isSpecRunnableForCurrentSelection(test)) {
+        blocked++;
+      } else if (selectedTests.has(test)) {
+        already++;
+      } else {
+        selectedTests.add(test);
+        added++;
+      }
+    }
+    closeImportUrlModal();
+    renderTestGrid();
+    updateSummary();
+    const parts = [mode === 'replace'
+      ? `${added} script${added === 1 ? '' : 's'} selected from URL list (replaced selection)`
+      : `${added} script${added === 1 ? '' : 's'} added from URL list`];
+    if (mode !== 'replace' && already > 0) parts.push(`${already} already selected`);
+    if (blocked > 0) parts.push(`${blocked} skipped (no runnable section or login not ready)`);
+    if (unmatched.length > 0) parts.push(`${unmatched.length} URL${unmatched.length === 1 ? '' : 's'} matched no script`);
+    showToast(parts.join(' · '), added > 0 ? 'success' : 'info');
+  }
+
+  if (importUrlSelectBtn) {
+    importUrlSelectBtn.addEventListener('click', () => applyImportUrlMatches('replace'));
+  }
+  if (importUrlAddBtn) {
+    importUrlAddBtn.addEventListener('click', () => applyImportUrlMatches('add'));
   }
 
   if (selectAllSectionsBtn) {
@@ -929,11 +1204,73 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function getBrowserUnavailableMessage(browserName, health) {
+    const name = String(browserName || '');
+    if (!health || health.apiReachable === false) {
+      return `${name} engine status cannot be checked because the backend is unreachable.`;
+    }
+    if (name === 'Chromium' && !health.chromiumInstalled) {
+      return 'Chromium engine is not installed. Install it with: npx playwright install chromium';
+    }
+    if (name === 'Firefox' && !health.firefoxInstalled) {
+      return 'Firefox engine is not installed. Install it with: npx playwright install firefox';
+    }
+    if (name === 'WebKit' && !health.webkitInstalled) {
+      return 'WebKit engine is not installed. Install it with: npx playwright install webkit';
+    }
+    return '';
+  }
+
+  function updateEngineAvailabilityUI(health) {
+    document.querySelectorAll('.browser-checkbox').forEach((cb) => {
+      const label = cb.closest('.checkbox-label');
+      if (!label) return;
+      const msg = getBrowserUnavailableMessage(cb.value, health);
+      let badge = label.querySelector('.engine-missing-badge');
+      if (msg) {
+        label.classList.add('engine-unavailable');
+        label.title = msg;
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'engine-missing-badge';
+          label.appendChild(badge);
+        }
+        badge.textContent = 'Not installed';
+      } else {
+        label.classList.remove('engine-unavailable');
+        label.removeAttribute('title');
+        if (badge) badge.remove();
+      }
+    });
+  }
+
   // Listen to configuration checkboxes
   document.querySelectorAll('.browser-checkbox, .device-checkbox').forEach(cb => {
-    cb.addEventListener('change', () => {
+    cb.addEventListener('change', async () => {
+      if (cb.classList.contains('browser-checkbox') && cb.checked) {
+        let health = currentHealthData;
+        if (!health) {
+          try {
+            const res = await fetch('/api/health-check');
+            if (res.ok) {
+              health = await res.json();
+              renderHealthStatus(health);
+            }
+          } catch (_) {}
+        }
+        const unavailableMsg = getBrowserUnavailableMessage(cb.value, health);
+        if (unavailableMsg) {
+          cb.checked = false;
+          showToast(unavailableMsg, 'error');
+          updateSummary();
+          return;
+        }
+      }
+      const removed = pruneUnrunnableSelectedTests();
+      renderTestGrid();
       updateSummary();
       scheduleCompatibilityRefresh();
+      notifyRemovedTests(removed, 'no compatible test blocks for the active sections.');
     });
   });
 
@@ -1142,7 +1479,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isRunActive || isStartingRun || !rawTestFiles || rawTestFiles.length === 0) return;
     const testFiles = rawTestFiles.filter(isSpecRunnableForCurrentSelection);
     if (testFiles.length === 0) {
-      showToast('No test scripts contain blocks for the currently selected sections.', 'warning');
+      const blockedByLogin = isTestOnLoginChecked() && rawTestFiles.some((f) => isSpecRunnableForSections(f) && !hasLoginSupportFor(f));
+      showToast(blockedByLogin
+        ? 'None of the selected scripts have a login test yet. Turn off Test on Login or select Login Ready scripts.'
+        : 'No test scripts contain blocks for the currently selected sections.', 'warning');
       return;
     }
 
@@ -1151,6 +1491,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const browsers = getSelectedBrowsers();
     const devices = getSelectedDevices();
+    const unavailableBrowserMsg = browsers.map((b) => getBrowserUnavailableMessage(b, currentHealthData)).find(Boolean);
+    if (unavailableBrowserMsg) {
+      isStartingRun = false;
+      updateButtonStates();
+      showToast(unavailableBrowserMsg, 'error');
+      return;
+    }
     const rawRetries = parseInt(document.getElementById('retryCount')?.value ?? '0', 10);
     const retries = Number.isNaN(rawRetries) ? 0 : Math.min(10, Math.max(0, rawRetries));
     const rawBatchSize = parseInt(document.getElementById('batchSize')?.value || '5', 10);
@@ -1548,7 +1895,9 @@ document.addEventListener('DOMContentLoaded', () => {
         updateSummary();
         updateButtonStates();
       } else {
-        showToast('None of the failed scripts have blocks in the active sections.', 'info');
+        showToast(isTestOnLoginChecked()
+          ? 'None of the failed scripts can be selected: they have no login or no matching section blocks.'
+          : 'None of the failed scripts have blocks in the active sections.', 'info');
       }
     });
   }
@@ -1798,6 +2147,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function getPopupCheckBadgeHtml(exec) {
+    if (!exec || !exec.popupCheckEnabled) return '';
+    const state = String(exec.popupCheckStatus || 'SKIPPED').toUpperCase();
+    const cls = state === 'PASS' ? 'status-PASS' : state === 'FAIL' ? 'status-FAIL' : 'status-SKIPPED';
+    const icon = state === 'PASS' ? 'fa-check-circle' : state === 'FAIL' ? 'fa-times-circle' : 'fa-forward';
+    const reason = exec.popupCheckReason ? ` title="${escapeHtml(exec.popupCheckReason)}"` : '';
+    return `<div style="margin-top:5px"><span class="status-badge ${cls}" style="font-size:10px;padding:3px 8px"${reason}><i class="fas fa-shield-halved"></i> Link Popup: ${escapeHtml(state)}</span></div>`;
+  }
+
   function getDeviceIcon(device) {
     if (/android/i.test(device)) return 'fa-android';
     if (/ios/i.test(device)) return 'fa-apple';
@@ -1920,6 +2278,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (backupsListModal && !backupsListModal.classList.contains('hidden')) {
         closeBackupsModal();
+      }
+      if (importUrlModal && !importUrlModal.classList.contains('hidden')) {
+        closeImportUrlModal();
       }
       if (statusVerificationsModal && !statusVerificationsModal.classList.contains('hidden')) {
         closeStatusVerificationsModal();
@@ -2376,13 +2737,14 @@ document.addEventListener('DOMContentLoaded', () => {
         : '<span class="empty-cell">—</span>';
 
     const statusBadge = getStatusBadgeHtml(exec.status);
+    const popupCheckBadge = getPopupCheckBadgeHtml(exec);
     const sectionsRun = Array.isArray(exec.sectionsRun)
       ? exec.sectionsRun
       : (Array.isArray(exec.sectionStatuses)
           ? exec.sectionStatuses.filter((s) => s && s.status && s.status !== 'N/A').map((s) => s.section)
           : (Array.isArray(exec.enabledSections) ? exec.enabledSections : []));
     const sectionsHtml = sectionsRun.length
-      ? sectionsRun.map((s) => `<span class="section-chip">${escapeHtml(s)}</span>`).join(' ')
+      ? sectionChipsHtml(sectionsRun, exec.sectionStatuses)
       : '<span class="empty-cell">—</span>';
     const durationText = exec.duration != null ? `${exec.duration}s` : '—';
 
@@ -2459,7 +2821,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </td>
       <td>${sectionsHtml}</td>
-      <td>${statusBadge}</td>
+      <td>${statusBadge}${popupCheckBadge}</td>
       <td>${attemptBadge}</td>
       <td>${payUrlHtml}</td>
       <td>${screenshotHtml}</td>
@@ -2512,6 +2874,9 @@ document.addEventListener('DOMContentLoaded', () => {
         timeouts: latest.options.timeouts || null,
         enabledSections: Array.isArray(latest.options.enabledSections) ? latest.options.enabledSections : null,
         disabledSections: Array.isArray(latest.options.disabledSections) ? latest.options.disabledSections : null,
+        testOnLogin: !!latest.options.testOnLogin,
+        loginAuthMode: latest.options.loginAuthMode || '',
+        popupCheckEnabled: !!latest.options.popupCheckEnabled,
       } : null;
       showProgressPanel(
         latest.id,
@@ -2588,6 +2953,22 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
+  // Section chips are green when the section passed and red when it failed.
+  function sectionChipsHtml(sectionsRun, statuses) {
+    const list = Array.isArray(sectionsRun) ? sectionsRun : [];
+    if (!list.length) return '';
+    const map = new Map((Array.isArray(statuses) ? statuses : [])
+      .filter((s) => s && s.section)
+      .map((s) => [String(s.section).toLowerCase(), s]));
+    return list.map((section) => {
+      const entry = map.get(String(section).toLowerCase());
+      const state = String(entry && entry.status || '').toUpperCase();
+      const cls = state === 'PASS' || state === 'RETRY_PASS' ? ' pass' : state === 'FAIL' ? ' fail' : '';
+      const title = entry ? `${section}: ${entry.label || entry.detail || entry.status}` : String(section);
+      return `<span class="section-chip${cls}" title="${escapeHtml(title)}">${escapeHtml(section)}</span>`;
+    }).join(' ');
+  }
+
   function renderReportSession(s) {
     const when = s.createdAt ? new Date(s.createdAt).toLocaleString() : '';
     const rows = (Array.isArray(s.scripts) ? s.scripts : [])
@@ -2604,9 +2985,9 @@ document.addEventListener('DOMContentLoaded', () => {
           </td>
           <td class="rs-env"><div class="rs-env-stack">${envPill('fas fa-desktop', r.device) || envPill('fas fa-desktop', 'Desktop')}${envPill('fab fa-chrome', r.browser) || envPill('fab fa-chrome', 'Chromium')}</div></td>
           <td>${Array.isArray(r.sectionsRun) && r.sectionsRun.length
-            ? r.sectionsRun.map((section) => `<span class="section-chip">${escapeHtml(section)}</span>`).join(' ')
+            ? sectionChipsHtml(r.sectionsRun, r.sectionStatuses)
             : '<span class="rs-dash">—</span>'}</td>
-          <td><span class="rs-state-wrap"><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span>${(Number(r.visualMismatches) || 0) > 0 ? `<a class="rs-visual-dot" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener noreferrer" title="${escapeHtml(`${Number(r.visualMismatches)} screenshot${Number(r.visualMismatches) === 1 ? '' : 's'} failed visual comparison — click to inspect`)}" aria-label="${escapeHtml(`${Number(r.visualMismatches)} screenshot comparison failure${Number(r.visualMismatches) === 1 ? '' : 's'}`)}"><span>${Number(r.visualMismatches)}</span></a>` : ''}</span></td>
+          <td><span class="rs-state-wrap"><span class="rs-state ${stateClass}">${stateClass === 'ok' ? '✓' : stateClass === 'bad' ? '✗' : '•'} ${escapeHtml(state || 'UNKNOWN')}</span>${(Number(r.visualMismatches) || 0) > 0 ? `<a class="rs-visual-dot" href="/reports/session/${encodeURIComponent(s.id)}#exec-${encodeURIComponent(r.executionId)}" target="session-report-${escapeHtml(s.id)}" rel="noopener noreferrer" title="${escapeHtml(`${Number(r.visualMismatches)} screenshot${Number(r.visualMismatches) === 1 ? '' : 's'} failed visual comparison — click to inspect`)}" aria-label="${escapeHtml(`${Number(r.visualMismatches)} screenshot comparison failure${Number(r.visualMismatches) === 1 ? '' : 's'}`)}"><span>${Number(r.visualMismatches)}</span></a>` : ''}${r.popupCheckEnabled ? `<span class="rs-state ${String(r.popupCheckStatus || 'SKIPPED').toUpperCase() === 'PASS' ? 'ok' : String(r.popupCheckStatus || 'SKIPPED').toUpperCase() === 'FAIL' ? 'bad' : ''}" title="${escapeHtml(r.popupCheckReason || 'Link credential popup check')}"><i class="fas fa-shield-halved"></i> Link Popup: ${escapeHtml(String(r.popupCheckStatus || 'SKIPPED').toUpperCase())}</span>` : ''}</span></td>
           <td><span class="rs-attempt">Attempt #${escapeHtml(r.attempts || 1)}</span></td>
           <td class="rs-pay">${r.paymentUrl
             ? `<a href="${safeExternalHref(r.paymentUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(r.paymentUrl)}"><i class="fas fa-link"></i> ${escapeHtml(r.paymentUrl.replace(/^https?:\/\//, ''))}</a>`
@@ -2718,10 +3099,10 @@ document.addEventListener('DOMContentLoaded', () => {
       reportHubData = hub;
       const sessionDates = Array.isArray(hub.availableDates) ? hub.availableDates : [];
       const todayKey = localDateKey(new Date());
-      // First load: open the newest day that actually has runs (never an empty panel), and fall
-      // back to today when the archive is empty.
+      // First load: always open today so the current date is active. Older days stay
+      // available as tabs and in the date search box.
       if (!date) {
-        return loadReportHub(sessionDates[0] || todayKey);
+        return loadReportHub(todayKey);
       }
       // Today is always a tab, even before the first run of the day, so the strip never looks
       // like it is stuck on yesterday.
@@ -3484,13 +3865,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const totalGB = data.totalMemMB ? (data.totalMemMB / 1024).toFixed(1) : '4.0';
 
+      const cpuCores = data.cpuCores || 2;
       if (memoryGuardBadge) {
         if (data.isThrottled) {
-          memoryGuardBadge.textContent = `Throttled: Max ${data.effectiveConcurrency} Safe (${data.freeMemMB}MB Free)`;
+          memoryGuardBadge.textContent = `Throttled: ${data.effectiveConcurrency} Safe`;
+          memoryGuardBadge.title = `Throttled: Max ${data.effectiveConcurrency} Safe (${data.freeMemMB}MB Free)`;
           memoryGuardBadge.style.backgroundColor = '#f59e0b';
           memoryGuardBadge.style.color = '#ffffff';
         } else {
-          memoryGuardBadge.textContent = `Auto-Detected: ${data.recommendedBatch} Safe (${data.cpuCores || 2} vCPU, ${totalGB}GB RAM)`;
+          memoryGuardBadge.textContent = `Auto: ${data.recommendedBatch} Safe · ${totalGB}GB RAM`;
+          memoryGuardBadge.title = `Auto-Detected: ${data.recommendedBatch} Safe (${cpuCores} vCPU, ${totalGB}GB RAM)`;
           memoryGuardBadge.style.backgroundColor = '';
           memoryGuardBadge.style.color = '';
         }
@@ -3498,9 +3882,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (memoryGuardHint) {
         if (data.isThrottled) {
-          memoryGuardHint.textContent = `RAM Safety Guard active: Requested ${data.requestedBatch}, auto-throttling to max ${data.effectiveConcurrency} worker(s) to prevent system freeze.`;
+          memoryGuardHint.textContent = `RAM guard: throttled to ${data.effectiveConcurrency} worker(s).`;
+          memoryGuardHint.title = `RAM Safety Guard active: Requested ${data.requestedBatch}, auto-throttling to max ${data.effectiveConcurrency} worker(s) to prevent system freeze.`;
         } else {
-          memoryGuardHint.textContent = `Auto-calculated ${data.recommendedBatch} parallel workers for your hardware (${data.cpuCores || 2} vCPUs, ${totalGB}GB RAM, ${data.freeMemMB}MB free).`;
+          memoryGuardHint.textContent = `Auto-set for ${cpuCores} vCPU · ${totalGB}GB RAM`;
+          memoryGuardHint.title = `Auto-calculated ${data.recommendedBatch} parallel workers for your hardware (${cpuCores} vCPUs, ${totalGB}GB RAM, ${data.freeMemMB}MB free).`;
         }
       }
     } catch (err) {
@@ -3561,6 +3947,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderHealthStatus(data) {
+    currentHealthData = data;
+    updateEngineAvailabilityUI(data);
     // Determine overall state: 'ready' | 'warning' | 'error' | 'disconnected'
     let state = 'ready';
     let overallText = 'System Ready — Desktop Chromium & core services operational';
@@ -3672,18 +4060,18 @@ document.addEventListener('DOMContentLoaded', () => {
           title: 'Firefox Engine (Optional)',
           subtitle: data.firefoxInstalled
             ? 'Firefox binary ready (Application Flow only)'
-            : 'Optional — used for Application Flow only',
-          status: data.firefoxInstalled ? 'ready' : 'muted',
-          badge: data.firefoxInstalled ? 'Installed' : 'Optional',
+            : 'Not installed — selection is blocked. Run: npx playwright install firefox',
+          status: data.firefoxInstalled ? 'ready' : 'warning',
+          badge: data.firefoxInstalled ? 'Installed' : 'Not Installed',
           icon: 'fa-firefox-browser'
         },
         {
           title: 'WebKit Engine (Optional)',
           subtitle: data.webkitInstalled
             ? 'WebKit Safari ready (Application Flow only)'
-            : 'Optional — used for Application Flow only',
-          status: data.webkitInstalled ? 'ready' : 'muted',
-          badge: data.webkitInstalled ? 'Installed' : 'Optional',
+            : 'Not installed — selection is blocked. Run: npx playwright install webkit',
+          status: data.webkitInstalled ? 'ready' : 'warning',
+          badge: data.webkitInstalled ? 'Installed' : 'Not Installed',
           icon: 'fa-safari'
         },
         {
@@ -5760,7 +6148,84 @@ document.addEventListener('DOMContentLoaded', () => {
   function formatAuthModeLabel(mode) {
     if (mode === 'storageState') return 'Saved Session';
     if (mode === 'cookies') return 'Cookies';
-    return 'Email & Password';
+    return 'Email & Pass';
+  }
+
+  function getLoginReadyEntries() {
+    const files = Object.keys(specLoginSupportedMap || {}).filter((f) => specLoginSupportedMap[f]);
+    return files.map((file) => {
+      const specKey = file.replace(/\.(spec|test)\.(ts|js)$/i, '');
+      const tests = (specSectionsMap && specSectionsMap[file]) || [];
+      const firstTitle = tests.length && tests[0] && tests[0].title ? String(tests[0].title) : '';
+      let label = specKey.split(/[-_]/).filter(Boolean).map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+      if (firstTitle) {
+        const parts = firstTitle.split(/\s[—–-]\s/);
+        if (parts.length > 1 && parts[parts.length - 1].trim()) label = parts[parts.length - 1].trim();
+      }
+      return { file, specKey, label };
+    });
+  }
+
+  function getPortalDisplayName(specKey) {
+    const entry = getLoginReadyEntries().find((e) => e.specKey === specKey);
+    if (entry) return entry.label;
+    return String(specKey || '').split(/[-_]/).filter(Boolean).map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+  }
+
+  function formatSessionAge(iso) {
+    if (!iso) return '';
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return '';
+    const mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins} min ago`;
+    const hrs = Math.round(mins / 60);
+    if (hrs < 48) return `${hrs} hr ago`;
+    return `${Math.round(hrs / 24)} day(s) ago`;
+  }
+
+  function renderPortalLoginReadiness(cfg, mode) {
+    if (!loginPortalReadiness) return;
+    const entries = getLoginReadyEntries();
+    if (entries.length === 0) {
+      loginPortalReadiness.innerHTML = '<span class="login-portal-empty">No login-ready websites found.</span>';
+      return;
+    }
+    const selectedMode = mode || activeLoginModalMode;
+    const summary = (cfg && cfg.storageStateSummary) || {};
+    const savedDetails = Array.isArray(summary.savedPortalStateDetails) ? summary.savedPortalStateDetails : [];
+    const savedList = Array.isArray(summary.savedPortalStates) ? summary.savedPortalStates : [];
+    const previewEmail = loginSharedEmail ? loginSharedEmail.value.trim() : ((cfg && cfg.sharedEmail) || '');
+    const previewHasPwd = Boolean(
+      (loginSharedPassword && loginSharedPassword.value) ||
+      (cfg && (cfg.hasPassword || cfg.passwordFromEnv))
+    );
+    const rows = entries.map((entry) => {
+      let ready = false;
+      let reason = '';
+      let meta = '';
+      if (selectedMode === 'credentials') {
+        ready = Boolean(previewEmail && previewHasPwd);
+        if (!previewEmail) reason = 'Email missing';
+        else if (!previewHasPwd) reason = 'Password missing';
+        else reason = 'Shared account';
+      } else if (selectedMode === 'storageState') {
+        const detail = savedDetails.find((d) => d.key === entry.specKey);
+        const hasFile = savedList.includes(entry.specKey);
+        ready = Boolean((cfg && cfg.hasStorageState) || hasFile);
+        if (ready) reason = hasFile ? 'Session file saved' : 'Shared session';
+        else reason = 'No session file';
+        if (hasFile && detail && detail.updatedAt) meta = ` · updated ${formatSessionAge(detail.updatedAt)}`;
+      } else {
+        ready = Boolean(cfg && Number(cfg.cookieCount || 0) > 0);
+        reason = ready ? 'Cookies ready' : 'No cookies';
+      }
+      return `<div class="login-portal-row">
+        <span class="login-portal-name"><i class="fas fa-globe"></i> ${escapeHtml(entry.label)}</span>
+        <span class="login-portal-status ${ready ? 'ready' : 'missing'}">${ready ? 'Ready' : reason}${escapeHtml(meta)}</span>
+      </div>`;
+    }).join('');
+    loginPortalReadiness.innerHTML = `<div class="login-portal-title">Website readiness for ${escapeHtml(formatAuthModeLabel(selectedMode))}</div>${rows}`;
   }
 
   function updateLoginStatusBadge() {
@@ -5768,15 +6233,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const cfg = currentLoginConfig;
     if (!cfg || !cfg.configured) {
       loginConfigStatusBadge.textContent = 'Not configured';
+      loginConfigStatusBadge.title = 'Not configured';
       loginConfigStatusBadge.className = 'login-status-pill not-configured';
       return;
     }
     loginConfigStatusBadge.textContent = `Ready · ${formatAuthModeLabel(cfg.authMode)}`;
+    loginConfigStatusBadge.title = `Ready · ${formatAuthModeLabel(cfg.authMode)}`;
     loginConfigStatusBadge.className = 'login-status-pill configured';
   }
 
   function setLoginModalMode(mode) {
-    activeLoginModalMode = ['credentials', 'storageState', 'cookies'].includes(mode) ? mode : 'credentials';
+    activeLoginModalMode = ['credentials', 'storageState'].includes(mode) ? mode : 'credentials';
     loginModeTabs.forEach((btn) => {
       const isActive = btn.getAttribute('data-auth-mode') === activeLoginModalMode;
       btn.classList.toggle('active', isActive);
@@ -5786,11 +6253,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const panel = loginModePanels[key];
       if (panel) panel.classList.toggle('hidden', key !== activeLoginModalMode);
     });
+    renderPortalLoginReadiness(currentLoginConfig, activeLoginModalMode);
   }
 
   function renderLoginConfigToModal(cfg) {
     if (!cfg) return;
-    setLoginModalMode(cfg.authMode || 'credentials');
+    const selectedMode = cfg.authMode === 'cookies' ? 'credentials' : (cfg.authMode || 'credentials');
+    setLoginModalMode(selectedMode);
+    if (cfg.authMode === 'cookies') {
+      setLoginFeedback('Cookies mode is no longer selectable. Choose Email & Password or Saved Session.', true);
+    }
 
     if (loginSharedEmail) {
       loginSharedEmail.value = cfg.sharedEmail || '';
@@ -5817,7 +6289,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loginAutoSaveState.checked = !!cfg.autoSaveStorageState;
     }
 
-    const summary = cfg.storageStateSummary || { cookieCount: 0, originCount: 0, savedPortalStates: [] };
+    const summary = cfg.storageStateSummary || { cookieCount: 0, originCount: 0, savedPortalStates: [], savedPortalStateDetails: [] };
+    if (loginStorageStateFileName) loginStorageStateFileName.textContent = 'Or paste JSON under Advanced.';
     if (loginStorageStateSummary) {
       loginStorageStateSummary.textContent = cfg.hasStorageState
         ? `Saved shared session: ${summary.cookieCount} cookie(s), ${summary.originCount} origin(s).`
@@ -5831,14 +6304,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const savedPortals = Array.isArray(summary.savedPortalStates) ? summary.savedPortalStates : [];
+    const savedDetails = Array.isArray(summary.savedPortalStateDetails) ? summary.savedPortalStateDetails : [];
     if (loginSavedPortalStatesWrap && loginSavedPortalStatesList) {
       loginSavedPortalStatesWrap.classList.toggle('hidden', savedPortals.length === 0);
-      loginSavedPortalStatesList.innerHTML = savedPortals.map((specKey) => `
-        <span class="login-portal-chip">
-          <i class="fas fa-globe"></i> ${escapeHtml(specKey)}
-          <button type="button" class="delete-portal-state-btn" data-spec-key="${escapeHtml(specKey)}" title="Remove saved session for ${escapeHtml(specKey)}">&times;</button>
+      loginSavedPortalStatesList.innerHTML = savedPortals.map((specKey) => {
+        const detail = savedDetails.find((d) => d.key === specKey);
+        const age = detail && detail.updatedAt ? ` · ${formatSessionAge(detail.updatedAt)}` : '';
+        const displayName = getPortalDisplayName(specKey);
+        return `
+        <span class="login-portal-chip" title="Saved session for ${escapeHtml(displayName)}${escapeHtml(age)}">
+          <i class="fas fa-globe"></i> ${escapeHtml(displayName)}${escapeHtml(age)}
+          <button type="button" class="delete-portal-state-btn" data-spec-key="${escapeHtml(specKey)}" title="Remove saved session for ${escapeHtml(displayName)}">&times;</button>
         </span>
-      `).join('');
+      `;
+      }).join('');
       loginSavedPortalStatesList.querySelectorAll('.delete-portal-state-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const specKey = btn.getAttribute('data-spec-key');
@@ -5850,7 +6329,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentLoginConfig = data.config;
             updateLoginStatusBadge();
             renderLoginConfigToModal(currentLoginConfig);
-            showToast(`Removed saved session for ${specKey}`, 'info');
+            showToast(`Removed saved session for ${getPortalDisplayName(specKey)}`, 'info');
           } catch (err) {
             setLoginFeedback(`Failed to remove saved session: ${err.message}`, true);
           }
@@ -5873,8 +6352,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (loginReadyCountNote) {
       const readyCount = Object.values(specLoginSupportedMap || {}).filter(Boolean).length;
-      loginReadyCountNote.textContent = `${readyCount} of ${allTests.length} website(s) currently have a login step set up.`;
+      loginReadyCountNote.textContent = `${readyCount} of ${allTests.length} websites have a login setup. Only these can be selected with Test on Login.`;
     }
+    renderPortalLoginReadiness(cfg, activeLoginModalMode);
   }
 
   function setLoginFeedback(message, isError = false) {
@@ -5923,7 +6403,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (testOnLoginMode) {
     testOnLoginMode.addEventListener('change', () => {
+      const removed = pruneUnrunnableSelectedTests();
       renderTestGrid();
+      updateSummary();
+      if (testOnLoginMode.checked && removed > 0) {
+        showToast(`${removed} script${removed === 1 ? '' : 's'} without login removed from selection.`, 'info');
+      }
       if (testOnLoginMode.checked && currentLoginConfig && !currentLoginConfig.configured) {
         showToast('Configure Login Settings so Test on Login can sign in.', 'info');
       }
@@ -6011,31 +6496,102 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (loginSharedEmail) {
+    loginSharedEmail.addEventListener('input', () => renderPortalLoginReadiness(currentLoginConfig, activeLoginModalMode));
+  }
+  if (loginSharedPassword) {
+    loginSharedPassword.addEventListener('input', () => renderPortalLoginReadiness(currentLoginConfig, activeLoginModalMode));
+  }
+
+  if (loginStorageStateFileBtn && loginStorageStateFile) {
+    loginStorageStateFileBtn.addEventListener('click', () => loginStorageStateFile.click());
+    loginStorageStateFile.addEventListener('change', () => {
+      const file = loginStorageStateFile.files && loginStorageStateFile.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        setLoginFeedback('Session file is too large (max 5 MB).', true);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (loginStorageStateInput) loginStorageStateInput.value = String(reader.result || '');
+        if (loginStorageStateFileName) loginStorageStateFileName.textContent = `Loaded ${file.name}. Click Save Settings to store it.`;
+        const details = loginStorageStateInput ? loginStorageStateInput.closest('details') : null;
+        if (details) details.open = true;
+        setLoginFeedback('');
+      };
+      reader.onerror = () => setLoginFeedback('Could not read the selected file.', true);
+      reader.readAsText(file);
+      loginStorageStateFile.value = '';
+    });
+  }
+
   if (saveLoginConfigBtn) {
     saveLoginConfigBtn.addEventListener('click', async () => {
       setLoginFeedback('');
-      const payload = {
-        authMode: activeLoginModalMode,
-        sharedEmail: loginSharedEmail ? loginSharedEmail.value.trim() : '',
-        autoSaveStorageState: Boolean(loginAutoSaveState && loginAutoSaveState.checked),
-      };
-
-      const pwd = loginSharedPassword ? loginSharedPassword.value : '';
-      if (pwd) {
-        payload.sharedPassword = pwd;
-      }
-
+      const emailValue = loginSharedEmail ? loginSharedEmail.value.trim() : '';
+      const pwdValue = loginSharedPassword ? loginSharedPassword.value : '';
       const stateText = loginStorageStateInput ? loginStorageStateInput.value.trim() : '';
-      if (stateText) {
-        try {
-          payload.storageState = JSON.parse(stateText);
-        } catch (e) {
-          setLoginFeedback('Invalid Saved Session JSON: ' + e.message, true);
+      const cookiesText = loginCookiesInput ? loginCookiesInput.value.trim() : '';
+
+      if (activeLoginModalMode === 'credentials') {
+        if (!emailValue) {
+          setLoginFeedback('Enter the shared login email.', true);
+          return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+          setLoginFeedback('Enter a valid shared login email.', true);
+          return;
+        }
+        const hasSavedPassword = Boolean(currentLoginConfig && (currentLoginConfig.hasPassword || currentLoginConfig.passwordFromEnv));
+        if (!pwdValue && !hasSavedPassword) {
+          setLoginFeedback('Enter the shared login password.', true);
           return;
         }
       }
 
-      const cookiesText = loginCookiesInput ? loginCookiesInput.value.trim() : '';
+      if (activeLoginModalMode === 'storageState') {
+        const hasExistingSession = Boolean(currentLoginConfig && (
+          currentLoginConfig.hasStorageState ||
+          (currentLoginConfig.storageStateSummary && Array.isArray(currentLoginConfig.storageStateSummary.savedPortalStates) && currentLoginConfig.storageStateSummary.savedPortalStates.length > 0)
+        ));
+        if (!stateText && !hasExistingSession) {
+          setLoginFeedback('Upload a saved session file or paste saved session JSON first.', true);
+          return;
+        }
+      }
+
+      const payload = {
+        authMode: activeLoginModalMode,
+        sharedEmail: emailValue,
+        autoSaveStorageState: Boolean(loginAutoSaveState && loginAutoSaveState.checked),
+      };
+
+      if (pwdValue) {
+        payload.sharedPassword = pwdValue;
+      }
+
+      if (stateText) {
+        let parsedState;
+        try {
+          parsedState = JSON.parse(stateText);
+        } catch (e) {
+          setLoginFeedback('Invalid Saved Session JSON: ' + e.message, true);
+          return;
+        }
+        if (!parsedState || typeof parsedState !== 'object' || Array.isArray(parsedState)) {
+          setLoginFeedback('Saved Session JSON must be an object with cookies and/or origins.', true);
+          return;
+        }
+        const cookiesArr = Array.isArray(parsedState.cookies) ? parsedState.cookies : [];
+        const originsArr = Array.isArray(parsedState.origins) ? parsedState.origins : [];
+        if (cookiesArr.length === 0 && originsArr.length === 0) {
+          setLoginFeedback('Saved Session JSON has no cookies or origins.', true);
+          return;
+        }
+        payload.storageState = parsedState;
+      }
+
       if (cookiesText) {
         try {
           payload.cookies = JSON.parse(cookiesText);

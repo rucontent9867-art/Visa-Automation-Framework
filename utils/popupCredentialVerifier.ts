@@ -123,6 +123,21 @@ function isSafeHttpUrl(rawUrl: string): boolean {
 }
 
 /**
+ * Popup-check screenshots are Phase 2 evidence (like failure screenshots), so they are saved
+ * even when the general explicit-screenshot setting is off.
+ */
+async function capturePopupEvidence(page: Page, name: string, specKey: string): Promise<string | null> {
+  const previous = process.env.ENABLE_SCREENSHOT_CAPTURE;
+  if (previous !== 'true') process.env.ENABLE_SCREENSHOT_CAPTURE = 'true';
+  try {
+    return await captureScreenshot(page, name, specKey);
+  } finally {
+    if (previous === undefined) delete process.env.ENABLE_SCREENSHOT_CAPTURE;
+    else process.env.ENABLE_SCREENSHOT_CAPTURE = previous;
+  }
+}
+
+/**
  * Optional per-portal popup selector overrides. Most portals work automatically
  * via universal modal & field detection without calling this.
  */
@@ -542,7 +557,10 @@ async function checkFullPageVisible(
     }
   }
 
-  return { visible: true, reason: '' };
+  return {
+    visible: false,
+    reason: `Unlocked ${kind} page content was not recognized after dismissing the credential popup (url: ${currentUrl}).`,
+  };
 }
 
 /**
@@ -612,7 +630,7 @@ export async function verifySinglePopupTarget(options: {
       detected = await detectCredentialPopup(page, config);
     }
 
-    const promptShot = await captureScreenshot(page, `popup-${kind}-prompt`, specKey);
+    const promptShot = await capturePopupEvidence(page, `popup-${kind}-prompt`, specKey);
     if (promptShot) result.promptScreenshot = promptShot;
 
     if (!detected.orderInput && !detected.passportInput) {
@@ -681,7 +699,7 @@ export async function verifySinglePopupTarget(options: {
     );
     result.popupDisappeared = disappeared;
     if (!disappeared) {
-      const failShot = await captureScreenshot(page, `popup-${kind}-failed`, specKey);
+      const failShot = await capturePopupEvidence(page, `popup-${kind}-failed`, specKey);
       if (failShot) result.unlockedScreenshot = failShot;
       await captureDom(page, `popup-${kind}-failed`).catch(() => {});
       result.finalUrl = page.url();
@@ -694,13 +712,13 @@ export async function verifySinglePopupTarget(options: {
     result.finalUrl = page.url();
 
     if (!pageCheck.visible) {
-      const failShot = await captureScreenshot(page, `popup-${kind}-failed`, specKey);
+      const failShot = await capturePopupEvidence(page, `popup-${kind}-failed`, specKey);
       if (failShot) result.unlockedScreenshot = failShot;
       await captureDom(page, `popup-${kind}-failed`).catch(() => {});
       throw new Error(pageCheck.reason || `Full ${kind} page was not visible after dismissing credential popup.`);
     }
 
-    const unlockedShot = await captureScreenshot(page, `popup-${kind}-unlocked`, specKey);
+    const unlockedShot = await capturePopupEvidence(page, `popup-${kind}-unlocked`, specKey);
     if (unlockedShot) result.unlockedScreenshot = unlockedShot;
 
     result.status = 'PASS';
@@ -711,7 +729,7 @@ export async function verifySinglePopupTarget(options: {
     if (page && !page.isClosed()) {
       result.finalUrl = page.url();
       if (result.unlockedScreenshot === 'N/A' && result.promptScreenshot === 'N/A') {
-        const failShot = await captureScreenshot(page, `popup-${kind}-failed`, specKey).catch(() => null);
+        const failShot = await capturePopupEvidence(page, `popup-${kind}-failed`, specKey).catch(() => null);
         if (failShot) result.unlockedScreenshot = failShot;
       }
       await captureDom(page, `popup-${kind}-failed`).catch(() => {});

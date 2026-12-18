@@ -213,9 +213,24 @@ function getEffectiveRuntimeConfig() {
   };
 }
 
+function getSavedPortalStateDetails() {
+  const dir = getStorageStatesDir();
+  return listSavedPortalStorageStates().map((key) => {
+    let updatedAt = null;
+    let sizeKB = 0;
+    try {
+      const st = fs.statSync(path.join(dir, `${key}.json`));
+      updatedAt = st.mtime.toISOString();
+      sizeKB = Math.round(st.size / 102.4) / 10;
+    } catch {}
+    return { key, updatedAt, sizeKB };
+  });
+}
+
 function getPublicConfig() {
   const eff = getEffectiveRuntimeConfig();
   const savedPortalStates = listSavedPortalStorageStates();
+  const savedPortalStateDetails = getSavedPortalStateDetails();
 
   const stateCookies = Array.isArray(eff.storageState?.cookies) ? eff.storageState.cookies.length : 0;
   const stateOrigins = Array.isArray(eff.storageState?.origins) ? eff.storageState.origins.length : 0;
@@ -240,6 +255,7 @@ function getPublicConfig() {
       cookieCount: stateCookies,
       originCount: stateOrigins,
       savedPortalStates,
+      savedPortalStateDetails,
     },
     cookieCount: eff.cookies.length,
     cookieSummary: eff.cookies.map((c) => ({
@@ -270,7 +286,11 @@ function saveConfig(input) {
   }
 
   if (input.sharedEmail !== undefined) {
-    next.sharedEmail = String(input.sharedEmail || '').trim();
+    const email = String(input.sharedEmail || '').trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Shared email must be a valid email address');
+    }
+    next.sharedEmail = email;
   }
 
   if (input.clearPassword === true) {
@@ -342,6 +362,29 @@ function deleteSavedPortalStorageState(specKey) {
   return getPublicConfig();
 }
 
+function normalizeSpecKey(raw) {
+  return String(raw || '').trim().replace(/.(spec|test).(ts|js)$/i, '');
+}
+
+function isPortalReadyForMode(publicCfg, specKey, mode) {
+  if (!publicCfg) return false;
+  const key = normalizeSpecKey(specKey);
+  const activeMode = mode || publicCfg.authMode;
+  if (activeMode === 'credentials') {
+    return Boolean(publicCfg.sharedEmail && publicCfg.hasPassword);
+  }
+  if (activeMode === 'storageState') {
+    const saved = publicCfg.storageStateSummary && Array.isArray(publicCfg.storageStateSummary.savedPortalStates)
+      ? publicCfg.storageStateSummary.savedPortalStates
+      : [];
+    return Boolean(publicCfg.hasStorageState || (key && saved.includes(key)));
+  }
+  if (activeMode === 'cookies') {
+    return Number(publicCfg.cookieCount || 0) > 0;
+  }
+  return false;
+}
+
 module.exports = {
   VALID_AUTH_MODES,
   getConfigPath,
@@ -350,4 +393,7 @@ module.exports = {
   saveConfig,
   deleteSavedPortalStorageState,
   listSavedPortalStorageStates,
+  getSavedPortalStateDetails,
+  normalizeSpecKey,
+  isPortalReadyForMode,
 };

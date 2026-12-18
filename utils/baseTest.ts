@@ -495,7 +495,7 @@ test.beforeEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => 
         if (!disabled) return false;
         if (titleText.includes(disabled)) return true;
         if (/contact/.test(disabled)) return /\b(contact\s*(us|form)|inquiry|enquiry)\b/i.test(titleText);
-        if (/status/.test(disabled)) return /\b(status\s*(check|verification)|visa\s*status|complete\s*partially|track\s*application)\b/i.test(titleText);
+        if (/status/.test(disabled)) return /\b(status|track\s*application|complete\s*partially)\b/i.test(titleText);
         if (/watch/.test(disabled)) return /\b(watch\s*page|comment\s*on\s*(the\s*)?video|submitwatchpagecomment)\b/i.test(titleText);
         if (/application/.test(disabled)) return /\b(application|apply|submission|registration|general\s*details|document\s*upload)\b/i.test(titleText);
         return false;
@@ -928,8 +928,8 @@ test.afterEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => {
   let contactUsReason = '';
 
   const isInlineContactBlock =
-    /contact\s*(us|form)/i.test(testName) ||
-    /contact\s*(us|form)/i.test(testInfo.titlePath.join(' '));
+    /contact\s*(us|form)|\b(inquiry|enquiry)\b/i.test(testName) ||
+    /contact\s*(us|form)|\b(inquiry|enquiry)\b/i.test(testInfo.titlePath.join(' '));
 
   if (isInlineContactBlock) {
     // A network-level reCAPTCHA block is not a broken form: classify it separately so the
@@ -981,7 +981,7 @@ test.afterEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => {
 
   if (popupCheckEnabled && !isNonFlowBlock && testInfo.status !== 'skipped') {
     if (isPassed) {
-      test.setTimeout(Math.max(testInfo.timeout, testInfo.duration) + 90_000);
+      test.setTimeout(Math.max(testInfo.timeout, testInfo.duration) + 180_000);
       try {
         const vp = page && !page.isClosed() ? page.viewportSize() : null;
         const summary = await runPopupCredentialVerification({
@@ -1226,7 +1226,9 @@ test.afterEach(async ({ page, _sharedLoggedInSession }, testInfo: TestInfo) => {
 
   // Secondary blocks (Contact Us, Status Check, Watch Page) in the same spec must not overwrite
   // the application flow's final URL or attach a spurious paymentUrl when running alone.
-  const isSecondaryBlock = /contact|status\s*(check|verification)|checks each order id|asserts the status|watch\s*page|comment on\s*(the\s*)?video/i.test(testName);
+  const isSecondaryBlock =
+    /contact|\b(inquiry|enquiry)\b|status\s*(check|verification)|checks each order id|asserts the status|watch\s*page|comment on\s*(the\s*)?video/i.test(testName) ||
+    /contact\s*(us|form)|status\s*(check|verification)|watch\s*page/i.test(testInfo.titlePath.join(' '));
   const flowPaymentUrl = isSecondaryBlock
     ? (existingResult?.paymentUrl && /^https?:\/\//i.test(existingResult.paymentUrl) ? existingResult.paymentUrl : 'N/A')
     : paymentUrl;

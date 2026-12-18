@@ -113,7 +113,14 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
   const effectiveDisabledSections = resolved.effectiveDisabled;
   const effectiveEnabledSections = resolved.effectiveEnabled;
 
-  if (effectiveEnabledSections.length === 0) {
+  const specHasEnabledSection = sectionPolicy.isSpecRunnable({
+    specFile: testFile,
+    device,
+    browser,
+    enabledSections,
+    disabledSections,
+  }).runnable;
+  if (effectiveEnabledSections.length === 0 || !specHasEnabledSection) {
     // The API should have filtered this execution out; keep a defensive skip so a stale
     // queued execution can never be recorded as an empty pass.
     const ts = new Date().toISOString().replace('T', ' ').substring(0, 19);
@@ -129,7 +136,9 @@ async function runSingleExecution({ testFile, executionId, browser, device, retr
         browser,
         status: 'SKIPPED',
         duration: 0,
-        error: `No runnable section for ${device}/${browser}: Contact Us and Watch Page are supported only on Chromium Desktop.`,
+        error: effectiveEnabledSections.length === 0
+          ? `No runnable section for ${device}/${browser} with the selected sections on this browser/platform.`
+          : `No test block in ${path.basename(testFile)} matches the selected sections for ${device}/${browser}.`,
         startTime: ts,
         endTime: ts,
         testBlocks: [],

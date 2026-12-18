@@ -25,7 +25,7 @@ const CANONICAL_PATTERNS = [
   {
     id: 'status-check',
     name: 'Status Check',
-    regex: /\b(status\s*check|check\s*status|track\s*application|tracking|visa\s*status|order\s*status)\b/i,
+    regex: /\b(status|track\s*application|tracking)\b/i,
   },
   {
     id: 'payment',
@@ -50,7 +50,7 @@ const CANONICAL_PATTERNS = [
   {
     id: 'watch-page',
     name: 'Watch Page',
-    regex: /\b(watch\s*page|video\s*watch|submitwatchpagecomment|comment\s*on\s*(?:the\s*)?video)\b/i,
+    regex: /\b(watch|video\s*watch|submitwatchpagecomment|comment\s*on\s*(?:the\s*)?video)\b/i,
   },
   {
     id: 'application-flow',

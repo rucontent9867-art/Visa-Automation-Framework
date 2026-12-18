@@ -454,13 +454,17 @@ async function runSingleTestTask(exec, session) {
   exec.status = 'RUNNING';
   const canonicalSections = ['Application Flow', 'Status Check', 'Contact Us', 'Watch Page'];
   const sessionEnabledSections = session.options && session.options.enabledSections;
-  const enabledSections = Array.isArray(exec.enabledSections)
-    ? exec.enabledSections
-    : (Array.isArray(sessionEnabledSections) ? sessionEnabledSections : []);
-  const enabledNames = new Set(enabledSections.map((section) => String(section).toLowerCase()));
   const specSections = new Set(
     sectionDetector.getTestsForSpec(exec.testScript).map((test) => String(test.section || '').toLowerCase())
   );
+  // Legacy sessions recorded before section selection existed have no list; they ran every
+  // section in the spec, so fall back to the spec's sections instead of an empty selection.
+  const enabledSections = Array.isArray(exec.enabledSections)
+    ? exec.enabledSections
+    : (Array.isArray(sessionEnabledSections) && sessionEnabledSections.length > 0
+      ? sessionEnabledSections
+      : Array.from(specSections));
+  const enabledNames = new Set(enabledSections.map((section) => String(section).toLowerCase()));
   exec.sectionsRun = canonicalSections.filter(
     (section) => enabledNames.has(section.toLowerCase()) && specSections.has(section.toLowerCase())
   );

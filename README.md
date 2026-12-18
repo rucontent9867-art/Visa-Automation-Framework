@@ -151,7 +151,7 @@ playwright-test-automation/
 │   ├── assets/                    # Sample upload assets and test files
 │   └── spec/                      # E2E Playwright test specifications (*.spec.ts)
 │       ├── azerbaijan-visa.spec.ts
-│       ├── bahrain-visa.spec.ts
+│       ├── bahrain-eta.spec.ts
 │       └── ...
 │
 ├── utils/                         # Shared Test Utilities & Fixtures

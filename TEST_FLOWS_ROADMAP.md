@@ -23,13 +23,16 @@ Allow running the existing **Application Flow**, **Status Check**, and **Contact
 2. **Dashboard toggle & Login Settings**
    - Under **Execution Parameters**, tick **Test on Login** (unchecked by default).
    - Click **Login Settings** to choose your sign-in method (switchable anytime without editing test scripts):
-     - **Email & Password**: one shared email and password used across all websites (with an optional switch to auto-save reusable sessions after sign-in).
-     - **Saved Session (`storageState` JSON)**: reuses a saved browser session (per-website or shared).
-     - **Website Cookies (JSON)**: injects browser cookies directly.
+     - **Email & Password**: one shared email and password used across all websites (with an optional switch to auto-save and refresh reusable sessions after sign-in).
+     - **Saved Session (`storageState` JSON)**: reuses a saved browser session (per-website or shared). Upload a `.json` file or paste JSON under Advanced.
+     - **Website Cookies (JSON)**: legacy server support only; not selectable in the dashboard because shared cookies do not fit multiple websites safely.
+   - The modal shows per-website readiness for the selected method, saved session age, and blocks Save when required data is missing.
+   - If a saved session is expired and shared credentials exist, the runner falls back to Email & Password login and refreshes the saved session when auto-save is on.
    - All credentials, saved sessions, and cookies stay private on the server in gitignored files (`data/login-config.json` and `.auth/storage-states/`) and are never sent back in API responses or pushed to Git.
 
 3. **Safe skipping for websites without login**
    - When **Test on Login** is checked, any selected website that does not have a login step set up yet is **skipped cleanly** with the reason *"Login is not set up for this website yet."*
+   - A login-ready website with missing login data for the selected method (for example, no saved session file) is also skipped with a clear reason before the run starts.
    - It never crashes and never silently runs as a guest.
 
 4. **Sign in once, reuse across all sections**

@@ -119,8 +119,8 @@ const PORTAL_REGISTRY = [
   },
   {
     country: 'Bahrain',
-    specFile: 'bahrain-visa.spec.ts',
-    targetUrl: 'https://bahrain-visas.com/application/',
+    specFile: 'bahrain-eta.spec.ts',
+    targetUrl: 'https://bahrain-eta.it.com/application/',
     archetype: 'archetype-bahrain',
     nationalityCode: '45',
     uploadType: 'multi-section',
@@ -211,8 +211,8 @@ const PORTAL_REGISTRY = [
   },
   {
     country: 'Ivory Coast',
-    specFile: 'ivory-coast.spec.ts',
-    targetUrl: 'https://snedai-ci.org/application/',
+    specFile: 'ivory-coast-evisa.spec.ts',
+    targetUrl: 'https://ivory-coast-evisa.info/registration/',
     archetype: 'archetype-bahrain',
     nationalityCode: '52',
     uploadType: 'multi-section',
@@ -278,8 +278,8 @@ const PORTAL_REGISTRY = [
   },
   {
     country: 'Saudi Arabia',
-    specFile: 'saudi-arabia-evisa.spec.ts',
-    targetUrl: 'https://saudi-arabia-evisa.com/application/',
+    specFile: 'saudi-arabia-eta.spec.ts',
+    targetUrl: 'https://saudi-arabia-eta.it.com/application/',
     archetype: 'archetype-azerbaijan',
     nationalityCode: '91',
     uploadType: 'single',
