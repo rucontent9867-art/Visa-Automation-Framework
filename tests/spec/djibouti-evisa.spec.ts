@@ -1,4 +1,5 @@
-import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId, registerPortalLogin } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId, registerPortalLogin, recordPopupTarget, recordPopupCredentials } from '../../utils/baseTest';
+import { runPopupCredentialVerification, clearCapturedPopupContext } from '../../utils/popupCredentialVerifier';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -191,6 +192,7 @@ test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, w
 
     await page.locator('#pass_no_0')
         .fill(PASSPORT);
+    recordPopupCredentials({ passportNumber: PASSPORT });
 
     const passExp = getPassportExpiryDate();
     await page.locator('#yr_pass_exp_0')
@@ -227,12 +229,13 @@ test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, w
             waitForCaptcha,
             networkIdleTimeoutMs: 5000,
         });
-        for (const r of results) {
+                for (const r of results) {
             expect(
                 r.success,
                 `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
             ).toBe(true);
         }
+
     };
 
 
@@ -262,6 +265,16 @@ test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, w
     // DIRECT URL VERIFICATION: PREVIEW STAGE
     // =========================================================================
     await checkStage('preview');
+
+    // Verify the captured preview link immediately, before the flow continues.
+    if (process.env.RUN_POPUP_TEST === 'true') {
+        const previewPopup = await runPopupCredentialVerification({
+            specKey: 'djibouti-evisa.spec.ts',
+            browserName: 'chromium',
+        });
+        expect(previewPopup.status, previewPopup.reason || 'Preview link credential popup failed').toBe('PASS');
+        clearCapturedPopupContext();
+    }
 
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
@@ -317,6 +330,16 @@ test('online.djibouti-evisa.com — Djibouti Visa Application', async ({ page, w
     // DIRECT URL VERIFICATION: DOCUMENT UPLOAD STAGE
     // =========================================================================
     await checkStage('document-upload');
+
+    // Verify the captured document link immediately, before the flow continues.
+    if (process.env.RUN_POPUP_TEST === 'true') {
+        const documentPopup = await runPopupCredentialVerification({
+            specKey: 'djibouti-evisa.spec.ts',
+            browserName: 'chromium',
+        });
+        expect(documentPopup.status, documentPopup.reason || 'Document link credential popup failed').toBe('PASS');
+        clearCapturedPopupContext();
+    }
 
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
@@ -555,11 +578,25 @@ test.describe('Djibouti Visa status verification', () => {
                     }
                     await captureTarget.waitForTimeout(1_500);
 
-                    const visibleResults = captureTarget.locator(resultSelector);
-                    await visibleResults.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {});
-                    const resultText = (((await visibleResults.allInnerTexts().catch(() => [])) || []).join(' '))
-                        .replace(/\s+/g, ' ')
-                        .trim();
+                    // Djibouti now redirects the status lookup to the applicant dashboard, which shows
+                    // every traveller on the order. Isolate the card for this passport number so the
+                    // expected status is checked against the right applicant instead of the whole page.
+                    let resultText = '';
+                    const applicantCard = captureTarget
+                        .locator('div, section, article, li')
+                        .filter({ hasText: new RegExp('Passport:\\s*' + String(entry.passportNumber) + '\\b', 'i') })
+                        .first();
+                    if (await applicantCard.isVisible({ timeout: 10_000 }).catch(() => false)) {
+                        resultText = (await applicantCard.innerText().catch(() => ''))
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    } else {
+                        const visibleResults = captureTarget.locator(resultSelector);
+                        await visibleResults.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {});
+                        resultText = (((await visibleResults.allInnerTexts().catch(() => [])) || []).join(' '))
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    }
                     const expectedVariants = Array.isArray(entry.expectedStatus)
                         ? entry.expectedStatus
                         : [entry.expectedStatus];

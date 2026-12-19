@@ -235,6 +235,7 @@ test('india-s-travel.com — India Visa Assistance', async ({ page }) => {
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '06-documents-uploaded');
+    await capturescreenshot(page, 'doc-page');
     await page.getByRole('button', { name: 'upload' }).click();
     try {
         await page.waitForLoadState('networkidle', { timeout: 5000 });
@@ -250,5 +251,6 @@ test('india-s-travel.com — India Visa Assistance', async ({ page }) => {
     await expect(page.getByText('dm443790@gmail.com')).toBeVisible();
 
     await page.waitForTimeout(1000);
+    await capturescreenshot(page, 'payment-page');
     await capturescreenshot(page, '07-payment-page');
 });

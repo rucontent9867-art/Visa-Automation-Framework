@@ -198,6 +198,42 @@ browser reload, not a restart.
 
 ---
 
+## 8. Link Credential Popup Check (Phase 2)
+
+### When the popup appears
+- The popup appears only when the **original private preview or document link** is opened in a **brand-new private window**.
+- It appears right after that link is captured during the application flow.
+- It does **not** appear if you wait until the payment page, because the URL has changed.
+- It does **not** appear on the unlocked page that was already opened in a logged-in session.
+
+### Flow to follow
+1. Run the application flow normally.
+2. When the preview page appears, capture the preview URL.
+3. Immediately open that saved preview URL in a brand-new private window.
+4. The portal shows a credential popup asking for Order ID and Passport Number.
+5. Fill the popup, solve its captcha if present, and submit.
+6. Take a screenshot before clicking the popup button and after the full page loads.
+7. Check that the full preview page opens.
+8. When the document page appears, capture the document URL.
+9. Immediately open that saved document URL in a brand-new private window.
+10. Repeat steps 4 to 7 for the document page.
+11. Continue the application flow to payment.
+
+### How to use provided demo URLs
+- The user may provide demo preview and document URLs to help build the popup fill logic.
+- Use them only to learn the field selectors, captcha type, and submit button.
+- Do not use them as the real test URLs.
+- The real URLs come from the live application flow.
+
+### Implementation rules
+- Save the original private link, not the page it unlocked.
+- Run the popup check immediately after the URL is captured.
+- Do not run it at the end of the flow.
+- Use a fresh browser context with no cookies and no session.
+- Fill Order ID, Passport Number, and captcha if present.
+- Take before and after screenshots.
+- Check that the popup disappears and the full page is visible.
+
 ## 7. Do / don't
 
 **Do**

@@ -654,10 +654,14 @@ export async function verifyDirectUrls(
 
       // Settle and capture screenshot named: ${stageName}-${target.slug}, on the page the
       // click actually produced (popup, navigated tab, or updated in-page result).
-      await captureTarget.waitForTimeout(1500);
-      resolvedUrl = captureTarget.url();
       const screenshotName = `${stageName}-${target.slug}`.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-      screenshotPath = await captureScreenshot(captureTarget, screenshotName);
+      if (!captureTarget.isClosed()) {
+        await captureTarget.waitForTimeout(1500).catch(() => {});
+        resolvedUrl = captureTarget.url();
+        screenshotPath = await captureScreenshot(captureTarget, screenshotName).catch(() => null);
+      } else {
+        resolvedUrl = target.url;
+      }
       console.log(
         `[DirectURL:${stageName}:${target.slug}] Screenshot saved: ${screenshotName}.png (page: ${resolvedUrl})`
       );

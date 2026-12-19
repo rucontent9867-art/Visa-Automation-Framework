@@ -87,6 +87,15 @@ Verify that private **Application Preview** and **Document Upload** links genera
    - Records a clear **Pass / Fail / Skipped** result in the dashboard, HTML session report, and Excel workbook.
    - Websites that do not generate a separate preview or document URL skip cleanly without failing the rest of the run.
 
+### Link capture rule for Phase 2 (important)
+- When RUN_POPUP_TEST is on, verify the link **immediately** when it is captured, in a brand-new private window, before the flow continues. Do not wait until the end of the flow or until the payment page.
+- Save the **original private link** that the direct URL check opened, not the page it unlocked.
+- The direct URL check opens `/application-status/` and `/complete-ongoing-application/` (or portal equivalents) in new tabs. In a logged-in or same-session browser those tabs may unlock and land on an edit or dashboard page. That unlocked page is not the right link for the popup check.
+- The popup check must open the **original link** in a brand-new private window. In that fresh window the portal does not have cookies or a session, so it shows the credential form or lock screen.
+- Capture the link **at the preview stage and again at the document stage**, before the flow continues to payment. After the flow reaches payment, the current page URL has changed and opening it in a new tab will not show the popup.
+- Use the application Order ID and Passport Number captured earlier. Fill them in the fresh window, submit, then check that the credential form disappears and the full page appears.
+- If the same link is captured for both preview and document, the document check is skipped to avoid duplicate work.
+
 ### Edge cases to handle when building Phase 2
 - **Popup timing & hydration**: wait briefly for the popup/modal to render after navigation instead of asserting immediately on `domcontentloaded`.
 - **Same-page reveal vs. reload**: handle both in-place modal dismissal and full page reload after submitting the popup.

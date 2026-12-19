@@ -279,13 +279,14 @@ const PORTAL_REGISTRY = [
   {
     country: 'Saudi Arabia',
     specFile: 'saudi-arabia-eta.spec.ts',
-    targetUrl: 'https://saudi-arabia-eta.it.com/application/',
-    archetype: 'archetype-azerbaijan',
-    nationalityCode: '91',
-    uploadType: 'single',
+    targetUrl: 'https://saudi-arabia-eta.it.com/registration/',
+    archetype: 'archetype-bahrain',
+    nationalityCode: '83',
+    uploadType: 'multi-section',
+    uploadSections: ['photo_form_', 'passport_form_'],
     urls: ['/visa-status/', '/complete-partially/'],
     orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-    paymentHeading: 'Pay Visa Processing Fee'
+    paymentHeading: 'Pay Application Processing Fee'
   },
   {
     country: 'UAE',

@@ -5,7 +5,8 @@
  * Starts directly from the application page URL.
  */
 
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId, recordPopupCredentials, registerPopupCheck, recordPopupTarget } from '../../utils/baseTest';
+import { runPopupCredentialVerification, clearCapturedPopupContext } from '../../utils/popupCredentialVerifier';
 import {
     getArrivalDate,
     getDateOfBirth,
@@ -15,12 +16,21 @@ import fs from 'fs';
 import path from 'path';
 
 const PORTAL = 'https://saudi-arabia-eta.it.com';
+const PASSPORT = '111';
 
 test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page, waitForCaptcha }) => {
+
+    // Register the Saudi portal's credential-popup field selectors (passport + captcha).
+    registerPopupCheck({
+        captchaSelector: '#app_edit_access_captcha, #document_access_captcha',
+        passportSelector: '#app_edit_access_passport_no, #document_access_passport_no',
+    });
 
     // ── Captcha listener before nav ──
 
     const captchaPromise = waitForCaptcha(page);
+
+    let orderId = '';
 
 
     // ── Open application page directly ──
@@ -127,6 +137,9 @@ test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page,
     await page.locator('#pass_no_0')
         .fill('111');
 
+    // Capture the passport number for the Phase 2 link-credential popup check.
+    recordPopupCredentials({ passportNumber: '111' });
+
     await page.locator('#occupation_0')
         .selectOption('MISSIONARY');
 
@@ -142,6 +155,35 @@ test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page,
     await page.locator('#accomodation_address_0')
         .fill('na');
 
+
+    // ── Stage-aware direct URL verification helper ──
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: ['/visa-status/', '/complete-partially/'],
+            waitForCaptcha: true,
+            networkIdleTimeoutMs: 5000,
+            orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+            // Save the real private link that the lookup unlocked, not the page we started on.
+            if (r.resolvedUrl && /registration\/\?a=edit|document-upload\//i.test(r.resolvedUrl)) {
+                recordPopupTarget({
+                    kind: stage === 'preview' ? 'preview' : 'document',
+                    url: r.resolvedUrl,
+                    passportNumber: PASSPORT,
+                });
+            }
+        }
+
+    };
 
     // ── Submit & Preview ──
 
@@ -160,6 +202,21 @@ test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page,
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '03-preview-page');
+
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+    await checkStage('preview');
+
+    // Verify the captured preview link immediately, before the flow continues.
+    if (process.env.RUN_POPUP_TEST === 'true') {
+        const previewPopup = await runPopupCredentialVerification({
+            specKey: 'saudi-arabia-eta.spec.ts',
+            browserName: 'chromium',
+        });
+        expect(previewPopup.status, previewPopup.reason || 'Preview link credential popup failed').toBe('PASS');
+        clearCapturedPopupContext();
+    }
+
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
     try {
@@ -221,6 +278,19 @@ test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page,
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '06-document-uploaded');
+
+    await checkStage('document-upload');
+
+    // Verify the captured document link immediately, before the flow continues.
+    if (process.env.RUN_POPUP_TEST === 'true') {
+        const documentPopup = await runPopupCredentialVerification({
+            specKey: 'saudi-arabia-eta.spec.ts',
+            browserName: 'chromium',
+        });
+        expect(documentPopup.status, documentPopup.reason || 'Document link credential popup failed').toBe('PASS');
+        clearCapturedPopupContext();
+    }
+
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
     try {
@@ -240,13 +310,7 @@ test('saudi-arabia-eta.it.com — Saudi Arabia Visa Application', async ({ page,
     // DIRECT URL VERIFICATION - STAGE 3: PAYMENT / DETAIL STAGE
     // Verify /visa-status/ and /complete-partially/ in separate tabs before checkout
     // =========================================================================
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '09-payment-page');

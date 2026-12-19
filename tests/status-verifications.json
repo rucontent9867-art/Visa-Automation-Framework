@@ -691,19 +691,18 @@
           "orderId": "DJ8782696YVY",
           "passportNumber": "1",
           "expectedStatus": [
-            "Under Review",
-            "Reviews",
-            "Processed",
-            "Processing"
+            "In Progress",
+            "Processing",
+            "Progress"
           ]
         },
         {
           "orderId": "DJ8782696YVY",
           "passportNumber": "2",
           "expectedStatus": [
-            "Progress",
-            "Processing",
-            "In Progress"
+            "Under Review",
+            "Reviews",
+            "Processing"
           ]
         },
         {

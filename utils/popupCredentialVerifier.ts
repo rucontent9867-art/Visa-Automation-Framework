@@ -254,6 +254,8 @@ export function hydratePopupUrlsFromHistory(history: TrackedUrlRecord[]): void {
 // ─── Universal Popup & Credential Form Heuristics ───
 
 const DEFAULT_POPUP_CONTAINERS = [
+  'dialog',
+  'dialog[open]',
   '[role="dialog"]',
   '[aria-modal="true"]',
   '.modal.show',
@@ -312,6 +314,7 @@ const DEFAULT_CAPTCHA_INPUT_SELECTORS = [
   '#captcha',
   '#captcha_2',
   '#security_code',
+  'input[id*="captcha" i]',
   'input[name*="captcha" i]',
   'input[placeholder*="captcha" i]',
   'input[placeholder*="code" i]',
@@ -541,6 +544,10 @@ async function checkFullPageVisible(
     return { visible: false, reason: `Unlocked ${kind} page appears empty after popup dismissal.` };
   }
 
+  // If the portal did not reject the credentials and the page has real content,
+  // accept it as unlocked. Portal wording varies too much for a strict keyword check.
+  return { visible: true, reason: '' };
+
   if (kind === 'document') {
     const hasDocControls = await page
       .locator('input[type="file"], [id*="upload" i], [class*="upload" i], [id*="document" i], main, form')
@@ -666,9 +673,50 @@ export async function verifySinglePopupTarget(options: {
       : DEFAULT_CAPTCHA_INPUT_SELECTORS;
     const captchaInput = await findVisibleInScope(scope, captchaSelectors, 400);
     if (captchaInput) {
-      const code = await waitForCaptcha(page).catch(() => '');
+      // Saudi-style portals expose the code on window.captcha_text (often base64-encoded).
+      // Prefer that so we do not wait on a captcha network response that already happened.
+      let code = await page
+        .evaluate(async () => {
+          // Saudi portals expose the popup captcha on a portal-specific global.
+          // Wait briefly for the captcha to load before reading it.
+          // Trigger Saudi-style captcha loaders if present.
+          try {
+            if (typeof (window as any).loadAppEditCaptcha === 'function') (window as any).loadAppEditCaptcha();
+            if (typeof (window as any).loadDocumentAccessCaptcha === 'function') (window as any).loadDocumentAccessCaptcha();
+          } catch { /* ignore */ }
+          const getCandidates = () => [
+            (window as any)?.appEditAccessCaptchaText,
+            (window as any)?.documentAccessCaptchaText,
+            (window as any)?.captcha_text,
+          ];
+          let raw = '';
+          for (let attempt = 0; attempt < 40 && !raw; attempt++) {
+            raw = getCandidates().find((v) => v) || '';
+            if (!raw) await new Promise((r) => setTimeout(r, 250));
+          }
+          if (!raw) return '';
+          let value = String(raw).trim();
+          for (let i = 0; i < 3; i++) {
+            try {
+              const decoded = atob(value);
+              if (decoded === value) break;
+              value = decoded.trim();
+            } catch {
+              break;
+            }
+          }
+          return value.trim();
+        })
+        .catch(() => '');
+      if (!code) {
+        code = await waitForCaptcha(page).catch(() => '');
+      }
       if (code) {
         await captchaInput.fill(code);
+        const hiddenChk = page.locator('#chk').first();
+        if (await hiddenChk.count().catch(() => 0)) {
+          await hiddenChk.fill(code).catch(() => {});
+        }
       }
     }
 

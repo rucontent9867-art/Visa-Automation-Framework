@@ -5,7 +5,7 @@
  * Starts directly from the application page URL.
  */
 
-import { test, expect, capturescreenshot, verifyDirectUrls } from '../../utils/baseTest';
+import { test, expect, capturescreenshot, verifyDirectUrls, extractOrderId, recordPopupCredentials } from '../../utils/baseTest';
 import {
     getArrivalDate,
     getPassportExpiryDate,
@@ -13,11 +13,15 @@ import {
 import fs from 'fs';
 import path from 'path';
 
+const PASSPORT = 'testing';
+
 test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, waitForCaptcha }) => {
 
     // ── Captcha listener before nav ──
 
     const captchaPromise = waitForCaptcha(page);
+
+    let orderId = '';
 
 
     // ── Open application page directly ──
@@ -96,6 +100,8 @@ test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, wait
     await page.locator('#pass_no_0')
         .fill('testing');
 
+    recordPopupCredentials({ passportNumber: 'testing' });
+
     await page.locator('#occupation_0')
         .selectOption('CHARITY-SOCIAL WORKER');
 
@@ -130,6 +136,26 @@ test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, wait
         .selectOption('By Air');
 
 
+    // ── Stage-aware direct URL verification helper ──
+    const checkStage = async (stage: 'preview' | 'document-upload' | 'payment') => {
+        expect(orderId, `Order ID missing before the ${stage} checkpoint`).not.toBe('');
+        const { results } = await verifyDirectUrls(page, {
+            orderId,
+            passportNumber: PASSPORT,
+            stageName: stage,
+            urls: ['/visa-status/', '/complete-partially/'],
+            waitForCaptcha: true,
+            networkIdleTimeoutMs: 5000,
+            orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
+        });
+        for (const r of results) {
+            expect(
+                r.success,
+                `${stage} | ${r.slug}: ${r.error ?? 'lookup failed'} (landed on ${r.resolvedUrl})`
+            ).toBe(true);
+        }
+    };
+
     // ── Next & Submit ──
 
     await page.getByRole('button', { name: 'Next' })
@@ -145,6 +171,11 @@ test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, wait
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '03-preview-page');
+
+    orderId = (await extractOrderId(page, '#order_id_spn, #order_id, [data-order-id]')) || '';
+    expect(orderId, 'Portal did not show an Order ID on the preview page — stopping before any lookup').not.toBe('');
+    await checkStage('preview');
+
     await page.getByRole('button', { name: 'Confirm & Submit' })
         .click();
 
@@ -203,6 +234,9 @@ test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, wait
 
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '06-document-uploaded');
+
+    await checkStage('document-upload');
+
     await page.getByRole('button', { name: 'Save & Continue' })
         .click();
 
@@ -219,13 +253,7 @@ test('seychelles-evisa.com — Seychelles Visa Application', async ({ page, wait
     // =========================================================================
     await page.waitForTimeout(1000);
     await capturescreenshot(page, '09-payment-page');
-    await verifyDirectUrls(page, {
-        stageName: 'payment',
-        orderIdSelector: '#order_id_spn, #order_id, [data-order-id]',
-        urls: ['/visa-status/', '/complete-partially/'],
-        waitForCaptcha: true,
-        networkIdleTimeoutMs: 5000,
-    });
+    await checkStage('payment');
 
     await expect(
         page.getByText('dm443790@gmail.com')
